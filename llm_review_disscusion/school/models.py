@@ -1,3 +1,100 @@
 from django.db import models
+from django.conf import settings  # 用于 AUTH_USER_MODEL
 
-# Create your models here.
+
+class Class(models.Model):
+    """班级，表 school_class"""
+    class_id = models.CharField(max_length=20, unique=True)
+    class_name = models.CharField(max_length=50)
+
+    class Meta:
+        db_table = 'school_class'
+        verbose_name = '班级'
+        verbose_name_plural = '班级'
+
+    def __str__(self):
+        return self.class_name
+
+
+class Teacher(models.Model):
+    """教师，表 school_teacher"""
+    teacher_id = models.CharField(max_length=20, unique=True)
+    teacher_name = models.CharField(max_length=50)
+    gender = models.CharField(max_length=10)
+    password_plain = models.CharField(max_length=100)
+    user = models.OneToOneField(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        null=True,
+        blank=True,
+        related_name='teacher_profile'
+    )
+
+    class Meta:
+        db_table = 'school_teacher'
+        verbose_name = '教师'
+        verbose_name_plural = '教师'
+
+    def __str__(self):
+        return self.teacher_name
+
+
+class Student(models.Model):
+    """学生，表 school_student"""
+    student_id = models.CharField(max_length=20, unique=True)
+    student_name = models.CharField(max_length=50)
+    gender = models.CharField(max_length=2)
+    group_id = models.IntegerField()
+    group_inner_id = models.IntegerField()
+    password_plain = models.CharField(max_length=100)
+    school_class = models.ForeignKey(
+        Class,
+        on_delete=models.CASCADE,
+        db_column='class_id'
+    )
+    user = models.OneToOneField(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        null=True,
+        blank=True,
+        related_name='student_profile'
+    )
+
+    class Meta:
+        db_table = 'school_student'
+        verbose_name = '学生'
+        verbose_name_plural = '学生'
+
+    def __str__(self):
+        return self.student_name
+
+
+class ClassTeacher(models.Model):
+    """班级-教师-科目，表 school_class_teacher"""
+    subject = models.CharField(max_length=100)
+    school_class = models.ForeignKey(
+        Class,
+        on_delete=models.CASCADE,
+        db_column='class_id'
+    )
+    teacher = models.ForeignKey(
+        Teacher,
+        on_delete=models.CASCADE,
+        db_column='teacher_id'
+    )
+
+    class Meta:
+        db_table = 'school_class_teacher'
+        verbose_name = '班级-教师-科目映射'
+        verbose_name_plural = '班级-教师-科目映射'
+
+# class Test(models.Model):
+    # """测试，表 test"""
+    # id = models.CharField(max_length=100, primary_key=True)
+    # name = models.CharField(max_length=50)
+
+    # class Meta:
+    #     db_table = 'test'
+
+    # def __str__(self):
+    #     return self.name
