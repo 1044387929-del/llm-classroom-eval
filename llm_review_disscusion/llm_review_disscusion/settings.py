@@ -11,6 +11,7 @@ https://docs.djangoproject.com/en/6.0/ref/settings/
 """
 
 from pathlib import Path
+from datetime import timedelta
 
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
 BASE_DIR = Path(__file__).resolve().parent.parent
@@ -37,7 +38,8 @@ INSTALLED_APPS = [
     'django.contrib.sessions',
     'django.contrib.messages',
     'django.contrib.staticfiles',
-    # 自己创建的应用
+    'rest_framework',
+    'djoser',
     'discussions',
     'school',
     'accounts',
@@ -131,3 +133,37 @@ USE_TZ = True
 # https://docs.djangoproject.com/en/6.0/howto/static-files/
 
 STATIC_URL = 'static/'
+
+# REST Framework：与 drf_movie(完整版) 一致，仅 JWT，不设默认权限
+REST_FRAMEWORK = {
+    'DEFAULT_AUTHENTICATION_CLASSES': (
+        'rest_framework_simplejwt.authentication.JWTAuthentication',
+    ),
+}
+
+# JWT：与 drf_movie(完整版) 一致
+# from datetime import timedelta
+SIMPLE_JWT = {
+    'AUTH_HEADER_TYPES': ('JWT',),
+    # 配置 token 过期时间，默认60分钟，也就是说，过了60分钟，就需要重新登录，
+    'ACCESS_TOKEN_LIFETIME': timedelta(minutes=60),
+    # 配置 refreshToken 过期时间，默认14天，也就是说，过了14天，就需要重新登录
+    'REFRESH_TOKEN_LIFETIME': timedelta(days=14),
+}
+
+# Djoser：与 drf_movie(完整版) 一致（无 Profile 故不启用邮件激活）
+DJOSER = {
+    'USER_ID_FIELD': 'username',   # 与 drf_movie 一致；你若要按 id 区分可用 'id'
+    'LOGIN_FIELD': 'username',    # drf_movie 用 'email'；你项目用学号则保持 'username'
+    'SEND_ACTIVATION_EMAIL': False,
+    'ACTIVATION_URL': 'activate/{uid}/{token}',
+    'SEND_CONFIRMATION_EMAIL': False,
+    'PASSWORD_RESET_CONFIRM_URL': 'password_reset/{uid}/{token}',
+    'PASSWORD_RESET_CONFIRM_RETYPE': True,
+    'PASSWORD_RESET_SHOW_EMAIL_NOT_FOUND': True,
+    'SET_PASSWORD_RETYPE': True,
+    'SERIALIZERS': {
+        'user_create': 'accounts.serializers.CustomUserCreateSerializer',
+        'current_user': 'accounts.serializers.UserSerializer',
+    },
+}
