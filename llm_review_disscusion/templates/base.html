@@ -1,0 +1,53 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="zh-hans">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{% block title %}LLM 讨论{% endblock %}</title>
+    <link rel="stylesheet" href="{% static 'css/base.css' %}">
+    <link rel="stylesheet" href="{% static 'css/layout.css' %}">
+    {% block extra_css %}{% endblock %}
+</head>
+<body>
+    <header class="site-header">
+        {% include 'includes/header.html' %}
+    </header>
+    <main class="site-main">
+        {% block content %}{% endblock %}
+    </main>
+    <footer class="site-footer">
+        {% include 'includes/footer.html' %}
+    </footer>
+    {% block extra_js %}{% endblock %}
+    <script>
+        (function () {
+            var token = localStorage.getItem('accessToken');
+            var headerUser = document.getElementById('headerUser');
+            var headerLogout = document.getElementById('headerLogout');
+            if (headerLogout) {
+                headerLogout.addEventListener('click', function (e) {
+                    e.preventDefault();
+                    localStorage.removeItem('accessToken');
+                    localStorage.removeItem('refreshToken');
+                    window.location.href = '/login/';
+                });
+            }
+            if (token && headerUser) {
+                fetch('/api/users/me/', {
+                    method: 'GET',
+                    headers: { 'Authorization': 'JWT ' + token, 'Content-Type': 'application/json' },
+                    credentials: 'same-origin'
+                }).then(function (r) {
+                    if (r.status !== 401) return r.json();
+                }).then(function (data) {
+                    if (data) {
+                        var typeLabel = data.user_type === 'teacher' ? '教师' : data.user_type === 'student' ? '学生' : '';
+                        headerUser.textContent = (data.username || '用户') + (typeLabel ? '（' + typeLabel + '）' : '');
+                    }
+                }).catch(function () { if (headerUser) headerUser.textContent = '用户'; });
+            } else if (headerUser) headerUser.textContent = '';
+        })();
+    </script>
+</body>
+</html>

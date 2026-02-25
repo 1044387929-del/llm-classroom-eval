@@ -1,0 +1,85 @@
+/* 全站布局：头部 + 主内容 + 尾部 */
+body {
+    display: flex;
+    flex-direction: column;
+    min-height: 100vh;
+}
+
+.site-header {
+    flex-shrink: 0;
+    background-color: #182235;
+    color: #fff;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
+}
+
+.header-nav {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    max-width: 1200px;
+    margin: 0 auto;
+    padding: 12px 24px;
+}
+
+.header-logo {
+    font-size: 18px;
+    font-weight: 700;
+    color: #fff;
+    text-decoration: none;
+}
+
+.header-logo:hover {
+    color: #10c058;
+}
+
+.header-links {
+    display: flex;
+    align-items: center;
+    gap: 24px;
+    list-style: none;
+    margin: 0;
+    padding: 0;
+}
+
+.header-links a {
+    color: rgba(255, 255, 255, 0.9);
+    text-decoration: none;
+    font-size: 14px;
+}
+
+.header-links a:hover {
+    color: #10c058;
+}
+
+.header-user {
+    font-size: 14px;
+    color: rgba(255, 255, 255, 0.85);
+}
+
+.site-main {
+    flex: 1;
+    padding: 24px;
+    max-width: 1200px;
+    margin: 0 auto;
+    width: 100%;
+}
+
+.site-footer {
+    flex-shrink: 0;
+    background-color: #f2f2f2;
+    border-top: 1px solid #eaeaea;
+    margin-top: auto;
+}
+
+.footer-inner {
+    max-width: 1200px;
+    margin: 0 auto;
+    padding: 16px 24px;
+    text-align: center;
+}
+
+.footer-inner p {
+    margin: 0;
+    font-size: 13px;
+    color: #67788d;
+}
