@@ -69,6 +69,19 @@
     var CHART_COLORS = ['#5470c6', '#91cc75', '#fac858', '#ee6666', '#73c0de', '#3ba272', '#fc8452', '#9a60b4', '#ea7ccc', '#5ad8a6'];
     function numVal(x) { return x != null && x !== '' ? Number(x) : null; }
 
+    /** 将秒数格式化为 时:分:秒:毫秒，如 65.5 -> "00:01:05:500" */
+    function formatSecToHMSM(sec) {
+        sec = Number(sec) || 0;
+        var h = Math.floor(sec / 3600);
+        var m = Math.floor((sec % 3600) / 60);
+        var s = Math.floor(sec % 60);
+        var ms = Math.round((sec % 1) * 1000);
+        if (ms >= 1000) { ms = 0; s++; }
+        function pad2(n) { n = Math.max(0, Math.floor(n)); return n < 10 ? '0' + n : '' + n; }
+        function pad3(n) { n = Math.max(0, Math.min(999, Math.floor(n))); return n < 10 ? '00' + n : n < 100 ? '0' + n : '' + n; }
+        return pad2(h) + ':' + pad2(m) + ':' + pad2(s) + ':' + pad3(ms);
+    }
+
     function buildGroupMetricsHtml(d) {
         var barValues = [numVal(d.group_CDI), numVal(d.group_IDI), numVal(d.group_MDI), numVal(d.group_KCI), numVal(d.group_CCI), numVal(d.group_BE), numVal(d.group_entropy_H)];
         var pieValues = [numVal(d.group_fR), numVal(d.group_fCH), numVal(d.group_fB), numVal(d.group_fCA), numVal(d.group_fIRE), numVal(d.group_fIB), numVal(d.group_fRD), numVal(d.group_fC), numVal(d.group_fE), numVal(d.group_fG)];
@@ -169,7 +182,7 @@
             new Chart(canvas, {
                 type: 'line',
                 data: {
-                    labels: times.map(function (t) { return t.toFixed(0); }),
+                    labels: times.map(function (t) { return formatSecToHMSM(t); }),
                     datasets: [{ label: '语速(字/秒)', data: rates, borderColor: CHART_COLORS[idx % CHART_COLORS.length], backgroundColor: 'rgba(0,0,0,0)', fill: true, tension: 0.2 }]
                 },
                 options: {
@@ -177,7 +190,7 @@
                     maintainAspectRatio: false,
                     plugins: { legend: { display: false } },
                     scales: {
-                        x: { title: { display: true, text: '时间(秒)' }, grid: { display: false } },
+                        x: { title: { display: true, text: '时间（时:分:秒:毫秒）' }, grid: { display: false } },
                         y: { beginAtZero: true, title: { display: true, text: '语速' }, grid: { color: 'rgba(0,0,0,0.06)' } }
                     }
                 }
