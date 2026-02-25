@@ -108,17 +108,17 @@ class Participant(models.Model):
     teacher_evaluation = models.TextField(blank=True)
     teacher_suggestion = models.TextField(blank=True)
 
-    # 参与度曲线相关（与备份中 3 个小数 + 一段 JSON 对应）
-    participation_mean = models.DecimalField(
-        max_digits=10, decimal_places=4, null=True, blank=True
-    )
-    participation_std = models.DecimalField(
-        max_digits=10, decimal_places=4, null=True, blank=True
-    )
-    participation_slope = models.DecimalField(
-        max_digits=10, decimal_places=6, null=True, blank=True
-    )
-    engagement_curve = models.TextField(blank=True)  # 存 [[t, v], ...] 的 JSON 字符串
+    # # 参与度曲线相关（与备份中 3 个小数 + 一段 JSON 对应）
+    # participation_mean = models.DecimalField(
+    #     max_digits=10, decimal_places=4, null=True, blank=True
+    # )
+    # participation_std = models.DecimalField(
+    #     max_digits=10, decimal_places=4, null=True, blank=True
+    # )
+    # participation_slope = models.DecimalField(
+    #     max_digits=10, decimal_places=6, null=True, blank=True
+    # )
+    # engagement_curve = models.TextField(blank=True)  # 存 [[t, v], ...] 的 JSON 字符串
 
     class Meta:
         db_table = 'discussions_participant'
