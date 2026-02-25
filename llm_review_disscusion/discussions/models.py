@@ -3,7 +3,7 @@ from school.models import Class, Teacher, Student
 
 
 class Discussion(models.Model):
-    """讨论场次，表 discussions"""
+    """讨论场次，表 discussions（与 hmxy_db 中 discussions 表结构一致）"""
     id = models.CharField(max_length=100, primary_key=True)
     timestamp = models.CharField(max_length=20)
     group_id = models.CharField(max_length=10)
@@ -32,8 +32,8 @@ class Discussion(models.Model):
     group_fE = models.IntegerField(null=True, blank=True)
     group_fG = models.IntegerField(null=True, blank=True)
 
-    group_analysis = models.TextField(blank=True)
-    group_suggestion = models.TextField(blank=True)
+    ai_group_evaluation = models.TextField(blank=True)
+    teacher_group_evaluation = models.TextField(blank=True)
 
     school_class = models.ForeignKey(
         Class,
