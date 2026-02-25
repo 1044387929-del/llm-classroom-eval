@@ -1,0 +1,84 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="zh-hans">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>登录</title>
+    <link rel="stylesheet" href="{% static 'css/base.css' %}">
+    <link rel="stylesheet" href="{% static 'css/login.css' %}">
+</head>
+<body>
+    <div class="login-page">
+        <div class="title">系统 <span>登录</span></div>
+        <div class="container">
+            <h2>登录</h2>
+            <p>
+                请输入用户名和密码<br>
+                用户名是工号或者学号，遗忘密码请联系管理员
+            </p>
+            <p id="error"></p>
+            <form id="loginForm">
+                {% csrf_token %}
+                <div class="input-group">
+                    <label for="username">用户名</label>
+                    <input type="text" name="username" id="username" required>
+                </div>
+                <div class="input-group">
+                    <label for="password">密码</label>
+                    <input type="password" name="password" id="password" required>
+                </div>
+                <button type="submit">登录</button>
+            </form>
+        </div>
+    </div>
+
+    <script>
+        document.getElementById('loginForm').addEventListener('submit', async function (e) {
+            e.preventDefault();
+            var username = document.getElementById('username').value.trim();
+            var password = document.getElementById('password').value;
+            var errEl = document.getElementById('error');
+
+            if (!username || !password) {
+                errEl.textContent = '用户名和密码不能为空';
+                errEl.style.display = 'block';
+                return;
+            }
+            errEl.style.display = 'none';
+
+            var loginUrl = '/api/jwt/create/'.trim();
+            var formData = new FormData();
+            formData.append('username', username);
+            formData.append('password', password);
+            var csrfEl = document.querySelector('[name=csrfmiddlewaretoken]');
+            var csrfToken = (csrfEl && csrfEl.value) ? csrfEl.value : '';
+
+            try {
+                var headers = {};
+                if (csrfToken) headers['X-CSRFToken'] = csrfToken;
+                var res = await fetch(loginUrl, {
+                    method: 'POST',
+                    body: formData,
+                    headers: headers,
+                    credentials: 'same-origin'
+                });
+                var data = await res.json();
+
+                if (!res.ok) {
+                    errEl.textContent = data.detail || data.username || data.password || '登录失败';
+                    errEl.style.display = 'block';
+                    return;
+                }
+
+                if (data.refresh) localStorage.setItem('refreshToken', data.refresh);
+                if (data.access) localStorage.setItem('accessToken', data.access);
+                window.location.href = '/';
+            } catch (err) {
+                errEl.textContent = '网络错误，请重试';
+                errEl.style.display = 'block';
+            }
+        });
+    </script>
+</body>
+</html>

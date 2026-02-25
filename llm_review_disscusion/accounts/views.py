@@ -1,3 +1,31 @@
-from django.shortcuts import render
+from django.http import HttpResponse
+from django.template.loader import render_to_string
+from rest_framework.views import APIView
+from rest_framework.permissions import AllowAny
 
-# Create your views here.
+
+class LoginAPIView(APIView):
+    """GET 返回登录页（前端用 JS 调用 /api/jwt/create/ 获取 token）。"""
+    permission_classes = [AllowAny]
+
+    def get(self, request):
+        html = render_to_string("login.html", {"request": request})
+        return HttpResponse(html, content_type="text/html; charset=utf-8")
+
+
+class HomeAPIView(APIView):
+    """GET 返回首页 HTML，页面内通过 localStorage 的 token 请求 /api/users/me/ 展示用户。"""
+    permission_classes = [AllowAny]
+
+    def get(self, request):
+        html = render_to_string("home.html", {})
+        return HttpResponse(html, content_type="text/html; charset=utf-8")
+
+
+class LogoutAPIView(APIView):
+    """GET 重定向到登录页；前端登出主要靠清除 localStorage 再跳转。"""
+    permission_classes = [AllowAny]
+
+    def get(self, request):
+        from django.shortcuts import redirect
+        return redirect("login")
