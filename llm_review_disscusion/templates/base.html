@@ -43,7 +43,9 @@
                 }).then(function (data) {
                     if (data) {
                         var typeLabel = data.user_type === 'teacher' ? '教师' : data.user_type === 'student' ? '学生' : '';
-                        headerUser.textContent = (data.username || '用户') + (typeLabel ? '（' + typeLabel + '）' : '');
+                        var name = data.display_name || '';
+                        var idOrUser = data.username || '用户';
+                        headerUser.textContent = (name ? name + ' ' : '') + idOrUser + (typeLabel ? '（' + typeLabel + '）' : '');
                     }
                 }).catch(function () { if (headerUser) headerUser.textContent = '用户'; });
             } else if (headerUser) headerUser.textContent = '';

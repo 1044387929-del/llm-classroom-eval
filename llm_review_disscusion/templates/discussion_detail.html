@@ -162,9 +162,11 @@
         if (d.ai_group_evaluation) html += '<div class="evaluation"><strong>AI 小组评价：</strong>' + escapeHtml(d.ai_group_evaluation) + '</div>';
         if (d.teacher_group_evaluation) html += '<div class="evaluation"><strong>教师小组评价：</strong>' + escapeHtml(d.teacher_group_evaluation) + '</div>';
         if (utterances.length) {
-            html += '<div class="utterances-title">发言记录（共 ' + utterances.length + ' 条，可滚动查看）</div><div class="utterances">';
+            html += '<div class="utterances-box">';
+            html += '<div class="utterances-title">发言记录（共 ' + utterances.length + ' 条，框内可滚动查看）</div>';
+            html += '<div class="utterances">';
             utterances.forEach(function (u) { html += formatUtterance(u); });
-            html += '</div>';
+            html += '</div></div>';
         }
         contentEl.innerHTML = html;
         setTimeout(function () { renderCharts(d); }, 100);
