@@ -1,8 +1,32 @@
-/* 我参与的讨论页面 */
+/* 我参与的讨论页面（与登录页一致的背景图 + 蒙版） */
+body.page-my-discussions {
+    position: relative;
+    background-image: url('../images/disscusion.png');
+    background-size: cover;
+    background-position: center;
+    background-repeat: no-repeat;
+}
+
+body.page-my-discussions::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: rgba(0, 0, 0, 0.45);
+    z-index: 0;
+}
+
+body.page-my-discussions .site-header,
+body.page-my-discussions .site-main,
+body.page-my-discussions .site-footer {
+    position: relative;
+    z-index: 1;
+}
+
 .my-discussions-wrapper {
-    max-width: 800px;
+    max-width: 1100px;
+    width: 92%;
     margin: 40px auto;
-    padding: 24px;
+    padding: 28px 32px;
     background-color: #fff;
     box-shadow: 0 2px 12px rgba(0, 0, 0, 0.08);
     border-radius: 8px;
@@ -74,6 +98,28 @@
     color: #6c757d;
 }
 
+/* 列表页简单卡片：只陈列 + 查看详情按钮 */
+.discussion-card-simple .discussion-action {
+    padding: 12px 16px;
+    border-top: 1px solid #e0e0e0;
+    background: #fff;
+}
+
+.discussion-card-simple .btn-detail {
+    display: inline-block;
+    padding: 8px 20px;
+    background: #0d6efd;
+    color: #fff;
+    font-size: 14px;
+    border-radius: 5px;
+    text-decoration: none;
+    transition: background-color 0.2s;
+}
+
+.discussion-card-simple .btn-detail:hover {
+    background: #0b5ed7;
+}
+
 .discussion-detail {
     padding: 0 16px;
     max-height: 0;
@@ -107,6 +153,17 @@
     font-size: 14px;
     color: #182235;
     margin-bottom: 8px;
+}
+
+.discussion-detail-page .detail-section.detail-basic .detail-section-title {
+    font-size: 18px;
+    margin-bottom: 4px;
+}
+
+.discussion-detail-page .detail-meta {
+    font-size: 13px;
+    color: #6c757d;
+    margin: 0 0 12px 0;
 }
 
 .detail-basic .basic-info {
@@ -147,8 +204,8 @@
 
 .chart-wrap {
     flex: 1;
-    min-width: 260px;
-    max-width: 420px;
+    min-width: 280px;
+    max-width: 520px;
     padding: 12px;
     background: #fafbfc;
     border: 1px solid #e8eaed;

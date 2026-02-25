@@ -1,0 +1,180 @@
+{% extends "base.html" %}
+{% load static %}
+
+{% block title %}讨论详情{% endblock %}
+
+{% block body_class %}page-my-discussions{% endblock %}
+
+{% block extra_css %}
+<link rel="stylesheet" href="{% static 'css/my_discussions.css' %}">
+{% endblock %}
+
+{% block content %}
+<div class="my-discussions-wrapper discussion-detail-page">
+    <p class="nav-links">
+        <a href="/discussions/mine/">返回讨论列表</a>
+    </p>
+    <p id="statusMsg" class="status-msg">加载中…</p>
+    <div id="detailContent"></div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+<script>
+(function () {
+    var DISCUSSION_ID = '{{ discussion_id|escapejs }}';
+    var accessToken = localStorage.getItem('accessToken');
+    var statusEl = document.getElementById('statusMsg');
+    var contentEl = document.getElementById('detailContent');
+
+    if (!accessToken) {
+        window.location.href = '/login/';
+        return;
+    }
+
+    function escapeHtml(s) {
+        if (s == null || s === undefined) return '';
+        var div = document.createElement('div');
+        div.textContent = s;
+        return div.innerHTML;
+    }
+
+    function formatUnixTimestamp(ts) {
+        if (ts == null || ts === '') return '';
+        var n = Number(ts);
+        if (isNaN(n)) return String(ts);
+        var date = new Date(n * 1000);
+        if (isNaN(date.getTime())) return String(ts);
+        return date.toLocaleString('zh-CN', {
+            year: 'numeric', month: '2-digit', day: '2-digit',
+            hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false
+        });
+    }
+
+    function formatUtterance(u) {
+        var seq = u.sequence != null ? u.sequence : '';
+        var who = escapeHtml(u.speaker_name || '');
+        var text = escapeHtml(u.text || '');
+        var tag = u.tag_code ? ' <span class="tag">' + escapeHtml(u.tag_code) + '</span>' : '';
+        var timeStart = escapeHtml(u.time_start || '');
+        var timeEnd = escapeHtml(u.time_end || '');
+        var timeStr = (timeStart || timeEnd) ? (' <span class="utterance-time">' + timeStart + (timeEnd ? ' ~ ' + timeEnd : '') + '</span>') : '';
+        var reason = (u.annotation_reason != null && u.annotation_reason !== '') ? ('<div class="annotation-reason">' + escapeHtml(u.annotation_reason) + '</div>') : '';
+        return '<div class="utterance">' +
+            '<div class="utterance-main">' + (seq !== '' ? '<span class="utterance-seq">' + seq + '</span> ' : '') +
+            '<span class="speaker">' + who + '</span>' + tag + timeStr + ': ' + text + '</div>' + reason + '</div>';
+    }
+
+    var CHART_COLORS = ['#5470c6', '#91cc75', '#fac858', '#ee6666', '#73c0de', '#3ba272', '#fc8452', '#9a60b4', '#ea7ccc', '#5ad8a6'];
+    function numVal(x) { return x != null && x !== '' ? Number(x) : null; }
+
+    function buildGroupMetricsHtml(d) {
+        var barValues = [numVal(d.group_CDI), numVal(d.group_IDI), numVal(d.group_MDI), numVal(d.group_KCI), numVal(d.group_CCI), numVal(d.group_BE), numVal(d.group_entropy_H)];
+        var pieValues = [numVal(d.group_fR), numVal(d.group_fCH), numVal(d.group_fB), numVal(d.group_fCA), numVal(d.group_fIRE), numVal(d.group_fIB), numVal(d.group_fRD), numVal(d.group_fC), numVal(d.group_fE), numVal(d.group_fG)];
+        var hasBar = barValues.some(function (v) { return v != null; });
+        var pieSum = pieValues.reduce(function (a, b) { return a + (b || 0); }, 0);
+        var hasPie = pieSum > 0;
+        if (!hasBar && !hasPie) return '';
+        var html = '<div class="group-metrics"><div class="group-metrics-title">小组指标</div><div class="metrics-charts">';
+        if (hasBar) html += '<div class="chart-wrap chart-bar-wrap"><div class="chart-title">比例与熵指标</div><canvas id="chart-bar-0" width="400" height="200"></canvas></div>';
+        if (hasPie) html += '<div class="chart-wrap chart-pie-wrap"><div class="chart-title">行为类型分布</div><canvas id="chart-pie-0" width="280" height="200"></canvas></div>';
+        html += '</div></div>';
+        return html;
+    }
+
+    function renderCharts(d) {
+        if (typeof Chart === 'undefined') return;
+        var barCanvas = document.getElementById('chart-bar-0');
+        var pieCanvas = document.getElementById('chart-pie-0');
+        if (barCanvas && !barCanvas._chartRendered) {
+            barCanvas._chartRendered = true;
+            var barValues = [numVal(d.group_CDI), numVal(d.group_IDI), numVal(d.group_MDI), numVal(d.group_KCI), numVal(d.group_CCI), numVal(d.group_BE), numVal(d.group_entropy_H)];
+            new Chart(barCanvas, {
+                type: 'bar',
+                data: { labels: ['CDI', 'IDI', 'MDI', 'KCI', 'CCI', 'BE', '熵H'], datasets: [{ label: '数值', data: barValues, backgroundColor: CHART_COLORS.slice(0, 7), borderWidth: 1 }] },
+                options: {
+                    responsive: true, maintainAspectRatio: true,
+                    plugins: { legend: { display: false }, tooltip: { callbacks: { label: function (ctx) { var v = ctx.parsed.y; if (v != null && v >= 0 && v <= 1 && ctx.dataIndex < 6) return ctx.label + ': ' + (v * 100).toFixed(1) + '%'; return ctx.label + ': ' + (Number(v) === v && v % 1 !== 0 ? v.toFixed(2) : v); } } } },
+                    scales: { y: { beginAtZero: true, grid: { color: 'rgba(0,0,0,0.06)' } }, x: { grid: { display: false } } }
+                }
+            });
+        }
+        if (pieCanvas && !pieCanvas._chartRendered) {
+            pieCanvas._chartRendered = true;
+            var pieLabels = ['fR', 'fCH', 'fB', 'fCA', 'fIRE', 'fIB', 'fRD', 'fC', 'fE', 'fG'];
+            var pieV = [numVal(d.group_fR), numVal(d.group_fCH), numVal(d.group_fB), numVal(d.group_fCA), numVal(d.group_fIRE), numVal(d.group_fIB), numVal(d.group_fRD), numVal(d.group_fC), numVal(d.group_fE), numVal(d.group_fG)];
+            var filtered = []; pieLabels.forEach(function (l, i) { if (pieV[i] != null && pieV[i] > 0) filtered.push({ label: l, value: pieV[i] }); });
+            if (filtered.length) {
+                new Chart(pieCanvas, {
+                    type: 'doughnut',
+                    data: { labels: filtered.map(function (x) { return x.label; }), datasets: [{ data: filtered.map(function (x) { return x.value; }), backgroundColor: CHART_COLORS, borderWidth: 1, borderColor: '#fff' }] },
+                    options: { responsive: true, maintainAspectRatio: true, plugins: { legend: { position: 'right' }, tooltip: { callbacks: { label: function (ctx) { var value = ctx.raw; var total = ctx.dataset.data.reduce(function (a, b) { return a + b; }, 0); var pct = total ? ((value / total) * 100).toFixed(1) : 0; return ctx.label + ': ' + value + ' (' + pct + '%)'; } } } }, cutout: '55%' }
+                });
+            }
+        }
+    }
+
+    fetch('/api/discussions/mine/' + encodeURIComponent(DISCUSSION_ID) + '/', {
+        method: 'GET',
+        headers: { 'Authorization': 'JWT ' + accessToken, 'Content-Type': 'application/json' },
+        credentials: 'same-origin'
+    })
+    .then(function (res) {
+        if (res.status === 401) {
+            localStorage.removeItem('accessToken'); localStorage.removeItem('refreshToken');
+            window.location.href = '/login/';
+            return Promise.reject();
+        }
+        return res.json().then(function (data) { return { status: res.status, data: data }; });
+    })
+    .then(function (result) {
+        if (!result) return;
+        var status = result.status;
+        var data = result.data;
+        if (status === 403 || status === 404) {
+            statusEl.textContent = data.detail || '未参与该讨论或讨论不存在。';
+            statusEl.className = 'status-msg status-error';
+            return;
+        }
+        if (status !== 200 || !data.discussion) {
+            statusEl.textContent = '加载失败。';
+            statusEl.className = 'status-msg status-error';
+            return;
+        }
+        var d = data.discussion;
+        statusEl.textContent = '';
+        statusEl.className = 'status-msg';
+
+        var timeStr = formatUnixTimestamp(d.timestamp);
+        var time = timeStr ? escapeHtml(timeStr) : '';
+        var subject = escapeHtml(d.subject || '（无主题）');
+        var teacher = escapeHtml(d.teacher_name || '');
+        var participants = d.participant_count != null ? d.participant_count : '';
+        var totalUtterances = d.total_utterances != null ? d.total_utterances : '';
+        var utterances = (d.utterances || []).slice().sort(function (a, b) { return (a.sequence || 0) - (b.sequence || 0); });
+
+        var html = '<div class="detail-section detail-basic">';
+        html += '<div class="detail-section-title">' + subject + '</div>';
+        html += '<p class="detail-meta">' + (time ? time + ' · ' : '') + (teacher ? '教师：' + teacher : '') + (participants !== '' ? ' · ' + participants + ' 人' : '') + (totalUtterances !== '' ? ' · ' + totalUtterances + ' 条发言' : '') + '</p>';
+        html += '<dl class="basic-info"><dt>讨论 ID</dt><dd>' + escapeHtml(d.id || '') + '</dd><dt>小组 ID</dt><dd>' + escapeHtml(d.group_id || '') + '</dd><dt>时间</dt><dd>' + (time || escapeHtml(d.timestamp || '')) + '</dd><dt>班级 ID</dt><dd>' + escapeHtml(d.school_class_id || '') + '</dd><dt>教师 ID</dt><dd>' + escapeHtml(d.teacher_id || '') + '</dd><dt>教师姓名</dt><dd>' + escapeHtml(d.teacher_name || '') + '</dd><dt>参与人数</dt><dd>' + (d.participant_count != null ? d.participant_count : '') + '</dd><dt>发言条数</dt><dd>' + (d.total_utterances != null ? d.total_utterances : '') + '</dd></dl></div>';
+        html += buildGroupMetricsHtml(d);
+        if (d.ai_group_evaluation) html += '<div class="evaluation"><strong>AI 小组评价：</strong>' + escapeHtml(d.ai_group_evaluation) + '</div>';
+        if (d.teacher_group_evaluation) html += '<div class="evaluation"><strong>教师小组评价：</strong>' + escapeHtml(d.teacher_group_evaluation) + '</div>';
+        if (utterances.length) {
+            html += '<div class="utterances-title">发言记录（共 ' + utterances.length + ' 条，可滚动查看）</div><div class="utterances">';
+            utterances.forEach(function (u) { html += formatUtterance(u); });
+            html += '</div>';
+        }
+        contentEl.innerHTML = html;
+        setTimeout(function () { renderCharts(d); }, 100);
+    })
+    .catch(function () {
+        if (statusEl && statusEl.textContent === '加载中…') {
+            statusEl.textContent = '加载失败，请重试或重新登录。';
+            statusEl.className = 'status-msg status-error';
+        }
+    });
+})();
+</script>
+{% endblock %}

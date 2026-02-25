@@ -9,7 +9,7 @@
     <link rel="stylesheet" href="{% static 'css/layout.css' %}">
     {% block extra_css %}{% endblock %}
 </head>
-<body>
+<body class="{% block body_class %}{% endblock %}">
     <header class="site-header">
         {% include 'includes/header.html' %}
     </header>

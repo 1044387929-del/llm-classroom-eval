@@ -3,6 +3,8 @@
 
 {% block title %}我参与的讨论{% endblock %}
 
+{% block body_class %}page-my-discussions{% endblock %}
+
 {% block extra_css %}
 <link rel="stylesheet" href="{% static 'css/my_discussions.css' %}">
 {% endblock %}
@@ -14,12 +16,11 @@
         <a href="/">返回首页</a>
     </p>
     <p id="statusMsg" class="status-msg">加载中…</p>
-    <ul id="discussionsList" class="discussions-list"></ul>
+    <ul id="discussionsList" class="discussions-list discussions-list-simple"></ul>
 </div>
 {% endblock %}
 
 {% block extra_js %}
-<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
 <script>
 (function () {
     var accessToken = localStorage.getItem('accessToken');
@@ -38,7 +39,6 @@
         return div.innerHTML;
     }
 
-    /** 将 Unix 时间戳（秒）格式化为公元日期时间，用于显示 */
     function formatUnixTimestamp(ts) {
         if (ts == null || ts === '') return '';
         var n = Number(ts);
@@ -54,148 +54,6 @@
             second: '2-digit',
             hour12: false
         });
-    }
-
-    function formatUtterance(u) {
-        var seq = u.sequence != null ? u.sequence : '';
-        var who = escapeHtml(u.speaker_name || '');
-        var text = escapeHtml(u.text || '');
-        var tag = u.tag_code ? ' <span class="tag">' + escapeHtml(u.tag_code) + '</span>' : '';
-        var timeStart = escapeHtml(u.time_start || '');
-        var timeEnd = escapeHtml(u.time_end || '');
-        var timeStr = (timeStart || timeEnd) ? (' <span class="utterance-time">' + timeStart + (timeEnd ? ' ~ ' + timeEnd : '') + '</span>') : '';
-        var reason = (u.annotation_reason != null && u.annotation_reason !== '') ? ('<div class="annotation-reason">' + escapeHtml(u.annotation_reason) + '</div>') : '';
-        return '<div class="utterance">' +
-            '<div class="utterance-main">' +
-                (seq !== '' ? '<span class="utterance-seq">' + seq + '</span> ' : '') +
-                '<span class="speaker">' + who + '</span>' + tag + timeStr + ': ' + text +
-            '</div>' + reason + '</div>';
-    }
-
-    var CHART_COLORS = ['#5470c6', '#91cc75', '#fac858', '#ee6666', '#73c0de', '#3ba272', '#fc8452', '#9a60b4', '#ea7ccc', '#5ad8a6'];
-
-    function numVal(x) { return x != null && x !== '' ? Number(x) : null; }
-
-    function buildGroupMetricsHtml(d, cardIndex) {
-        var barValues = [
-            numVal(d.group_CDI), numVal(d.group_IDI), numVal(d.group_MDI),
-            numVal(d.group_KCI), numVal(d.group_CCI), numVal(d.group_BE),
-            numVal(d.group_entropy_H)
-        ];
-        var pieValues = [
-            numVal(d.group_fR), numVal(d.group_fCH), numVal(d.group_fB), numVal(d.group_fCA),
-            numVal(d.group_fIRE), numVal(d.group_fIB), numVal(d.group_fRD),
-            numVal(d.group_fC), numVal(d.group_fE), numVal(d.group_fG)
-        ];
-        var hasBar = barValues.some(function (v) { return v != null; });
-        var pieSum = pieValues.reduce(function (a, b) { return a + (b || 0); }, 0);
-        var hasPie = pieSum > 0;
-        if (!hasBar && !hasPie) return '';
-
-        var html = '<div class="group-metrics"><div class="group-metrics-title">小组指标</div><div class="metrics-charts">';
-        if (hasBar) {
-            html += '<div class="chart-wrap chart-bar-wrap"><div class="chart-title">比例与熵指标</div><canvas id="chart-bar-' + cardIndex + '" width="400" height="200"></canvas></div>';
-        }
-        if (hasPie) {
-            html += '<div class="chart-wrap chart-pie-wrap"><div class="chart-title">行为类型分布</div><canvas id="chart-pie-' + cardIndex + '" width="280" height="200"></canvas></div>';
-        }
-        html += '</div></div>';
-        return html;
-    }
-
-    function renderChartsForCard(cardEl, d, cardIndex) {
-        if (typeof Chart === 'undefined') return;
-        var detail = cardEl.querySelector('.discussion-detail');
-        if (!detail) return;
-        var barCanvas = document.getElementById('chart-bar-' + cardIndex);
-        var pieCanvas = document.getElementById('chart-pie-' + cardIndex);
-        if (barCanvas && !barCanvas._chartRendered) {
-            barCanvas._chartRendered = true;
-            var barValues = [
-                numVal(d.group_CDI), numVal(d.group_IDI), numVal(d.group_MDI),
-                numVal(d.group_KCI), numVal(d.group_CCI), numVal(d.group_BE),
-                numVal(d.group_entropy_H)
-            ];
-            var barLabels = ['CDI', 'IDI', 'MDI', 'KCI', 'CCI', 'BE', '熵H'];
-            new Chart(barCanvas, {
-                type: 'bar',
-                data: {
-                    labels: barLabels,
-                    datasets: [{
-                        label: '数值',
-                        data: barValues,
-                        backgroundColor: CHART_COLORS.slice(0, 7),
-                        borderColor: CHART_COLORS.slice(0, 7).map(function (c) { return c; }),
-                        borderWidth: 1
-                    }]
-                },
-                options: {
-                    responsive: true,
-                    maintainAspectRatio: true,
-                    plugins: {
-                        legend: { display: false },
-                        tooltip: {
-                            callbacks: {
-                                label: function (context) {
-                                    var v = context.parsed.y;
-                                    if (v != null && v >= 0 && v <= 1 && context.dataIndex < 6) return context.label + ': ' + (v * 100).toFixed(1) + '%';
-                                    return context.label + ': ' + (Number(v) === v && v % 1 !== 0 ? v.toFixed(2) : v);
-                                }
-                            }
-                        }
-                    },
-                    scales: {
-                        y: { beginAtZero: true, grid: { color: 'rgba(0,0,0,0.06)' } },
-                        x: { grid: { display: false } }
-                    }
-                }
-            });
-        }
-        if (pieCanvas && !pieCanvas._chartRendered) {
-            pieCanvas._chartRendered = true;
-            var pieLabels = ['fR', 'fCH', 'fB', 'fCA', 'fIRE', 'fIB', 'fRD', 'fC', 'fE', 'fG'];
-            var pieValues = [
-                numVal(d.group_fR), numVal(d.group_fCH), numVal(d.group_fB), numVal(d.group_fCA),
-                numVal(d.group_fIRE), numVal(d.group_fIB), numVal(d.group_fRD),
-                numVal(d.group_fC), numVal(d.group_fE), numVal(d.group_fG)
-            ];
-            var filtered = [];
-            pieLabels.forEach(function (l, i) {
-                if (pieValues[i] != null && pieValues[i] > 0) filtered.push({ label: l, value: pieValues[i] });
-            });
-            if (filtered.length) {
-                new Chart(pieCanvas, {
-                    type: 'doughnut',
-                    data: {
-                        labels: filtered.map(function (x) { return x.label; }),
-                        datasets: [{
-                            data: filtered.map(function (x) { return x.value; }),
-                            backgroundColor: CHART_COLORS,
-                            borderWidth: 1,
-                            borderColor: '#fff'
-                        }]
-                    },
-                    options: {
-                        responsive: true,
-                        maintainAspectRatio: true,
-                        plugins: {
-                            legend: { position: 'right' },
-                            tooltip: {
-                                callbacks: {
-                                    label: function (context) {
-                                        var value = context.raw;
-                                        var total = context.dataset.data.reduce(function (a, b) { return a + b; }, 0);
-                                        var pct = total ? ((value / total) * 100).toFixed(1) : 0;
-                                        return context.label + ': ' + value + ' (' + pct + '%)';
-                                    }
-                                }
-                            }
-                        },
-                        cutout: '55%'
-                    }
-                });
-            }
-        }
     }
 
     fetch('/api/discussions/mine/', {
@@ -234,59 +92,27 @@
             return;
         }
 
-        statusEl.textContent = '共 ' + data.discussions.length + ' 场讨论。';
+        statusEl.textContent = '共 ' + data.discussions.length + ' 场讨论，点击「查看详情」进入。';
         statusEl.className = 'status-msg status-ok';
 
-        data.discussions.forEach(function (d, cardIndex) {
+        data.discussions.forEach(function (d) {
             var li = document.createElement('li');
-            li.className = 'discussion-card';
+            li.className = 'discussion-card discussion-card-simple';
             var subject = escapeHtml(d.subject || '（无主题）');
             var timeStr = formatUnixTimestamp(d.timestamp);
             var time = timeStr ? escapeHtml(timeStr) : '';
             var teacher = escapeHtml(d.teacher_name || '');
             var participants = d.participant_count != null ? d.participant_count : '';
             var totalUtterances = d.total_utterances != null ? d.total_utterances : '';
-            var utterances = (d.utterances || []).slice().sort(function (a, b) { return (a.sequence || 0) - (b.sequence || 0); });
-            var detailHtml = '';
-            detailHtml += '<div class="detail-section detail-basic">';
-            detailHtml += '<div class="detail-section-title">基本信息</div>';
-            detailHtml += '<dl class="basic-info"><dt>讨论 ID</dt><dd>' + escapeHtml(d.id || '') + '</dd>';
-            detailHtml += '<dt>小组 ID</dt><dd>' + escapeHtml(d.group_id || '') + '</dd>';
-            detailHtml += '<dt>时间</dt><dd>' + (time ? time : escapeHtml(d.timestamp || '')) + '</dd>';
-            detailHtml += '<dt>班级 ID</dt><dd>' + escapeHtml(d.school_class_id || '') + '</dd>';
-            detailHtml += '<dt>教师 ID</dt><dd>' + escapeHtml(d.teacher_id || '') + '</dd>';
-            detailHtml += '<dt>教师姓名</dt><dd>' + escapeHtml(d.teacher_name || '') + '</dd>';
-            detailHtml += '<dt>参与人数</dt><dd>' + (d.participant_count != null ? d.participant_count : '') + '</dd>';
-            detailHtml += '<dt>发言条数</dt><dd>' + (d.total_utterances != null ? d.total_utterances : '') + '</dd></dl></div>';
-            detailHtml += buildGroupMetricsHtml(d, cardIndex);
-            if (d.ai_group_evaluation) detailHtml += '<div class="evaluation"><strong>AI 小组评价：</strong>' + escapeHtml(d.ai_group_evaluation) + '</div>';
-            if (d.teacher_group_evaluation) detailHtml += '<div class="evaluation"><strong>教师小组评价：</strong>' + escapeHtml(d.teacher_group_evaluation) + '</div>';
-            if (utterances.length) {
-                detailHtml += '<div class="utterances-title">发言记录（共 ' + utterances.length + ' 条，可滚动查看）</div><div class="utterances">';
-                utterances.forEach(function (u) { detailHtml += formatUtterance(u); });
-                detailHtml += '</div>';
-            }
-            if (!d.ai_group_evaluation && !d.teacher_group_evaluation && !utterances.length) detailHtml += '<p class="no-detail">无评语与发言记录</p>';
+            var detailUrl = '/discussions/mine/' + encodeURIComponent(d.id) + '/';
             li.innerHTML =
                 '<div class="discussion-head">' +
                     '<span class="discussion-subject">' + subject + '</span>' +
                     '<span class="discussion-meta">' + (time ? time + ' · ' : '') + (teacher ? '教师：' + teacher : '') + (participants !== '' ? ' · ' + participants + ' 人' : '') + (totalUtterances !== '' ? ' · ' + totalUtterances + ' 条发言' : '') + '</span>' +
                 '</div>' +
-                '<div class="discussion-detail' + (detailHtml ? '' : ' empty') + '" data-open="0">' + detailHtml + '</div>' +
-                (detailHtml ? '<button type="button" class="toggle-detail">展开详情</button>' : '');
-            if (detailHtml) {
-                li._metricsData = d;
-                var toggleBtn = li.querySelector('.toggle-detail');
-                var detailDiv = li.querySelector('.discussion-detail');
-                toggleBtn.addEventListener('click', function () {
-                    var open = detailDiv.getAttribute('data-open') === '1';
-                    detailDiv.setAttribute('data-open', open ? '0' : '1');
-                    toggleBtn.textContent = open ? '展开详情' : '收起详情';
-                    if (!open) {
-                        setTimeout(function () { renderChartsForCard(li, li._metricsData, cardIndex); }, 80);
-                    }
-                });
-            }
+                '<div class="discussion-action">' +
+                    '<a href="' + escapeHtml(detailUrl) + '" class="btn-detail">查看详情</a>' +
+                '</div>';
             listEl.appendChild(li);
         });
     })

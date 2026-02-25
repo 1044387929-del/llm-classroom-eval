@@ -69,20 +69,62 @@ class MyDiscussionsAPIView(APIView):
         if teacher_ids:
             for t in Teacher.objects.filter(teacher_id__in=teacher_ids).values('teacher_id', 'teacher_name'):
                 teacher_map[t['teacher_id']] = t['teacher_name']
-        discussions = []
-        for d in qs:
-            row = {f: getattr(d, f) for f in DISCUSSION_FIELDS}
-            row['teacher_name'] = teacher_map.get(getattr(d, 'teacher_id', None))
-            # 按 sequence 去重：同一讨论下同一序号只保留一条，避免表中重复数据导致重复返回
-            seen_seq = set()
-            utterances = []
-            for u in d.utterance_set.all():
-                if u.sequence not in seen_seq:
-                    seen_seq.add(u.sequence)
-                    utterances.append({f: getattr(u, f) for f in UTTERANCE_FIELDS})
-            row['utterances'] = utterances
-            discussions.append(row)
+        discussions = [_discussion_to_dict(d, teacher_map) for d in qs]
         return Response({
             "student_id": student.student_id,
             "discussions": discussions,
+        })
+
+
+def _discussion_to_dict(d, teacher_map):
+    """将一条 Discussion 转为 API 返回的字典（含 utterances、teacher_name）。"""
+    row = {f: getattr(d, f) for f in DISCUSSION_FIELDS}
+    row['teacher_name'] = teacher_map.get(getattr(d, 'teacher_id', None))
+    seen_seq = set()
+    utterances = []
+    for u in d.utterance_set.all():
+        if u.sequence not in seen_seq:
+            seen_seq.add(u.sequence)
+            utterances.append({f: getattr(u, f) for f in UTTERANCE_FIELDS})
+    row['utterances'] = utterances
+    return row
+
+
+class MyDiscussionDetailAPIView(APIView):
+    """GET 返回当前学生参与的某一场讨论的完整详情（同列表单条结构）。"""
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request, discussion_id):
+        try:
+            student = Student.objects.get(student_id=request.user.username)
+        except Student.DoesNotExist:
+            return Response(
+                {"detail": "当前账号不是学生或学号不存在。"},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+        # 仅允许查看自己参与过的讨论
+        participated = Discussion.objects.filter(
+            id=discussion_id,
+            participant__student=student.student_id
+        ).exists()
+        if not participated:
+            return Response({"detail": "未参与该讨论或讨论不存在。"}, status=status.HTTP_404_NOT_FOUND)
+        qs = (
+            Discussion.objects
+            .filter(id=discussion_id)
+            .prefetch_related(
+                Prefetch('utterance_set', queryset=Utterance.objects.order_by('sequence'))
+            )
+        )
+        d = qs.first()
+        if not d:
+            return Response({"detail": "讨论不存在。"}, status=status.HTTP_404_NOT_FOUND)
+        teacher_ids = [getattr(d, 'teacher_id', None)] if getattr(d, 'teacher_id', None) else []
+        teacher_map = {}
+        if teacher_ids:
+            for t in Teacher.objects.filter(teacher_id__in=teacher_ids).values('teacher_id', 'teacher_name'):
+                teacher_map[t['teacher_id']] = t['teacher_name']
+        return Response({
+            "student_id": student.student_id,
+            "discussion": _discussion_to_dict(d, teacher_map),
         })
