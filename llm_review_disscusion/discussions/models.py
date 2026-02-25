@@ -67,7 +67,8 @@ class Participant(models.Model):
     student = models.ForeignKey(
         Student,
         on_delete=models.CASCADE,
-        db_column='student_id'
+        db_column='student_id',
+        to_field='student_id'
     )
     speaker_name = models.CharField(max_length=50)
     group_inner_id = models.IntegerField(null=True, blank=True)

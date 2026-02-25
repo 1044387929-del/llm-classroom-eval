@@ -83,6 +83,108 @@
         return html;
     }
 
+    function buildParticipantsHtml(participants) {
+        if (!participants || !participants.length) return '';
+        var html = '<div class="participants-section"><div class="participants-section-title">个人表现</div>';
+        participants.forEach(function (p, idx) {
+            var name = escapeHtml(p.student_name || p.speaker_name || '');
+            var sid = escapeHtml(p.student_id || '');
+            var gender = escapeHtml(p.gender || '');
+            var hasSpeechRates = Array.isArray(p.speech_rates) && p.speech_rates.length > 0;
+            html += '<div class="participant-card">';
+            html += '<div class="participant-head">' + name + (sid ? ' <span class="participant-id">' + sid + '</span>' : '') + (gender ? ' <span class="participant-gender">' + gender + '</span>' : '') + '</div>';
+            var pBarV = [numVal(p.Ts), numVal(p.CDI), numVal(p.IDI), numVal(p.MDI), numVal(p.KCI), numVal(p.CCI), numVal(p.BE), numVal(p.entropy_H)];
+            var pPieV = [numVal(p.fR), numVal(p.fCH), numVal(p.fB), numVal(p.fCA), numVal(p.fIRE), numVal(p.fIB), numVal(p.fRD), numVal(p.fC), numVal(p.fE), numVal(p.fG)];
+            var hasPBar = pBarV.some(function (v) { return v != null; });
+            var hasPPie = pPieV.reduce(function (a, b) { return a + (b || 0); }, 0) > 0;
+            if (hasPBar || hasPPie) {
+                html += '<div class="participant-metrics-charts">';
+                if (hasPBar) html += '<div class="chart-wrap chart-bar-wrap"><div class="chart-title">比例与熵指标</div><canvas id="chart-participant-bar-' + idx + '"></canvas></div>';
+                if (hasPPie) html += '<div class="chart-wrap chart-pie-wrap"><div class="chart-title">行为类型分布</div><canvas id="chart-participant-pie-' + idx + '"></canvas></div>';
+                html += '</div>';
+            }
+            if (p.Ts != null && p.Ts !== '') html += '<div class="participant-speech-count">发言次数：<strong>' + escapeHtml(String(p.Ts)) + '</strong></div>';
+            var summaryParts = [];
+            if (p.total_duration_sec != null && p.total_duration_sec !== '') summaryParts.push('总时长: ' + Number(p.total_duration_sec).toFixed(1) + '秒');
+            if (p.total_chars != null && p.total_chars !== '') summaryParts.push('总字数: ' + p.total_chars);
+            if (p.avg_speech_rate != null && p.avg_speech_rate !== '') summaryParts.push('语速: ' + Number(p.avg_speech_rate).toFixed(2) + '字/秒');
+            if (summaryParts.length) html += '<div class="participant-metrics-summary">' + escapeHtml(summaryParts.join(' · ')) + '</div>';
+            if (hasSpeechRates) {
+                html += '<div class="participant-speech-rates"><div class="participant-speech-rates-title">语速变化</div><div class="participant-speech-rates-chart"><canvas id="chart-speech-' + idx + '"></canvas></div></div>';
+            }
+            if (p.ai_evaluation) html += '<div class="participant-eval"><strong>AI 评价：</strong>' + escapeHtml(p.ai_evaluation) + '</div>';
+            if (p.ai_suggestion) html += '<div class="participant-eval"><strong>AI 建议：</strong>' + escapeHtml(p.ai_suggestion) + '</div>';
+            if (p.teacher_evaluation) html += '<div class="participant-eval"><strong>教师评价：</strong>' + escapeHtml(p.teacher_evaluation) + '</div>';
+            if (p.teacher_suggestion) html += '<div class="participant-eval"><strong>教师建议：</strong>' + escapeHtml(p.teacher_suggestion) + '</div>';
+            html += '</div>';
+        });
+        html += '</div>';
+        return html;
+    }
+
+    function renderParticipantCharts(participants) {
+        if (typeof Chart === 'undefined' || !participants || !participants.length) return;
+        var barLabels = ['CDI', 'IDI', 'MDI', 'KCI', 'CCI', 'BE', '熵H'];
+        var pieLabels = ['fR', 'fCH', 'fB', 'fCA', 'fIRE', 'fIB', 'fRD', 'fC', 'fE', 'fG'];
+        participants.forEach(function (p, idx) {
+            var barCanvas = document.getElementById('chart-participant-bar-' + idx);
+            var barValues = [numVal(p.CDI), numVal(p.IDI), numVal(p.MDI), numVal(p.KCI), numVal(p.CCI), numVal(p.BE), numVal(p.entropy_H)];
+            var hasBar = barValues.some(function (v) { return v != null; });
+            if (barCanvas && hasBar && !barCanvas._chartRendered) {
+                barCanvas._chartRendered = true;
+                new Chart(barCanvas, {
+                    type: 'bar',
+                    data: { labels: barLabels, datasets: [{ label: '数值', data: barValues, backgroundColor: CHART_COLORS.slice(0, 7), borderWidth: 1 }] },
+                    options: {
+                        responsive: true, maintainAspectRatio: true,
+                        plugins: { legend: { display: false }, tooltip: { callbacks: { label: function (ctx) { var v = ctx.parsed.y; if (v != null && v >= 0 && v <= 1 && ctx.dataIndex < 6) return ctx.label + ': ' + (v * 100).toFixed(1) + '%'; return ctx.label + ': ' + (Number(v) === v && v % 1 !== 0 ? v.toFixed(2) : v); } } } },
+                        scales: { y: { beginAtZero: true, grid: { color: 'rgba(0,0,0,0.06)' } }, x: { grid: { display: false } } }
+                    }
+                });
+            }
+            var pieCanvas = document.getElementById('chart-participant-pie-' + idx);
+            var pieV = [numVal(p.fR), numVal(p.fCH), numVal(p.fB), numVal(p.fCA), numVal(p.fIRE), numVal(p.fIB), numVal(p.fRD), numVal(p.fC), numVal(p.fE), numVal(p.fG)];
+            var filtered = []; pieLabels.forEach(function (l, i) { if (pieV[i] != null && pieV[i] > 0) filtered.push({ label: l, value: pieV[i] }); });
+            if (pieCanvas && filtered.length && !pieCanvas._chartRendered) {
+                pieCanvas._chartRendered = true;
+                new Chart(pieCanvas, {
+                    type: 'doughnut',
+                    data: { labels: filtered.map(function (x) { return x.label; }), datasets: [{ data: filtered.map(function (x) { return x.value; }), backgroundColor: CHART_COLORS, borderWidth: 1, borderColor: '#fff' }] },
+                    options: { responsive: true, maintainAspectRatio: true, plugins: { legend: { position: 'right' }, tooltip: { callbacks: { label: function (ctx) { var value = ctx.raw; var total = ctx.dataset.data.reduce(function (a, b) { return a + b; }, 0); var pct = total ? ((value / total) * 100).toFixed(1) : 0; return ctx.label + ': ' + value + ' (' + pct + '%)'; } } } }, cutout: '55%' }
+                });
+            }
+        });
+    }
+
+    function renderSpeechRatesCharts(participants) {
+        if (typeof Chart === 'undefined' || !participants || !participants.length) return;
+        participants.forEach(function (p, idx) {
+            var sr = p.speech_rates;
+            if (!Array.isArray(sr) || sr.length === 0) return;
+            var canvas = document.getElementById('chart-speech-' + idx);
+            if (!canvas || canvas._chartRendered) return;
+            canvas._chartRendered = true;
+            var times = sr.map(function (pair) { return pair[0] != null ? Number(pair[0]) : 0; });
+            var rates = sr.map(function (pair) { return pair[1] != null ? Number(pair[1]) : 0; });
+            new Chart(canvas, {
+                type: 'line',
+                data: {
+                    labels: times.map(function (t) { return t.toFixed(0); }),
+                    datasets: [{ label: '语速(字/秒)', data: rates, borderColor: CHART_COLORS[idx % CHART_COLORS.length], backgroundColor: 'rgba(0,0,0,0)', fill: true, tension: 0.2 }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: { legend: { display: false } },
+                    scales: {
+                        x: { title: { display: true, text: '时间(秒)' }, grid: { display: false } },
+                        y: { beginAtZero: true, title: { display: true, text: '语速' }, grid: { color: 'rgba(0,0,0,0.06)' } }
+                    }
+                }
+            });
+        });
+    }
+
     function renderCharts(d) {
         if (typeof Chart === 'undefined') return;
         var barCanvas = document.getElementById('chart-bar-0');
@@ -161,6 +263,7 @@
         html += buildGroupMetricsHtml(d);
         if (d.ai_group_evaluation) html += '<div class="evaluation"><strong>AI 小组评价：</strong>' + escapeHtml(d.ai_group_evaluation) + '</div>';
         if (d.teacher_group_evaluation) html += '<div class="evaluation"><strong>教师小组评价：</strong>' + escapeHtml(d.teacher_group_evaluation) + '</div>';
+        html += buildParticipantsHtml(d.participants || []);
         if (utterances.length) {
             html += '<div class="utterances-box">';
             html += '<div class="utterances-title">发言记录（共 ' + utterances.length + ' 条，框内可滚动查看）</div>';
@@ -169,7 +272,11 @@
             html += '</div></div>';
         }
         contentEl.innerHTML = html;
-        setTimeout(function () { renderCharts(d); }, 100);
+        setTimeout(function () {
+            renderCharts(d);
+            renderParticipantCharts(d.participants || []);
+            renderSpeechRatesCharts(d.participants || []);
+        }, 100);
     })
     .catch(function () {
         if (statusEl && statusEl.textContent === '加载中…') {

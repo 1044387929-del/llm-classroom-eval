@@ -202,6 +202,29 @@ body.page-my-discussions .site-footer {
     align-items: flex-start;
 }
 
+.group-speech-rates-wrap {
+    margin-top: 20px;
+    width: 100%;
+    padding: 12px;
+    background: #fafbfc;
+    border: 1px solid #e8eaed;
+    border-radius: 8px;
+}
+
+.group-speech-rates-wrap .chart-title {
+    margin-bottom: 8px;
+}
+
+.group-speech-rates-chart {
+    width: 100%;
+    min-width: 480px;
+    height: 320px;
+}
+
+.group-speech-rates-chart canvas {
+    max-width: 100%;
+}
+
 .chart-wrap {
     flex: 1;
     min-width: 280px;
@@ -369,4 +392,140 @@ body.page-my-discussions .site-footer {
 
 .toggle-detail:hover {
     background: #f8f9fa;
+}
+
+/* 详情页：个人表现区块 */
+.discussion-detail-page .participants-section {
+    margin-top: 20px;
+}
+
+.discussion-detail-page .participants-section-title {
+    font-weight: 600;
+    font-size: 16px;
+    color: #182235;
+    margin-bottom: 12px;
+}
+
+.discussion-detail-page .participant-metrics-charts {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 24px;
+    align-items: flex-start;
+    margin-bottom: 12px;
+}
+
+.discussion-detail-page .participant-metrics-charts .chart-wrap {
+    flex: 1;
+    min-width: 260px;
+    max-width: 480px;
+    padding: 12px;
+    background: #fafbfc;
+    border: 1px solid #e8eaed;
+    border-radius: 8px;
+}
+
+.discussion-detail-page .participant-metrics-charts .chart-bar-wrap {
+    min-height: 220px;
+}
+
+.discussion-detail-page .participant-speech-count {
+    font-size: 14px;
+    color: #343a40;
+    margin-bottom: 8px;
+}
+
+.discussion-detail-page .participant-speech-count strong {
+    color: #1a73e8;
+    font-size: 16px;
+}
+
+.discussion-detail-page .participant-metrics-summary {
+    font-size: 13px;
+    color: #495057;
+    margin-bottom: 10px;
+}
+
+.discussion-detail-page .participant-card {
+    border: 1px solid #dee2e6;
+    border-radius: 8px;
+    padding: 14px 16px;
+    margin-bottom: 14px;
+    background: #fff;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);
+}
+
+.discussion-detail-page .participant-head {
+    font-size: 15px;
+    font-weight: 600;
+    color: #182235;
+    margin-bottom: 10px;
+}
+
+.discussion-detail-page .participant-id {
+    font-size: 13px;
+    font-weight: normal;
+    color: #6c757d;
+    margin-left: 8px;
+}
+
+.discussion-detail-page .participant-gender {
+    font-size: 12px;
+    color: #6c757d;
+    margin-left: 4px;
+}
+
+.discussion-detail-page .participant-metrics {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px 16px;
+    font-size: 12px;
+    color: #495057;
+    margin-bottom: 10px;
+}
+
+.discussion-detail-page .participant-metrics .metric-pair {
+    white-space: nowrap;
+}
+
+.discussion-detail-page .participant-metrics .metric-pair strong {
+    margin-right: 4px;
+    color: #343a40;
+}
+
+.discussion-detail-page .participant-eval {
+    font-size: 13px;
+    color: #333;
+    margin-top: 8px;
+    padding-top: 8px;
+    border-top: 1px solid #eee;
+    line-height: 1.5;
+}
+
+.discussion-detail-page .participant-eval strong {
+    display: inline-block;
+    margin-right: 4px;
+    color: #495057;
+}
+
+.discussion-detail-page .participant-speech-rates {
+    margin-top: 12px;
+    padding-top: 12px;
+    border-top: 1px solid #eee;
+}
+
+.discussion-detail-page .participant-speech-rates-title {
+    font-size: 13px;
+    font-weight: 600;
+    color: #495057;
+    margin-bottom: 8px;
+}
+
+.discussion-detail-page .participant-speech-rates-chart {
+    width: 100%;
+    min-width: 480px;
+    height: 320px;
+}
+
+.discussion-detail-page .participant-speech-rates-chart canvas {
+    max-width: 100%;
 }
