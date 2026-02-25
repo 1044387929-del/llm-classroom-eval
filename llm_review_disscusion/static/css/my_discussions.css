@@ -255,6 +255,12 @@ body.page-my-discussions .site-footer {
     min-height: 220px;
 }
 
+.chart-grouped-bar-wrap {
+    min-height: 240px;
+    min-width: 360px;
+    max-width: 640px;
+}
+
 .metrics-table {
     width: 100%;
     border-collapse: collapse;

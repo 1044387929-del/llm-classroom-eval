@@ -85,12 +85,15 @@
     function buildGroupMetricsHtml(d) {
         var barValues = [numVal(d.group_CDI), numVal(d.group_IDI), numVal(d.group_MDI), numVal(d.group_KCI), numVal(d.group_CCI), numVal(d.group_BE), numVal(d.group_entropy_H)];
         var pieValues = [numVal(d.group_fR), numVal(d.group_fCH), numVal(d.group_fB), numVal(d.group_fCA), numVal(d.group_fIRE), numVal(d.group_fIB), numVal(d.group_fRD), numVal(d.group_fC), numVal(d.group_fE), numVal(d.group_fG)];
+        var participants = d.participants || [];
         var hasBar = barValues.some(function (v) { return v != null; });
         var pieSum = pieValues.reduce(function (a, b) { return a + (b || 0); }, 0);
         var hasPie = pieSum > 0;
-        if (!hasBar && !hasPie) return '';
+        var hasGroupedBar = participants.length > 0;
+        if (!hasBar && !hasPie && !hasGroupedBar) return '';
         var html = '<div class="group-metrics"><div class="group-metrics-title">小组指标</div><div class="metrics-charts">';
-        if (hasBar) html += '<div class="chart-wrap chart-bar-wrap"><div class="chart-title">比例与熵指标</div><canvas id="chart-bar-0" width="400" height="200"></canvas></div>';
+        if (hasBar) html += '<div class="chart-wrap chart-bar-wrap"><div class="chart-title">比例与熵指标（小组汇总）</div><canvas id="chart-bar-0" width="400" height="200"></canvas></div>';
+        if (hasGroupedBar) html += '<div class="chart-wrap chart-grouped-bar-wrap"><div class="chart-title">比例与熵指标（按组员）</div><canvas id="chart-bar-grouped-0"></canvas></div>';
         if (hasPie) html += '<div class="chart-wrap chart-pie-wrap"><div class="chart-title">行为类型分布</div><canvas id="chart-pie-0" width="280" height="200"></canvas></div>';
         html += '</div></div>';
         return html;
@@ -202,6 +205,7 @@
         if (typeof Chart === 'undefined') return;
         var barCanvas = document.getElementById('chart-bar-0');
         var pieCanvas = document.getElementById('chart-pie-0');
+        var groupedBarCanvas = document.getElementById('chart-bar-grouped-0');
         if (barCanvas && !barCanvas._chartRendered) {
             barCanvas._chartRendered = true;
             var barValues = [numVal(d.group_CDI), numVal(d.group_IDI), numVal(d.group_MDI), numVal(d.group_KCI), numVal(d.group_CCI), numVal(d.group_BE), numVal(d.group_entropy_H)];
@@ -211,6 +215,38 @@
                 options: {
                     responsive: true, maintainAspectRatio: true,
                     plugins: { legend: { display: false }, tooltip: { callbacks: { label: function (ctx) { var v = ctx.parsed.y; if (v != null && v >= 0 && v <= 1 && ctx.dataIndex < 6) return ctx.label + ': ' + (v * 100).toFixed(1) + '%'; return ctx.label + ': ' + (Number(v) === v && v % 1 !== 0 ? v.toFixed(2) : v); } } } },
+                    scales: { y: { beginAtZero: true, grid: { color: 'rgba(0,0,0,0.06)' } }, x: { grid: { display: false } } }
+                }
+            });
+        }
+        if (groupedBarCanvas && !groupedBarCanvas._chartRendered) {
+            groupedBarCanvas._chartRendered = true;
+            var participants = d.participants || [];
+            var labels = ['CDI', 'IDI', 'MDI', 'KCI', 'CCI', 'BE', '熵H'];
+            var datasets = participants.map(function (p, idx) {
+                var name = p.student_name || p.speaker_name || ('组员' + (idx + 1));
+                var data = [numVal(p.CDI), numVal(p.IDI), numVal(p.MDI), numVal(p.KCI), numVal(p.CCI), numVal(p.BE), numVal(p.entropy_H)].map(function (v) { return v != null ? v : 0; });
+                return { label: name, data: data, backgroundColor: CHART_COLORS[idx % CHART_COLORS.length], borderWidth: 1 };
+            });
+            new Chart(groupedBarCanvas, {
+                type: 'bar',
+                data: { labels: labels, datasets: datasets },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: true,
+                    plugins: {
+                        legend: { display: true, position: 'top' },
+                        tooltip: {
+                            callbacks: {
+                                label: function (ctx) {
+                                    var v = ctx.parsed.y;
+                                    var label = ctx.dataset.label + ' - ' + ctx.label;
+                                    if (v != null && v >= 0 && v <= 1 && ctx.dataIndex < 6) return label + ': ' + (v * 100).toFixed(1) + '%';
+                                    return label + ': ' + (Number(v) === v && v % 1 !== 0 ? v.toFixed(2) : v);
+                                }
+                            }
+                        }
+                    },
                     scales: { y: { beginAtZero: true, grid: { color: 'rgba(0,0,0,0.06)' } }, x: { grid: { display: false } } }
                 }
             });
