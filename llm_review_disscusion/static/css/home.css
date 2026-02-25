@@ -39,3 +39,22 @@ body {
 .home-wrapper .logout-btn:hover {
     background-color: #0dc05a;
 }
+
+.home-wrapper .student-actions {
+    margin-bottom: 20px;
+}
+
+.home-wrapper .btn-my-discussions {
+    display: inline-block;
+    padding: 10px 24px;
+    background-color: #0d6efd;
+    color: #fff;
+    font-size: 14px;
+    border-radius: 5px;
+    text-decoration: none;
+    transition: background-color 0.3s ease;
+}
+
+.home-wrapper .btn-my-discussions:hover {
+    background-color: #0b5ed7;
+}

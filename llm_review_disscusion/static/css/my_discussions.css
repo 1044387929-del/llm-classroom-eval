@@ -1,0 +1,285 @@
+/* 我参与的讨论页面 */
+.my-discussions-wrapper {
+    max-width: 800px;
+    margin: 40px auto;
+    padding: 24px;
+    background-color: #fff;
+    box-shadow: 0 2px 12px rgba(0, 0, 0, 0.08);
+    border-radius: 8px;
+}
+
+.my-discussions-wrapper h1 {
+    font-size: 22px;
+    font-weight: 700;
+    color: #182235;
+    margin-bottom: 16px;
+}
+
+.my-discussions-wrapper .nav-links {
+    margin-bottom: 16px;
+}
+
+.my-discussions-wrapper .nav-links a {
+    color: #0d6efd;
+    text-decoration: none;
+}
+
+.my-discussions-wrapper .nav-links a:hover {
+    text-decoration: underline;
+}
+
+.my-discussions-wrapper .status-msg {
+    color: #53565b;
+    margin-bottom: 20px;
+    font-size: 14px;
+}
+
+.my-discussions-wrapper .status-msg.status-ok {
+    color: #198754;
+}
+
+.my-discussions-wrapper .status-msg.status-error {
+    color: #dc3545;
+}
+
+.discussions-list {
+    list-style: none;
+    padding: 0;
+    margin: 0;
+}
+
+.discussion-card {
+    border: 1px solid #e0e0e0;
+    border-radius: 6px;
+    margin-bottom: 16px;
+    overflow: hidden;
+}
+
+.discussion-head {
+    padding: 14px 16px;
+    background: #f8f9fa;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+}
+
+.discussion-subject {
+    font-weight: 600;
+    color: #182235;
+}
+
+.discussion-meta {
+    font-size: 13px;
+    color: #6c757d;
+}
+
+.discussion-detail {
+    padding: 0 16px;
+    max-height: 0;
+    overflow: hidden;
+    transition: max-height 0.3s ease;
+}
+
+.discussion-detail[data-open="1"] {
+    max-height: 90vh;
+    overflow-y: auto;
+    padding: 16px;
+}
+
+.discussion-detail.empty {
+    max-height: none;
+    padding: 12px 16px;
+}
+
+.discussion-detail .no-detail {
+    margin: 0;
+    font-size: 13px;
+    color: #6c757d;
+}
+
+.detail-section {
+    margin-bottom: 16px;
+}
+
+.detail-section-title {
+    font-weight: 600;
+    font-size: 14px;
+    color: #182235;
+    margin-bottom: 8px;
+}
+
+.detail-basic .basic-info {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    gap: 4px 16px;
+    font-size: 13px;
+    margin: 0;
+}
+
+.basic-info dt {
+    color: #6c757d;
+    font-weight: 500;
+}
+
+.basic-info dd {
+    margin: 0;
+    color: #333;
+}
+
+.group-metrics {
+    margin-bottom: 16px;
+}
+
+.group-metrics-title {
+    font-weight: 600;
+    font-size: 14px;
+    color: #182235;
+    margin-bottom: 12px;
+}
+
+.metrics-charts {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 24px;
+    align-items: flex-start;
+}
+
+.chart-wrap {
+    flex: 1;
+    min-width: 260px;
+    max-width: 420px;
+    padding: 12px;
+    background: #fafbfc;
+    border: 1px solid #e8eaed;
+    border-radius: 8px;
+    box-shadow: 0 1px 3px rgba(0,0,0,0.04);
+}
+
+.chart-title {
+    font-size: 13px;
+    font-weight: 600;
+    color: #495057;
+    margin-bottom: 10px;
+}
+
+.chart-wrap canvas {
+    max-width: 100%;
+}
+
+.chart-bar-wrap {
+    min-height: 220px;
+}
+
+.chart-pie-wrap {
+    min-height: 220px;
+}
+
+.metrics-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 12px;
+}
+
+.metrics-table td {
+    border: 1px solid #e0e0e0;
+    padding: 4px 8px;
+}
+
+.metrics-table .metric-name {
+    color: #6c757d;
+    width: 120px;
+}
+
+.metrics-table .metric-value {
+    color: #333;
+}
+
+.discussion-detail .evaluation {
+    padding: 12px 0;
+    font-size: 14px;
+    color: #333;
+    border-bottom: 1px solid #eee;
+}
+
+.discussion-detail .evaluation:last-of-type {
+    border-bottom: none;
+}
+
+.discussion-detail .utterances-title {
+    font-weight: 600;
+    margin: 12px 0 8px;
+    font-size: 14px;
+}
+
+.discussion-detail .utterances {
+    max-height: 60vh;
+    overflow-y: auto;
+    border: 1px solid #eee;
+    border-radius: 4px;
+    padding: 12px;
+    background: #fafafa;
+}
+
+.utterance {
+    font-size: 13px;
+    padding: 8px 0;
+    border-bottom: 1px solid #eee;
+}
+
+.utterance:last-child {
+    border-bottom: none;
+}
+
+.utterance-main {
+    margin-bottom: 4px;
+}
+
+.utterance .utterance-seq {
+    display: inline-block;
+    min-width: 24px;
+    font-weight: 600;
+    color: #6c757d;
+    margin-right: 4px;
+}
+
+.utterance .speaker {
+    font-weight: 600;
+    color: #0d6efd;
+    margin-right: 4px;
+}
+
+.utterance .tag {
+    font-size: 12px;
+    color: #6c757d;
+    margin-right: 4px;
+}
+
+.utterance .utterance-time {
+    font-size: 11px;
+    color: #6c757d;
+    margin-left: 4px;
+}
+
+.utterance .annotation-reason {
+    font-size: 12px;
+    color: #6c757d;
+    padding: 6px 0 0 28px;
+    border-left: 2px solid #dee2e6;
+    margin-left: 4px;
+}
+
+.toggle-detail {
+    width: 100%;
+    padding: 8px 16px;
+    font-size: 13px;
+    color: #0d6efd;
+    background: #fff;
+    border: none;
+    border-top: 1px solid #e0e0e0;
+    cursor: pointer;
+}
+
+.toggle-detail:hover {
+    background: #f8f9fa;
+}

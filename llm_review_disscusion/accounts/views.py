@@ -29,3 +29,12 @@ class LogoutAPIView(APIView):
     def get(self, request):
         from django.shortcuts import redirect
         return redirect("login")
+
+
+class MyDiscussionsPageView(APIView):
+    """GET 返回「我的讨论」页面 HTML，页面内用 JWT 请求 /api/discussions/mine/ 展示列表。"""
+    permission_classes = [AllowAny]
+
+    def get(self, request):
+        html = render_to_string("my_discussions.html", {})
+        return HttpResponse(html, content_type="text/html; charset=utf-8")

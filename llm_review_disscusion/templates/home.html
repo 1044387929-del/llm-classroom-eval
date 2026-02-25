@@ -11,6 +11,9 @@
 <div class="home-wrapper">
     <h1>首页</h1>
     <p id="welcome">加载中…</p>
+    <p id="studentActions" class="student-actions" style="display: none;">
+        <a href="/discussions/mine/" class="btn-my-discussions">查看我参与的讨论</a>
+    </p>
     <a href="/logout/" id="logoutLink" class="logout-btn">退出登录</a>
 </div>
 {% endblock %}
@@ -49,6 +52,8 @@
             var username = data.username || data.id || '用户';
             var typeLabel = data.user_type === 'teacher' ? '教师' : data.user_type === 'student' ? '学生' : (data.user_type || '');
             welcomeEl.textContent = '欢迎 ' + username + (typeLabel ? '（' + typeLabel + '）' : '') + '。';
+            var studentActions = document.getElementById('studentActions');
+            if (studentActions && data.user_type === 'student') studentActions.style.display = 'block';
         })
         .catch(function () {
             welcomeEl.textContent = '获取用户信息失败。';
