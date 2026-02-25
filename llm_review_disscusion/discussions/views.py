@@ -4,11 +4,11 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework import status
 
 from discussions.models import Discussion
-from school.models import Student
+from school.models import Student, Teacher
 
-# 用讨论 id 在 Discussion 表里查时返回的字段
+# 用讨论 id 在 Discussion 表里查时返回的字段（教师姓名用 teacher_id 再查 Teacher 得到）
 DISCUSSION_FIELDS = [
-    'timestamp', 'group_id', 'subject', 'source',
+    'timestamp', 'group_id', 'subject',
     'total_utterances', 'participant_count',
     'group_CDI', 'group_IDI', 'group_MDI', 'group_KCI', 'group_CCI', 'group_BE',
     'group_entropy_H', 'group_Ts',
@@ -39,25 +39,44 @@ class MyDiscussionsAPIView(APIView):
                 status=status.HTTP_403_FORBIDDEN,
             )
         # 1. 跨表查出该学生参与过的讨论 id
-        discussion_ids = list(
+        try:
+            discussion_ids = list(
             Discussion.objects
-            .filter(participant__student=student.student_id)
-            .distinct()
-            .values_list('id', flat=True)
-        )
+                .filter(participant__student=student.student_id)
+                .distinct()
+                .values_list('id', flat=True)
+            )
+        except Discussion.DoesNotExist:
+            return Response(
+                {"detail": "讨论不存在。"},
+                status=status.HTTP_404_NOT_FOUND,
+            )
         if not discussion_ids:
             return Response({
                 "student_id": student.student_id,
                 "discussions": [],
             })
-        # 2. 用 id 直接在 Discussion 表里查，保证数据一致
-        discussions = list(
-            Discussion.objects
-            .filter(id__in=discussion_ids)
-            .order_by('-timestamp')
-            .values(*DISCUSSION_FIELDS)
-        )
-        return Response({
-            "student_id": student.student_id,
-            "discussions": discussions,
-        })
+        # 2. 用 id 在 Discussion 表里查；再用 discussion 里的 teacher_id 查 Teacher 得到教师姓名
+        try:
+            discussions = list(
+                Discussion.objects
+                .filter(id__in=discussion_ids)
+                .order_by('-timestamp')
+                .values(*DISCUSSION_FIELDS)
+            )
+            teacher_ids = [d['teacher_id'] for d in discussions if d.get('teacher_id')]
+            teacher_map = {}
+            if teacher_ids:
+                for t in Teacher.objects.filter(teacher_id__in=teacher_ids).values('teacher_id', 'teacher_name'):
+                    teacher_map[t['teacher_id']] = t['teacher_name']
+            for d in discussions:
+                d['teacher_name'] = teacher_map.get(d.get('teacher_id'))
+            return Response({
+                "student_id": student.student_id,
+                "discussions": discussions,
+            })
+        except Discussion.DoesNotExist:
+            return Response(
+                {"detail": "讨论不存在。"},
+                status=status.HTTP_404_NOT_FOUND,
+            )
