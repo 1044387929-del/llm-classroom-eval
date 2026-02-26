@@ -102,16 +102,17 @@
     function buildParticipantsHtml(participants) {
         if (!participants || !participants.length) return '';
         var html = '<div class="collapsible-section collapsible-participants-list" data-collapsed="false">';
-        html += '<div class="collapsible-header"><span class="collapsible-icon">▼</span> 个人表现</div>';
+        html += '<div class="collapsible-header participants-list-header"><span class="collapsible-icon">▼</span> 个人表现 <label class="participants-filter-mine"><input type="checkbox" id="filterOnlyMine" class="filter-only-mine" /> 只看我的</label></div>';
         html += '<div class="collapsible-body"><div class="participants-section">';
         participants.forEach(function (p, idx) {
             var name = escapeHtml(p.student_name || p.speaker_name || '');
             var innerId = p.group_inner_id != null && p.group_inner_id !== '' ? Number(p.group_inner_id) : null;
             var innerIdStr = (innerId != null && !isNaN(innerId)) ? (' <span class="participant-inner-id">' + innerId + '号组员</span>') : '';
             var sid = escapeHtml(p.student_id || '');
+            var sidRaw = (p.student_id != null && p.student_id !== '') ? String(p.student_id) : '';
             var gender = escapeHtml(p.gender || '');
             var hasSpeechRates = Array.isArray(p.speech_rates) && p.speech_rates.length > 0;
-            html += '<div class="participant-card collapsible-section" data-collapsed="false">';
+            html += '<div class="participant-card collapsible-section" data-collapsed="false" data-student-id="' + escapeHtml(sidRaw) + '">';
             html += '<div class="participant-head collapsible-header">' + name + innerIdStr + (sid ? ' <span class="participant-id">' + sid + '</span>' : '') + (gender ? ' <span class="participant-gender">' + gender + '</span>' : '') + ' <span class="collapsible-icon">▼</span></div>';
             html += '<div class="collapsible-body">';
             var pBarV = [numVal(p.Ts), numVal(p.CDI), numVal(p.IDI), numVal(p.MDI), numVal(p.KCI), numVal(p.CCI), numVal(p.BE), numVal(p.entropy_H)];
@@ -299,6 +300,7 @@
             return;
         }
         var d = data.discussion;
+        var currentStudentId = (data.student_id != null && data.student_id !== '') ? String(data.student_id) : '';
         statusEl.textContent = '';
         statusEl.className = 'status-msg';
 
@@ -333,6 +335,7 @@
         contentEl.innerHTML = html;
         contentEl.querySelectorAll('.collapsible-header').forEach(function (h) {
             h.addEventListener('click', function (e) {
+                if (e.target && (e.target.type === 'checkbox' || e.target.closest('.participants-filter-mine'))) return;
                 var section = h.closest('.collapsible-section');
                 if (!section) return;
                 section.classList.toggle('collapsed');
@@ -340,6 +343,18 @@
                 if (icon) icon.textContent = section.classList.contains('collapsed') ? '▶' : '▼';
             });
         });
+        var filterOnlyMine = contentEl.querySelector('#filterOnlyMine') || contentEl.querySelector('.filter-only-mine');
+        if (filterOnlyMine) {
+            filterOnlyMine.addEventListener('change', function () {
+                var listSection = contentEl.querySelector('.collapsible-participants-list');
+                if (!listSection) return;
+                var cards = listSection.querySelectorAll('.participant-card');
+                cards.forEach(function (card) {
+                    var sid = (card.getAttribute('data-student-id') || '').trim();
+                    card.style.display = filterOnlyMine.checked ? (sid === currentStudentId ? '' : 'none') : '';
+                });
+            });
+        }
         setTimeout(function () {
             renderCharts(d);
             renderParticipantCharts(d.participants || []);

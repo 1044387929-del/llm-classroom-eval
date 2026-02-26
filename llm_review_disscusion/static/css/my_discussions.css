@@ -198,6 +198,35 @@ body.page-my-discussions .site-footer {
     padding: 16px;
 }
 
+/* 个人表现标题行：左侧标题 + 右侧「只看我的」勾选项 */
+.collapsible-participants-list .participants-list-header {
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+}
+
+.collapsible-participants-list .participants-filter-mine {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 14px;
+    font-weight: 500;
+    color: #495057;
+    cursor: pointer;
+    margin-left: auto;
+    user-select: none;
+}
+
+.collapsible-participants-list .participants-filter-mine:hover {
+    color: #182235;
+}
+
+.collapsible-participants-list .filter-only-mine {
+    cursor: pointer;
+    width: 16px;
+    height: 16px;
+}
+
 .discussion-detail-page .participant-card.collapsible-section {
     margin-bottom: 14px;
 }
