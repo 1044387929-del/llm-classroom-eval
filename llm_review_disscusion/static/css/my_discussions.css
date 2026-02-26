@@ -605,112 +605,93 @@ body.page-my-discussions .site-footer {
     color: #343a40;
 }
 
-/* 评价与建议：酷炫表格 */
-.discussion-detail-page .participant-eval-table-wrap {
+/* 评价与建议：卡片式展示（个人表现 + 小组表现共用） */
+.discussion-detail-page .eval-cards-wrap,
+.discussion-detail-page .group-eval-cards-wrap {
     margin-top: 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+}
+
+.discussion-detail-page .eval-card {
     border-radius: 12px;
     overflow: hidden;
-    box-shadow: 0 4px 20px rgba(0, 0, 0, 0.08), 0 0 1px rgba(0, 0, 0, 0.06);
-    border: 1px solid rgba(0, 0, 0, 0.06);
+    box-shadow: 0 2px 12px rgba(0, 0, 0, 0.06), 0 0 0 1px rgba(0, 0, 0, 0.04);
+    transition: box-shadow 0.2s ease;
 }
 
-.discussion-detail-page .participant-eval-table {
-    width: 100%;
-    border-collapse: collapse;
-    font-size: 15px;
-    line-height: 1.65;
-    background: #fff;
+.discussion-detail-page .eval-card:hover {
+    box-shadow: 0 4px 20px rgba(0, 0, 0, 0.08), 0 0 0 1px rgba(0, 0, 0, 0.06);
 }
 
-.discussion-detail-page .participant-eval-table thead {
-    background: linear-gradient(135deg, #1e293b 0%, #334155 100%);
-    color: #f1f5f9;
-}
-
-.discussion-detail-page .participant-eval-table thead th {
+.discussion-detail-page .eval-card-header {
+    display: flex;
+    align-items: center;
+    gap: 10px;
     padding: 14px 18px;
     font-weight: 600;
+    font-size: 16px;
+}
+
+.discussion-detail-page .eval-card-icon {
+    font-size: 20px;
+    line-height: 1;
+}
+
+.discussion-detail-page .eval-card-body {
+    padding: 0 18px 16px 18px;
+}
+
+.discussion-detail-page .eval-card-body .participant-eval-content {
+    margin: 0;
     font-size: 15px;
-    letter-spacing: 0.03em;
-    text-align: left;
+    line-height: 1.65;
+    color: #374151;
 }
 
-.discussion-detail-page .participant-eval-table .eval-type-col {
-    width: 140px;
-    min-width: 140px;
-}
-
-.discussion-detail-page .participant-eval-table tbody tr {
-    transition: background-color 0.2s ease;
-    border-bottom: 2px solid #d1d5db;
-}
-
-.discussion-detail-page .participant-eval-table tbody tr:last-child {
-    border-bottom: none;
-}
-
-.discussion-detail-page .participant-eval-table tbody tr:hover {
-    background-color: rgba(0, 0, 0, 0.02);
-}
-
-.discussion-detail-page .participant-eval-table tbody tr.eval-row--ai-eval {
+/* AI 小组评价 / AI 评价：紫色系 */
+.discussion-detail-page .eval-card--ai,
+.discussion-detail-page .eval-card--ai-eval {
     border-left: 5px solid #8b5cf6;
-    background: rgba(139, 92, 246, 0.04);
+    background: linear-gradient(135deg, #faf5ff 0%, #f5f3ff 100%);
 }
 
-.discussion-detail-page .participant-eval-table tbody tr.eval-row--ai-suggestion {
-    border-left: 4px solid #06b6d4;
-}
-
-.discussion-detail-page .participant-eval-table tbody tr.eval-row--teacher-eval {
-    border-left: 5px solid #ea580c;
-    background: rgba(234, 88, 12, 0.04);
-}
-
-.discussion-detail-page .participant-eval-table tbody tr.eval-row--teacher-suggestion {
-    border-left: 4px solid #16a34a;
-}
-
-.discussion-detail-page .participant-eval-table .eval-type-cell {
-    padding: 16px 18px;
-    font-weight: 600;
-    vertical-align: top;
-    border-right: 2px solid #e5e7eb;
-    border-bottom: none;
-}
-
-.discussion-detail-page .participant-eval-table .eval-row--ai-eval .eval-type-cell {
+.discussion-detail-page .eval-card--ai .eval-card-header,
+.discussion-detail-page .eval-card--ai-eval .eval-card-header {
     color: #6d28d9;
 }
 
-.discussion-detail-page .participant-eval-table .eval-row--ai-suggestion .eval-type-cell {
+/* AI 建议：青色系 */
+.discussion-detail-page .eval-card--ai-suggestion {
+    border-left: 5px solid #06b6d4;
+    background: linear-gradient(135deg, #ecfeff 0%, #f0fdfa 100%);
+}
+
+.discussion-detail-page .eval-card--ai-suggestion .eval-card-header {
     color: #0e7490;
 }
 
-.discussion-detail-page .participant-eval-table .eval-row--teacher-eval .eval-type-cell {
+/* 教师小组评价 / 教师评价：橙色系 */
+.discussion-detail-page .eval-card--teacher,
+.discussion-detail-page .eval-card--teacher-eval {
+    border-left: 5px solid #ea580c;
+    background: linear-gradient(135deg, #fff7ed 0%, #fffbeb 100%);
+}
+
+.discussion-detail-page .eval-card--teacher .eval-card-header,
+.discussion-detail-page .eval-card--teacher-eval .eval-card-header {
     color: #c2410c;
 }
 
-.discussion-detail-page .participant-eval-table .eval-row--teacher-suggestion .eval-type-cell {
+/* 教师建议：绿色系 */
+.discussion-detail-page .eval-card--teacher-suggestion {
+    border-left: 5px solid #16a34a;
+    background: linear-gradient(135deg, #f0fdf4 0%, #ecfdf5 100%);
+}
+
+.discussion-detail-page .eval-card--teacher-suggestion .eval-card-header {
     color: #15803d;
-}
-
-.discussion-detail-page .participant-eval-table .eval-content-cell {
-    padding: 16px 18px;
-    border-bottom: none;
-    border-right: 1px solid transparent;
-    color: #374151;
-}
-
-.discussion-detail-page .participant-eval-table tbody tr:last-child .eval-type-cell,
-.discussion-detail-page .participant-eval-table tbody tr:last-child .eval-content-cell {
-    border-bottom: none;
-}
-
-.discussion-detail-page .participant-eval-table .participant-eval-content {
-    margin: 0;
-    font-size: 15px;
-    color: #374151;
 }
 
 .discussion-detail-page .participant-speech-rates {

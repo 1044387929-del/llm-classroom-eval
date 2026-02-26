@@ -5,10 +5,12 @@
 
 {% block body_class %}page-my-discussions{% endblock %}
 
+<!-- 引入讨论详情页的样式 -->
 {% block extra_css %}
 <link rel="stylesheet" href="{% static 'css/my_discussions.css' %}">
 {% endblock %}
 
+<!-- 讨论详情页的内容 -->
 {% block content %}
 <div class="my-discussions-wrapper discussion-detail-page">
     <p class="nav-links">
@@ -16,6 +18,133 @@
     </p>
     <p id="statusMsg" class="status-msg">加载中…</p>
     <div id="detailContent"></div>
+
+    <!-- 结构模板：仅负责 DOM 结构，由 JS 填充数据与绑定逻辑 -->
+    <template id="tpl-detail-basic">
+        <div class="detail-section detail-basic">
+            <div class="detail-section-title"></div>
+            <p class="detail-meta"></p>
+            <dl class="basic-info"></dl>
+        </div>
+    </template>
+    <template id="tpl-basic-info-row">
+        <dt></dt><dd></dd>
+    </template>
+    <template id="tpl-group-section">
+        <div class="collapsible-section collapsible-group" data-collapsed="false">
+            <div class="collapsible-header"><span class="collapsible-icon">▼</span> 小组表现</div>
+            <div class="collapsible-body"></div>
+        </div>
+    </template>
+    <template id="tpl-group-metrics">
+        <div class="group-metrics">
+            <div class="group-metrics-title">小组指标</div>
+            <div class="metrics-charts">
+                <div class="chart-wrap chart-bar-wrap chart-bar-group" data-chart="bar">
+                    <div class="chart-title">比例与熵指标（小组汇总）</div>
+                    <canvas></canvas>
+                </div>
+                <div class="chart-wrap chart-grouped-bar-wrap" data-chart="grouped-bar">
+                    <div class="chart-title">比例与熵指标（按组员）</div>
+                    <canvas></canvas>
+                </div>
+                <div class="chart-wrap chart-pie-wrap" data-chart="pie">
+                    <div class="chart-title">行为类型分布</div>
+                    <canvas></canvas>
+                </div>
+            </div>
+        </div>
+    </template>
+    <!-- 小组表现评价卡片模板 -->
+    <template id="tpl-group-eval-table">
+        <!-- 小组表现评价卡片 -->
+        <div class="eval-cards-wrap group-eval-cards-wrap">
+            <!-- AI 小组评价卡片 -->
+            <div class="eval-card eval-card--ai" data-eval="ai-group">
+                <div class="eval-card-header"><span class="eval-card-icon">💬</span><span class="eval-card-title">AI 小组评价</span></div>
+                <div class="eval-card-body"><div class="participant-eval-content"></div></div>
+            </div>
+            <!-- 教师小组评价卡片 -->
+            <div class="eval-card eval-card--teacher" data-eval="teacher-group">
+                <div class="eval-card-header"><span class="eval-card-icon">👤</span><span class="eval-card-title">教师小组评价</span></div>
+                <div class="eval-card-body"><div class="participant-eval-content"></div></div>
+            </div>
+        </div>
+    </template>
+    <template id="tpl-participants-list">
+        <div class="collapsible-section collapsible-participants-list" data-collapsed="false">
+            <div class="collapsible-header participants-list-header">
+                <span class="collapsible-icon">▼</span> 个人表现
+                <label class="participants-filter-mine"><input type="checkbox" id="filterOnlyMine" class="filter-only-mine" /> 只看我的</label>
+            </div>
+            <div class="collapsible-body"><div class="participants-section"></div></div>
+        </div>
+    </template>
+    <!-- 个人表现卡片模板 -->
+    <template id="tpl-participant-card">
+        <!-- 个人表现卡片 -->
+        <div class="participant-card collapsible-section" data-collapsed="false" data-student-id="">
+            <!-- 个人表现卡片头部 -->
+            <div class="participant-head collapsible-header">
+                <!-- 姓名、学号、性别 -->
+                <span class="participant-name"></span>
+                <span class="participant-inner-id-el"></span>
+                <span class="participant-id-el"></span>
+                <span class="participant-gender-el"></span>
+                <span class="collapsible-icon">▼</span>
+            </div>
+            <!-- 个人表现卡片内容 -->
+            <div class="collapsible-body">
+                <!-- 比例与熵指标图表 -->
+                <div class="participant-metrics-charts participant-charts-row">
+                    <div class="chart-wrap chart-bar-wrap" data-chart="participant-bar">
+                        <div class="chart-title">比例与熵指标</div>
+                        <canvas></canvas>
+                    </div>
+                    <div class="chart-wrap chart-pie-wrap" data-chart="participant-pie">
+                        <div class="chart-title">行为类型分布</div>
+                        <canvas></canvas>
+                    </div>
+                </div>
+                <div class="participant-speech-count">发言次数：<strong class="speech-count-num"></strong></div>
+                <div class="participant-metrics-summary"></div>
+                <div class="participant-speech-rates">
+                    <div class="participant-speech-rates-title">语速变化</div>
+                    <div class="participant-speech-rates-chart"><canvas class="chart-speech-canvas"></canvas></div>
+                </div>
+                <div class="eval-cards-wrap">
+                    <div class="eval-card eval-card--ai-eval" data-eval="ai-eval">
+                        <div class="eval-card-header"><span class="eval-card-icon">💬</span><span class="eval-card-title">AI 评价</span></div>
+                        <div class="eval-card-body"><div class="participant-eval-content"></div></div>
+                    </div>
+                    <div class="eval-card eval-card--ai-suggestion" data-eval="ai-suggestion">
+                        <div class="eval-card-header"><span class="eval-card-icon">💡</span><span class="eval-card-title">AI 建议</span></div>
+                        <div class="eval-card-body"><div class="participant-eval-content"></div></div>
+                    </div>
+                    <div class="eval-card eval-card--teacher-eval" data-eval="teacher-eval">
+                        <div class="eval-card-header"><span class="eval-card-icon">👤</span><span class="eval-card-title">教师评价</span></div>
+                        <div class="eval-card-body"><div class="participant-eval-content"></div></div>
+                    </div>
+                    <div class="eval-card eval-card--teacher-suggestion" data-eval="teacher-suggestion">
+                        <div class="eval-card-header"><span class="eval-card-icon">📋</span><span class="eval-card-title">教师建议</span></div>
+                        <div class="eval-card-body"><div class="participant-eval-content"></div></div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </template>
+    <template id="tpl-utterances-box">
+        <div class="utterances-box">
+            <div class="utterances-title"></div>
+            <div class="utterances"></div>
+        </div>
+    </template>
+    <template id="tpl-utterance">
+        <div class="utterance">
+            <div class="utterance-main"></div>
+            <div class="annotation-reason"></div>
+        </div>
+    </template>
 </div>
 {% endblock %}
 
@@ -40,6 +169,22 @@
         return div.innerHTML;
     }
 
+    /** 克隆模板，返回根元素（单根）或 DocumentFragment */
+    function cloneTemplate(id) {
+        var t = document.getElementById(id);
+        if (!t || !t.content) return null;
+        var frag = t.content.cloneNode(true);
+        return frag.firstElementChild || frag.firstChild;
+    }
+
+    function setText(el, text) {
+        if (el) el.textContent = text == null ? '' : String(text);
+    }
+
+    function setHtml(el, html) {
+        if (el) el.innerHTML = html == null ? '' : html;
+    }
+
     function formatUnixTimestamp(ts) {
         if (ts == null || ts === '') return '';
         var n = Number(ts);
@@ -52,24 +197,27 @@
         });
     }
 
-    function formatUtterance(u) {
-        var seq = u.sequence != null ? u.sequence : '';
-        var who = escapeHtml(u.speaker_name || '');
-        var text = escapeHtml(u.text || '');
-        var tag = u.tag_code ? ' <span class="tag">' + escapeHtml(u.tag_code) + '</span>' : '';
-        var timeStart = escapeHtml(u.time_start || '');
-        var timeEnd = escapeHtml(u.time_end || '');
-        var timeStr = (timeStart || timeEnd) ? (' <span class="utterance-time">' + timeStart + (timeEnd ? ' ~ ' + timeEnd : '') + '</span>') : '';
-        var reason = (u.annotation_reason != null && u.annotation_reason !== '') ? ('<div class="annotation-reason">' + escapeHtml(u.annotation_reason) + '</div>') : '';
-        return '<div class="utterance">' +
-            '<div class="utterance-main">' + (seq !== '' ? '<span class="utterance-seq">' + seq + '</span> ' : '') +
-            '<span class="speaker">' + who + '</span>' + tag + timeStr + ': ' + text + '</div>' + reason + '</div>';
+    /** 解析 time_start/time_end（如 "00:00:00:904"）为秒数 */
+    function parseTimeToSec(str) {
+        if (str == null || str === '') return 0;
+        var parts = String(str).trim().split(':');
+        if (parts.length < 4) return 0;
+        var h = parseInt(parts[0], 10) || 0, m = parseInt(parts[1], 10) || 0, s = parseInt(parts[2], 10) || 0, ms = parseInt(parts[3], 10) || 0;
+        return h * 3600 + m * 60 + s + ms / 1000;
     }
-
-    var CHART_COLORS = ['#5470c6', '#91cc75', '#fac858', '#ee6666', '#73c0de', '#3ba272', '#fc8452', '#9a60b4', '#ea7ccc', '#5ad8a6'];
-    function numVal(x) { return x != null && x !== '' ? Number(x) : null; }
-
-    /** 将秒数格式化为 时:分:秒:毫秒，如 65.5 -> "00:01:05:500" */
+    /** 根据发言时间段 [startSec, endSec] 从 participant.speech_rates 取区间内语速平均；无则用 avg_speech_rate */
+    function getUtteranceRate(participant, startSec, endSec) {
+        var sr = participant && Array.isArray(participant.speech_rates) ? participant.speech_rates : [];
+        var sum = 0, count = 0;
+        for (var i = 0; i < sr.length; i++) {
+            var t = sr[i][0] != null ? Number(sr[i][0]) : 0;
+            if (t >= startSec && t <= endSec && sr[i][1] != null) { sum += Number(sr[i][1]); count++; }
+        }
+        if (count > 0) return sum / count;
+        var avg = numVal(participant && participant.avg_speech_rate);
+        return avg != null ? avg : 0;
+    }
+    /** 将秒数格式化为 时:分:秒:毫秒 */
     function formatSecToHMSM(sec) {
         sec = Number(sec) || 0;
         var h = Math.floor(sec / 3600);
@@ -82,7 +230,53 @@
         return pad2(h) + ':' + pad2(m) + ':' + pad2(s) + ':' + pad3(ms);
     }
 
-    function buildGroupMetricsHtml(d) {
+    var CHART_COLORS = ['#5470c6', '#91cc75', '#fac858', '#ee6666', '#73c0de', '#3ba272', '#fc8452', '#9a60b4', '#ea7ccc', '#5ad8a6'];
+    /** 行为类型标签固定颜色，保证所有图中同一标签颜色一致 */
+    var BEHAVIOR_LABEL_COLORS = { fR: '#5470c6', fCH: '#91cc75', fB: '#fac858', fCA: '#ee6666', fIRE: '#73c0de', fIB: '#3ba272', fRD: '#fc8452', fC: '#9a60b4', fE: '#ea7ccc', fG: '#5ad8a6' };
+    function numVal(x) { return x != null && x !== '' ? Number(x) : null; }
+    function colorForBehaviorLabel(label) { return BEHAVIOR_LABEL_COLORS[label] || '#999'; }
+
+    var BASIC_INFO_KEYS = [
+        { label: '讨论 ID', key: 'id' },
+        { label: '小组 ID', key: 'group_id' },
+        { label: '时间', key: 'timestamp' },
+        { label: '班级 ID', key: 'school_class_id' },
+        { label: '教师 ID', key: 'teacher_id' },
+        { label: '教师姓名', key: 'teacher_name' },
+        { label: '参与人数', key: 'participant_count' },
+        { label: '发言条数', key: 'total_utterances' }
+    ];
+
+    function renderDetailBasic(d, timeStr) {
+        var root = cloneTemplate('tpl-detail-basic');
+        if (!root) return null;
+        var titleEl = root.querySelector('.detail-section-title');
+        var metaEl = root.querySelector('.detail-meta');
+        var dlEl = root.querySelector('.basic-info');
+        setText(titleEl, d.subject || '（无主题）');
+        var metaParts = [];
+        if (timeStr) metaParts.push(timeStr);
+        if (d.teacher_name) metaParts.push('教师：' + d.teacher_name);
+        if (d.participant_count != null && d.participant_count !== '') metaParts.push(d.participant_count + ' 人');
+        if (d.total_utterances != null && d.total_utterances !== '') metaParts.push(d.total_utterances + ' 条发言');
+        setText(metaEl, metaParts.join(' · '));
+        var rowTpl = document.getElementById('tpl-basic-info-row');
+        if (rowTpl && rowTpl.content && dlEl) {
+            BASIC_INFO_KEYS.forEach(function (item) {
+                var frag = rowTpl.content.cloneNode(true);
+                var dt = frag.querySelector('dt');
+                var dd = frag.querySelector('dd');
+                setText(dt, item.label);
+                var val = d[item.key];
+                if (item.key === 'timestamp' && timeStr) val = timeStr;
+                setText(dd, val != null && val !== '' ? String(val) : '');
+                dlEl.appendChild(frag);
+            });
+        }
+        return root;
+    }
+
+    function renderGroupSection(d) {
         var barValues = [numVal(d.group_CDI), numVal(d.group_IDI), numVal(d.group_MDI), numVal(d.group_KCI), numVal(d.group_CCI), numVal(d.group_BE), numVal(d.group_entropy_H)];
         var pieValues = [numVal(d.group_fR), numVal(d.group_fCH), numVal(d.group_fB), numVal(d.group_fCA), numVal(d.group_fIRE), numVal(d.group_fIB), numVal(d.group_fRD), numVal(d.group_fC), numVal(d.group_fE), numVal(d.group_fG)];
         var participants = d.participants || [];
@@ -90,58 +284,164 @@
         var pieSum = pieValues.reduce(function (a, b) { return a + (b || 0); }, 0);
         var hasPie = pieSum > 0;
         var hasGroupedBar = participants.length > 0;
-        if (!hasBar && !hasPie && !hasGroupedBar) return '';
-        var html = '<div class="group-metrics"><div class="group-metrics-title">小组指标</div><div class="metrics-charts">';
-        if (hasBar) html += '<div class="chart-wrap chart-bar-wrap"><div class="chart-title">比例与熵指标（小组汇总）</div><canvas id="chart-bar-0" width="400" height="200"></canvas></div>';
-        if (hasGroupedBar) html += '<div class="chart-wrap chart-grouped-bar-wrap"><div class="chart-title">比例与熵指标（按组员）</div><canvas id="chart-bar-grouped-0"></canvas></div>';
-        if (hasPie) html += '<div class="chart-wrap chart-pie-wrap"><div class="chart-title">行为类型分布</div><canvas id="chart-pie-0" width="280" height="200"></canvas></div>';
-        html += '</div></div>';
-        return html;
+        var root = cloneTemplate('tpl-group-section');
+        if (!root) return null;
+        var body = root.querySelector('.collapsible-body');
+        if (hasBar || hasPie || hasGroupedBar) {
+            var metrics = cloneTemplate('tpl-group-metrics');
+            if (metrics) {
+                var barWrap = metrics.querySelector('[data-chart="bar"]');
+                var groupedWrap = metrics.querySelector('[data-chart="grouped-bar"]');
+                var pieWrap = metrics.querySelector('[data-chart="pie"]');
+                if (barWrap) {
+                    if (!hasBar) barWrap.style.display = 'none';
+                    else { var c = barWrap.querySelector('canvas'); if (c) c.id = 'chart-bar-0'; }
+                }
+                if (groupedWrap) {
+                    if (!hasGroupedBar) groupedWrap.style.display = 'none';
+                    else { var c = groupedWrap.querySelector('canvas'); if (c) c.id = 'chart-bar-grouped-0'; }
+                }
+                if (pieWrap) {
+                    if (!hasPie) pieWrap.style.display = 'none';
+                    else { var c = pieWrap.querySelector('canvas'); if (c) c.id = 'chart-pie-0'; }
+                }
+                body.appendChild(metrics);
+            }
+        }
+        var groupEvalCards = cloneTemplate('tpl-group-eval-table');
+        if (groupEvalCards) {
+            var aiContent = (d.ai_group_evaluation != null && String(d.ai_group_evaluation).trim() !== '') ? d.ai_group_evaluation : '';
+            var teacherGroupContent = (d.teacher_group_evaluation != null && String(d.teacher_group_evaluation).trim() !== '') ? d.teacher_group_evaluation : '尚待教师点评';
+            var aiCard = groupEvalCards.querySelector('[data-eval="ai-group"]');
+            var teacherCard = groupEvalCards.querySelector('[data-eval="teacher-group"]');
+            if (aiCard) {
+                var aiContentEl = aiCard.querySelector('.participant-eval-content');
+                if (aiContent) { setText(aiContentEl, aiContent); aiCard.style.display = ''; }
+                else aiCard.style.display = 'none';
+            }
+            if (teacherCard) {
+                var teacherContentEl = teacherCard.querySelector('.participant-eval-content');
+                setText(teacherContentEl, teacherGroupContent);
+                teacherCard.style.display = '';
+            }
+            body.appendChild(groupEvalCards);
+        }
+        return root;
     }
 
-    function buildParticipantsHtml(participants) {
-        if (!participants || !participants.length) return '';
-        var html = '<div class="collapsible-section collapsible-participants-list" data-collapsed="false">';
-        html += '<div class="collapsible-header participants-list-header"><span class="collapsible-icon">▼</span> 个人表现 <label class="participants-filter-mine"><input type="checkbox" id="filterOnlyMine" class="filter-only-mine" /> 只看我的</label></div>';
-        html += '<div class="collapsible-body"><div class="participants-section">';
-        participants.forEach(function (p, idx) {
-            var name = escapeHtml(p.student_name || p.speaker_name || '');
-            var innerId = p.group_inner_id != null && p.group_inner_id !== '' ? Number(p.group_inner_id) : null;
-            var innerIdStr = (innerId != null && !isNaN(innerId)) ? (' <span class="participant-inner-id">' + innerId + '号组员</span>') : '';
-            var sid = escapeHtml(p.student_id || '');
-            var sidRaw = (p.student_id != null && p.student_id !== '') ? String(p.student_id) : '';
-            var gender = escapeHtml(p.gender || '');
-            var hasSpeechRates = Array.isArray(p.speech_rates) && p.speech_rates.length > 0;
-            html += '<div class="participant-card collapsible-section" data-collapsed="false" data-student-id="' + escapeHtml(sidRaw) + '">';
-            html += '<div class="participant-head collapsible-header">' + name + innerIdStr + (sid ? ' <span class="participant-id">' + sid + '</span>' : '') + (gender ? ' <span class="participant-gender">' + gender + '</span>' : '') + ' <span class="collapsible-icon">▼</span></div>';
-            html += '<div class="collapsible-body">';
-            var pBarV = [numVal(p.Ts), numVal(p.CDI), numVal(p.IDI), numVal(p.MDI), numVal(p.KCI), numVal(p.CCI), numVal(p.BE), numVal(p.entropy_H)];
-            var pPieV = [numVal(p.fR), numVal(p.fCH), numVal(p.fB), numVal(p.fCA), numVal(p.fIRE), numVal(p.fIB), numVal(p.fRD), numVal(p.fC), numVal(p.fE), numVal(p.fG)];
-            var hasPBar = pBarV.some(function (v) { return v != null; });
-            var hasPPie = pPieV.reduce(function (a, b) { return a + (b || 0); }, 0) > 0;
-            if (hasPBar || hasPPie) {
-                html += '<div class="participant-metrics-charts">';
-                if (hasPBar) html += '<div class="chart-wrap chart-bar-wrap"><div class="chart-title">比例与熵指标</div><canvas id="chart-participant-bar-' + idx + '"></canvas></div>';
-                if (hasPPie) html += '<div class="chart-wrap chart-pie-wrap"><div class="chart-title">行为类型分布</div><canvas id="chart-participant-pie-' + idx + '"></canvas></div>';
-                html += '</div>';
+    function renderParticipantCard(p, idx) {
+        var root = cloneTemplate('tpl-participant-card');
+        if (!root) return null;
+        var name = p.student_name || p.speaker_name || '';
+        var innerId = p.group_inner_id != null && p.group_inner_id !== '' ? Number(p.group_inner_id) : null;
+        var sid = p.student_id || '';
+        var gender = p.gender || '';
+        root.setAttribute('data-student-id', sid);
+        setText(root.querySelector('.participant-name'), name);
+        var innerIdEl = root.querySelector('.participant-inner-id-el');
+        if (innerIdEl) {
+            if (innerId != null && !isNaN(innerId)) { innerIdEl.textContent = ' ' + innerId + '号组员'; innerIdEl.className = 'participant-inner-id'; innerIdEl.style.display = ''; }
+            else innerIdEl.style.display = 'none';
+        }
+        var idEl = root.querySelector('.participant-id-el');
+        if (idEl) { if (sid) { idEl.textContent = ' ' + sid; idEl.className = 'participant-id'; idEl.style.display = ''; } else idEl.style.display = 'none'; }
+        var genderEl = root.querySelector('.participant-gender-el');
+        if (genderEl) { if (gender) { genderEl.textContent = ' ' + gender; genderEl.className = 'participant-gender'; genderEl.style.display = ''; } else genderEl.style.display = 'none'; }
+        var pBarV = [numVal(p.CDI), numVal(p.IDI), numVal(p.MDI), numVal(p.KCI), numVal(p.CCI), numVal(p.BE), numVal(p.entropy_H)];
+        var pPieV = [numVal(p.fR), numVal(p.fCH), numVal(p.fB), numVal(p.fCA), numVal(p.fIRE), numVal(p.fIB), numVal(p.fRD), numVal(p.fC), numVal(p.fE), numVal(p.fG)];
+        var hasPBar = pBarV.some(function (v) { return v != null; });
+        var hasPPie = pPieV.reduce(function (a, b) { return a + (b || 0); }, 0) > 0;
+        var chartsRow = root.querySelector('.participant-charts-row');
+        if (chartsRow) {
+            if (!hasPBar && !hasPPie) chartsRow.style.display = 'none';
+            else {
+                var barWrap = root.querySelector('[data-chart="participant-bar"]');
+                var pieWrap = root.querySelector('[data-chart="participant-pie"]');
+                if (barWrap) { if (!hasPBar) barWrap.style.display = 'none'; else { var c = barWrap.querySelector('canvas'); if (c) c.id = 'chart-participant-bar-' + idx; } }
+                if (pieWrap) { if (!hasPPie) pieWrap.style.display = 'none'; else { var c = pieWrap.querySelector('canvas'); if (c) c.id = 'chart-participant-pie-' + idx; } }
             }
-            if (p.Ts != null && p.Ts !== '') html += '<div class="participant-speech-count">发言次数：<strong>' + escapeHtml(String(p.Ts)) + '</strong></div>';
-            var summaryParts = [];
-            if (p.total_duration_sec != null && p.total_duration_sec !== '') summaryParts.push('总时长: ' + Number(p.total_duration_sec).toFixed(1) + '秒');
-            if (p.total_chars != null && p.total_chars !== '') summaryParts.push('总字数: ' + p.total_chars);
-            if (p.avg_speech_rate != null && p.avg_speech_rate !== '') summaryParts.push('语速: ' + Number(p.avg_speech_rate).toFixed(2) + '字/秒');
-            if (summaryParts.length) html += '<div class="participant-metrics-summary">' + escapeHtml(summaryParts.join(' · ')) + '</div>';
-            if (hasSpeechRates) {
-                html += '<div class="participant-speech-rates"><div class="participant-speech-rates-title">语速变化</div><div class="participant-speech-rates-chart"><canvas id="chart-speech-' + idx + '"></canvas></div></div>';
+        }
+        var speechCountEl = root.querySelector('.participant-speech-count');
+        if (speechCountEl) {
+            if (p.Ts == null || p.Ts === '') speechCountEl.style.display = 'none';
+            else setText(speechCountEl.querySelector('.speech-count-num'), p.Ts);
+        }
+        var summaryEl = root.querySelector('.participant-metrics-summary');
+        if (summaryEl) {
+            var parts = [];
+            if (p.total_duration_sec != null && p.total_duration_sec !== '') parts.push('总时长: ' + Number(p.total_duration_sec).toFixed(1) + '秒');
+            if (p.total_chars != null && p.total_chars !== '') parts.push('总字数: ' + p.total_chars);
+            if (p.avg_speech_rate != null && p.avg_speech_rate !== '') parts.push('语速: ' + Number(p.avg_speech_rate).toFixed(2) + '字/秒');
+            if (parts.length) { setText(summaryEl, parts.join(' · ')); summaryEl.style.display = ''; }
+            else summaryEl.style.display = 'none';
+        }
+        var speechRatesWrap = root.querySelector('.participant-speech-rates');
+        var hasSpeechRates = Array.isArray(p.speech_rates) && p.speech_rates.length > 0;
+        if (speechRatesWrap) {
+            if (!hasSpeechRates) speechRatesWrap.style.display = 'none';
+            else { var canvas = speechRatesWrap.querySelector('.chart-speech-canvas'); if (canvas) canvas.id = 'chart-speech-' + idx; }
+        }
+        var defaultTeacher = '尚待教师点评';
+        [
+            ['ai-eval', p.ai_evaluation],
+            ['ai-suggestion', p.ai_suggestion],
+            ['teacher-eval', (p.teacher_evaluation != null && String(p.teacher_evaluation).trim() !== '') ? p.teacher_evaluation : defaultTeacher],
+            ['teacher-suggestion', (p.teacher_suggestion != null && String(p.teacher_suggestion).trim() !== '') ? p.teacher_suggestion : defaultTeacher]
+        ].forEach(function (pair) {
+            var card = root.querySelector('[data-eval="' + pair[0] + '"]');
+            if (card) {
+                var content = pair[1];
+                var contentEl = card.querySelector('.participant-eval-content');
+                if (!content) card.style.display = 'none';
+                else { setText(contentEl, content); card.style.display = ''; }
             }
-            if (p.ai_evaluation) html += '<div class="participant-eval participant-eval--ai-eval"><span class="participant-eval-label">AI 评价</span><div class="participant-eval-content">' + escapeHtml(p.ai_evaluation) + '</div></div>';
-            if (p.ai_suggestion) html += '<div class="participant-eval participant-eval--ai-suggestion"><span class="participant-eval-label">AI 建议</span><div class="participant-eval-content">' + escapeHtml(p.ai_suggestion) + '</div></div>';
-            if (p.teacher_evaluation) html += '<div class="participant-eval participant-eval--teacher-eval"><span class="participant-eval-label">教师评价</span><div class="participant-eval-content">' + escapeHtml(p.teacher_evaluation) + '</div></div>';
-            if (p.teacher_suggestion) html += '<div class="participant-eval participant-eval--teacher-suggestion"><span class="participant-eval-label">教师建议</span><div class="participant-eval-content">' + escapeHtml(p.teacher_suggestion) + '</div></div>';
-            html += '</div></div>';
         });
-        html += '</div></div></div>';
-        return html;
+        return root;
+    }
+
+    function renderParticipantsList(participants) {
+        if (!participants || !participants.length) return null;
+        var root = cloneTemplate('tpl-participants-list');
+        if (!root) return null;
+        var section = root.querySelector('.participants-section');
+        participants.forEach(function (p, idx) {
+            var card = renderParticipantCard(p, idx);
+            if (card && section) section.appendChild(card);
+        });
+        return root;
+    }
+
+    function renderUtterance(u) {
+        var root = cloneTemplate('tpl-utterance');
+        if (!root) return null;
+        var seq = u.sequence != null ? u.sequence : '';
+        var who = escapeHtml(u.speaker_name || '');
+        var text = escapeHtml(u.text || '');
+        var tag = u.tag_code ? ' <span class="tag">' + escapeHtml(u.tag_code) + '</span>' : '';
+        var timeStart = escapeHtml(u.time_start || '');
+        var timeEnd = escapeHtml(u.time_end || '');
+        var timeStr = (timeStart || timeEnd) ? (' <span class="utterance-time">' + timeStart + (timeEnd ? ' ~ ' + timeEnd : '') + '</span>') : '';
+        var mainHtml = (seq !== '' ? '<span class="utterance-seq">' + seq + '</span> ' : '') + '<span class="speaker">' + who + '</span>' + tag + timeStr + ': ' + text;
+        setHtml(root.querySelector('.utterance-main'), mainHtml);
+        var reasonEl = root.querySelector('.annotation-reason');
+        if (reasonEl) {
+            if (u.annotation_reason != null && u.annotation_reason !== '') { setText(reasonEl, u.annotation_reason); reasonEl.style.display = ''; reasonEl.classList.add('annotation-reason'); }
+            else reasonEl.style.display = 'none';
+        }
+        return root;
+    }
+
+    function renderUtterancesBox(utterances) {
+        if (!utterances || !utterances.length) return null;
+        var root = cloneTemplate('tpl-utterances-box');
+        if (!root) return null;
+        setText(root.querySelector('.utterances-title'), '发言记录（共 ' + utterances.length + ' 条，框内可滚动查看）');
+        var list = root.querySelector('.utterances');
+        utterances.forEach(function (u) {
+            var item = renderUtterance(u);
+            if (item && list) list.appendChild(item);
+        });
+        return root;
     }
 
     function renderParticipantCharts(participants) {
@@ -171,7 +471,7 @@
                 pieCanvas._chartRendered = true;
                 new Chart(pieCanvas, {
                     type: 'doughnut',
-                    data: { labels: filtered.map(function (x) { return x.label; }), datasets: [{ data: filtered.map(function (x) { return x.value; }), backgroundColor: CHART_COLORS, borderWidth: 1, borderColor: '#fff' }] },
+                    data: { labels: filtered.map(function (x) { return x.label; }), datasets: [{ data: filtered.map(function (x) { return x.value; }), backgroundColor: filtered.map(function (x) { return colorForBehaviorLabel(x.label); }), borderWidth: 1, borderColor: '#fff' }] },
                     options: { responsive: true, maintainAspectRatio: true, plugins: { legend: { position: 'right' }, tooltip: { callbacks: { label: function (ctx) { var value = ctx.raw; var total = ctx.dataset.data.reduce(function (a, b) { return a + b; }, 0); var pct = total ? ((value / total) * 100).toFixed(1) : 0; return ctx.label + ': ' + value + ' (' + pct + '%)'; } } } }, cutout: '55%' }
                 });
             }
@@ -208,6 +508,7 @@
     }
 
     function renderCharts(d) {
+        // ne
         if (typeof Chart === 'undefined') return;
         var barCanvas = document.getElementById('chart-bar-0');
         var pieCanvas = document.getElementById('chart-pie-0');
@@ -265,7 +566,7 @@
             if (filtered.length) {
                 new Chart(pieCanvas, {
                     type: 'doughnut',
-                    data: { labels: filtered.map(function (x) { return x.label; }), datasets: [{ data: filtered.map(function (x) { return x.value; }), backgroundColor: CHART_COLORS, borderWidth: 1, borderColor: '#fff' }] },
+                    data: { labels: filtered.map(function (x) { return x.label; }), datasets: [{ data: filtered.map(function (x) { return x.value; }), backgroundColor: filtered.map(function (x) { return colorForBehaviorLabel(x.label); }), borderWidth: 1, borderColor: '#fff' }] },
                     options: { responsive: true, maintainAspectRatio: true, plugins: { legend: { position: 'right' }, tooltip: { callbacks: { label: function (ctx) { var value = ctx.raw; var total = ctx.dataset.data.reduce(function (a, b) { return a + b; }, 0); var pct = total ? ((value / total) * 100).toFixed(1) : 0; return ctx.label + ': ' + value + ' (' + pct + '%)'; } } } }, cutout: '55%' }
                 });
             }
@@ -305,34 +606,17 @@
         statusEl.className = 'status-msg';
 
         var timeStr = formatUnixTimestamp(d.timestamp);
-        var time = timeStr ? escapeHtml(timeStr) : '';
-        var subject = escapeHtml(d.subject || '（无主题）');
-        var teacher = escapeHtml(d.teacher_name || '');
-        var participants = d.participant_count != null ? d.participant_count : '';
-        var totalUtterances = d.total_utterances != null ? d.total_utterances : '';
         var utterances = (d.utterances || []).slice().sort(function (a, b) { return (a.sequence || 0) - (b.sequence || 0); });
 
-        var html = '<div class="detail-section detail-basic">';
-        html += '<div class="detail-section-title">' + subject + '</div>';
-        html += '<p class="detail-meta">' + (time ? time + ' · ' : '') + (teacher ? '教师：' + teacher : '') + (participants !== '' ? ' · ' + participants + ' 人' : '') + (totalUtterances !== '' ? ' · ' + totalUtterances + ' 条发言' : '') + '</p>';
-        html += '<dl class="basic-info"><dt>讨论 ID</dt><dd>' + escapeHtml(d.id || '') + '</dd><dt>小组 ID</dt><dd>' + escapeHtml(d.group_id || '') + '</dd><dt>时间</dt><dd>' + (time || escapeHtml(d.timestamp || '')) + '</dd><dt>班级 ID</dt><dd>' + escapeHtml(d.school_class_id || '') + '</dd><dt>教师 ID</dt><dd>' + escapeHtml(d.teacher_id || '') + '</dd><dt>教师姓名</dt><dd>' + escapeHtml(d.teacher_name || '') + '</dd><dt>参与人数</dt><dd>' + (d.participant_count != null ? d.participant_count : '') + '</dd><dt>发言条数</dt><dd>' + (d.total_utterances != null ? d.total_utterances : '') + '</dd></dl></div>';
-        var groupContent = buildGroupMetricsHtml(d);
-        if (d.ai_group_evaluation) groupContent += '<div class="evaluation"><strong>AI 小组评价：</strong>' + escapeHtml(d.ai_group_evaluation) + '</div>';
-        if (d.teacher_group_evaluation) groupContent += '<div class="evaluation"><strong>教师小组评价：</strong>' + escapeHtml(d.teacher_group_evaluation) + '</div>';
-        if (groupContent) {
-            html += '<div class="collapsible-section collapsible-group" data-collapsed="false">';
-            html += '<div class="collapsible-header"><span class="collapsible-icon">▼</span> 小组表现</div>';
-            html += '<div class="collapsible-body">' + groupContent + '</div></div>';
-        }
-        html += buildParticipantsHtml(d.participants || []);
-        if (utterances.length) {
-            html += '<div class="utterances-box">';
-            html += '<div class="utterances-title">发言记录（共 ' + utterances.length + ' 条，框内可滚动查看）</div>';
-            html += '<div class="utterances">';
-            utterances.forEach(function (u) { html += formatUtterance(u); });
-            html += '</div></div>';
-        }
-        contentEl.innerHTML = html;
+        contentEl.innerHTML = '';
+        var basic = renderDetailBasic(d, timeStr);
+        if (basic) contentEl.appendChild(basic);
+        var groupSection = renderGroupSection(d);
+        if (groupSection) contentEl.appendChild(groupSection);
+        var participantsList = renderParticipantsList(d.participants || []);
+        if (participantsList) contentEl.appendChild(participantsList);
+        var utterancesBox = renderUtterancesBox(utterances);
+        if (utterancesBox) contentEl.appendChild(utterancesBox);
         contentEl.querySelectorAll('.collapsible-header').forEach(function (h) {
             h.addEventListener('click', function (e) {
                 if (e.target && (e.target.type === 'checkbox' || e.target.closest('.participants-filter-mine'))) return;

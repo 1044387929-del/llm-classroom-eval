@@ -1,6 +1,7 @@
 /*!
 * sweetalert2 v11.10.8
 * Released under the MIT License.
+这个js文件是用来解决sweetalert2的兼容性问题，解决sweetalert2在某些浏览器中无法正常工作的问题。
 */
 (function (global, factory) {
   typeof exports === 'object' && typeof module !== 'undefined' ? module.exports = factory() :
