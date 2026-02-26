@@ -4,11 +4,12 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>登录</title>
+    <title>评价平台登录</title>
     <link rel="stylesheet" href="{% static 'css/base.css' %}">
     <link rel="stylesheet" href="{% static 'css/login.css' %}">
+    <link rel="stylesheet" href="{% static 'css/toast.css' %}">
 </head>
-<body>
+<body class="page-login">
     <div class="login-page">
         <div class="title">系统 <span>登录</span></div>
         <div class="container">
@@ -17,7 +18,6 @@
                 请输入用户名和密码<br>
                 用户名是工号或者学号，遗忘密码请联系管理员
             </p>
-            <p id="error"></p>
             <form id="loginForm">
                 {% csrf_token %}
                 <div class="input-group">
@@ -33,19 +33,17 @@
         </div>
     </div>
 
+    <script src="{% static 'js/toast.js' %}"></script>
     <script>
         document.getElementById('loginForm').addEventListener('submit', async function (e) {
             e.preventDefault();
             var username = document.getElementById('username').value.trim();
             var password = document.getElementById('password').value;
-            var errEl = document.getElementById('error');
 
             if (!username || !password) {
-                errEl.textContent = '用户名和密码不能为空';
-                errEl.style.display = 'block';
+                showToast('用户名和密码不能为空', 'error');
                 return;
             }
-            errEl.style.display = 'none';
 
             var loginUrl = '/api/jwt/create/'.trim();
             var formData = new FormData();
@@ -66,17 +64,19 @@
                 var data = await res.json();
 
                 if (!res.ok) {
-                    errEl.textContent = data.detail || data.username || data.password || '登录失败';
-                    errEl.style.display = 'block';
+                    // 强制登录失败弹出"用户名或密码错误"
+                    showToast('用户名或密码错误', 'error');
                     return;
                 }
 
                 if (data.refresh) localStorage.setItem('refreshToken', data.refresh);
                 if (data.access) localStorage.setItem('accessToken', data.access);
-                window.location.href = '/';
+                showToast('登录成功', 'success', {
+                    duration: 500,
+                    onClose: function () { window.location.href = '/'; }
+                });
             } catch (err) {
-                errEl.textContent = '网络错误，请重试';
-                errEl.style.display = 'block';
+                showToast('网络错误，请重试', 'error');
             }
         });
     </script>

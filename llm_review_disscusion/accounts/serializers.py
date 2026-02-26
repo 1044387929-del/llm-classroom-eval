@@ -4,7 +4,7 @@ from djoser.serializers import UserCreateSerializer as DjoserUserCreateSerialize
 from djoser.serializers import UserSerializer as DjoserUserSerializer
 
 from accounts.models import User
-from school.models import Student, Teacher
+from school.models import Student, Teacher, ClassTeacher
 
 
 class CustomUniqueValidator(UniqueValidator):
@@ -31,13 +31,22 @@ class CustomUserCreateSerializer(DjoserUserCreateSerializer):
 
 
 class UserSerializer(DjoserUserSerializer):
-    """当前用户：含 user_type，以及从 Student/Teacher 查得的 display_name（姓名）"""
+    """当前用户：含 user_type、display_name；学生时跨表返回班级、组号、组内号及任课教师"""
     user_type = serializers.CharField(read_only=True)
     display_name = serializers.SerializerMethodField(read_only=True)
+    student_class_id = serializers.SerializerMethodField(read_only=True)
+    student_class_name = serializers.SerializerMethodField(read_only=True)
+    group_id = serializers.SerializerMethodField(read_only=True)
+    group_inner_id = serializers.SerializerMethodField(read_only=True)
+    teachers = serializers.SerializerMethodField(read_only=True)
 
     class Meta(DjoserUserSerializer.Meta):
         model = User
-        fields = ('id', 'username', 'email', 'user_type', 'display_name', 'is_staff', 'is_active', 'date_joined')
+        fields = (
+            'id', 'username', 'email', 'user_type', 'display_name',
+            'student_class_id', 'student_class_name', 'group_id', 'group_inner_id', 'teachers',
+            'is_staff', 'is_active', 'date_joined'
+        )
 
     def get_display_name(self, obj):
         if not obj or not obj.username:
@@ -50,3 +59,53 @@ class UserSerializer(DjoserUserSerializer):
             return s or ''
         except Exception:
             return ''
+
+    def _get_student(self, obj):
+        if not obj or getattr(obj, 'user_type', None) != 'student':
+            return None
+        try:
+            return Student.objects.filter(student_id=obj.username).select_related('school_class').first()
+        except Exception:
+            return None
+
+    def get_student_class_id(self, obj):
+        s = self._get_student(obj)
+        return s.school_class.class_id if (s and s.school_class) else None
+
+    def get_student_class_name(self, obj):
+        s = self._get_student(obj)
+        return s.school_class.class_name if (s and s.school_class) else None
+
+    def get_group_id(self, obj):
+        """
+        获取学生所属班级的组号
+        """
+        s = self._get_student(obj)
+        return s.group_id if s else None
+
+    def get_group_inner_id(self, obj):
+        """
+        获取学生所属班级的组内号
+        """
+        s = self._get_student(obj)
+        return s.group_inner_id if s else None
+
+    def get_teachers(self, obj):
+        """
+        获取学生所属班级的任课教师列表（ClassTeacher 表通过 school_class 关联 Class，用 class_id 匹配）
+        """
+        s = self._get_student(obj)
+        if not s or not s.school_class:
+            return []
+        try:
+            # 按班级的 class_id 字段匹配，避免 db_column 与主键混用导致查不到
+            class_id: str = s.school_class.class_id
+            print(class_id)
+            qs = ClassTeacher.objects.filter(school_class__class_id=class_id).select_related('teacher')
+            print(qs)
+            return [
+                {'teacher_id': ct.teacher.teacher_id, 'teacher_name': ct.teacher.teacher_name}
+                for ct in qs
+            ]
+        except Exception:
+            return []

@@ -56,3 +56,12 @@ class ReferenceDocsPageView(APIView):
     def get(self, request):
         html = render_to_string("reference_docs.html", {})
         return HttpResponse(html, content_type="text/html; charset=utf-8")
+
+
+class ProfilePageView(APIView):
+    """GET 返回当前用户基本信息页，页面内用 JWT 请求 /api/users/me/ 展示。"""
+    permission_classes = [AllowAny]
+
+    def get(self, request):
+        html = render_to_string("profile.html", {})
+        return HttpResponse(html, content_type="text/html; charset=utf-8")

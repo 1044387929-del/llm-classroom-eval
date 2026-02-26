@@ -70,17 +70,19 @@ class Student(models.Model):
 
 
 class ClassTeacher(models.Model):
-    """班级-教师-科目，表 school_class_teacher"""
+    """班级-教师-科目，表 school_class_teacher。表中 class_id、teacher_id 存的是字符串编号，需 to_field 与 Class/Teacher 对应字段关联。"""
     subject = models.CharField(max_length=100)
     school_class = models.ForeignKey(
         Class,
         on_delete=models.CASCADE,
-        db_column='class_id'
+        db_column='class_id',
+        to_field='class_id'
     )
     teacher = models.ForeignKey(
         Teacher,
         on_delete=models.CASCADE,
-        db_column='teacher_id'
+        db_column='teacher_id',
+        to_field='teacher_id'
     )
 
     class Meta:

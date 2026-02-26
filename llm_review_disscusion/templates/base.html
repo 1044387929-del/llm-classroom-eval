@@ -7,6 +7,7 @@
     <title>{% block title %}LLM 讨论{% endblock %}</title>
     <link rel="stylesheet" href="{% static 'css/base.css' %}">
     <link rel="stylesheet" href="{% static 'css/layout.css' %}">
+    <link rel="stylesheet" href="{% static 'css/toast.css' %}">
     {% block extra_css %}{% endblock %}
 </head>
 <body class="{% block body_class %}{% endblock %}">
@@ -20,6 +21,7 @@
         {% include 'includes/footer.html' %}
     </footer>
     {% block extra_js %}{% endblock %}
+    <script src="{% static 'js/toast.js' %}"></script>
     <script>
         (function () {
             var token = localStorage.getItem('accessToken');

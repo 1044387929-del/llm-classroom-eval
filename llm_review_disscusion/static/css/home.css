@@ -1,8 +1,30 @@
-/* 首页欢迎卡片 */
-body {
-    background-color: #f2f2f2;
+/* 首页：背景图 + 蒙版（与登录、讨论页一致） */
+body.page-home {
+    position: relative;
+    min-height: 100vh;
+    background-image: url('../images/disscusion.png');
+    background-size: cover;
+    background-position: center;
+    background-repeat: no-repeat;
+    background-attachment: fixed;
 }
 
+body.page-home::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background: rgba(0, 0, 0, 0.45);
+    z-index: 0;
+}
+
+body.page-home .site-header,
+body.page-home .site-main,
+body.page-home .site-footer {
+    position: relative;
+    z-index: 1;
+}
+
+/* 首页欢迎卡片 */
 .home-wrapper {
     max-width: 600px;
     margin: 80px auto 0;

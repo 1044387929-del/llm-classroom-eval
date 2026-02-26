@@ -59,6 +59,11 @@ body {
 .header-user {
     font-size: 14px;
     color: rgba(255, 255, 255, 0.85);
+    text-decoration: none;
+}
+
+.header-user:hover {
+    color: #fff;
 }
 
 .site-main {

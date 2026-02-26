@@ -1,0 +1,111 @@
+{% extends "base.html" %}
+{% load static %}
+
+{% block title %}基本信息{% endblock %}
+
+{% block extra_css %}
+<link rel="stylesheet" href="{% static 'css/home.css' %}">
+<style>
+.profile-wrapper { max-width: 560px; margin: 40px auto; padding: 32px; background: #fff; box-shadow: 0 2px 12px rgba(0,0,0,0.08); border-radius: 8px; }
+.profile-wrapper h1 { font-size: 20px; font-weight: 700; color: #182235; margin: 0 0 24px; }
+.profile-list { list-style: none; margin: 0; padding: 0; }
+.profile-list li { display: flex; padding: 12px 0; border-bottom: 1px solid #eee; font-size: 15px; }
+.profile-list li:last-child { border-bottom: none; }
+.profile-list .label { width: 100px; flex-shrink: 0; color: #6c757d; }
+.profile-list .value { color: #182235; }
+.profile-wrapper .loading { color: #6c757d; }
+.profile-wrapper .back { display: inline-block; margin-top: 20px; color: #0d6efd; text-decoration: none; font-size: 14px; }
+.profile-wrapper .back:hover { text-decoration: underline; }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="profile-wrapper">
+    <h1>基本信息</h1>
+    <p class="loading" id="profileStatus">加载中…</p>
+    <ul class="profile-list" id="profileList" style="display: none;">
+        <li><span class="label">姓名</span><span class="value" id="profileName">—</span></li>
+        <li><span class="label">学号/工号</span><span class="value" id="profileUsername">—</span></li>
+        <li><span class="label">身份</span><span class="value" id="profileType">—</span></li>
+        <li id="profileRowClass" style="display: none;"><span class="label">所在班级</span><span class="value" id="profileClass">—</span></li>
+        <li id="profileRowGroup" style="display: none;"><span class="label">组号</span><span class="value" id="profileGroupId">—</span></li>
+        <li id="profileRowInner" style="display: none;"><span class="label">组内号</span><span class="value" id="profileGroupInnerId">—</span></li>
+        <li id="profileRowTeachers" style="display: none;"><span class="label">任课教师</span><span class="value" id="profileTeachers">—</span></li>
+        <li><span class="label">邮箱</span><span class="value" id="profileEmail">—</span></li>
+        <li><span class="label">加入时间</span><span class="value" id="profileDate">—</span></li>
+    </ul>
+    <a href="/" class="back">返回首页</a>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+(function () {
+    var accessToken = localStorage.getItem('accessToken');
+    var statusEl = document.getElementById('profileStatus');
+    var listEl = document.getElementById('profileList');
+
+    if (!accessToken) {
+        window.location.href = '/login/';
+        return;
+    }
+
+    fetch('/api/users/me/', {
+        method: 'GET',
+        headers: { 'Authorization': 'JWT ' + accessToken, 'Content-Type': 'application/json' },
+        credentials: 'same-origin'
+    })
+    .then(function (res) {
+        if (res.status === 401) {
+            localStorage.removeItem('accessToken');
+            localStorage.removeItem('refreshToken');
+            window.location.href = '/login/';
+            return Promise.reject();
+        }
+        return res.json();
+    })
+    .then(function (data) {
+        if (!data) return;
+        statusEl.style.display = 'none';
+        listEl.style.display = 'block';
+        document.getElementById('profileName').textContent = data.display_name || '—';
+        document.getElementById('profileUsername').textContent = data.username || '—';
+        document.getElementById('profileType').textContent = data.user_type === 'teacher' ? '教师' : data.user_type === 'student' ? '学生' : (data.user_type || '—');
+        var isStudent = data.user_type === 'student';
+        var rowClass = document.getElementById('profileRowClass');
+        var rowGroup = document.getElementById('profileRowGroup');
+        var rowInner = document.getElementById('profileRowInner');
+        var rowTeachers = document.getElementById('profileRowTeachers');
+        if (isStudent && (data.student_class_name != null || data.student_class_id != null)) {
+            rowClass.style.display = 'flex';
+            document.getElementById('profileClass').textContent = (data.student_class_name || data.student_class_id || '—') + (data.student_class_id && data.student_class_name ? '（' + data.student_class_id + '）' : '');
+        }
+        if (isStudent && data.group_id != null) {
+            rowGroup.style.display = 'flex';
+            document.getElementById('profileGroupId').textContent = String(data.group_id);
+        }
+        if (isStudent && data.group_inner_id != null) {
+            rowInner.style.display = 'flex';
+            document.getElementById('profileGroupInnerId').textContent = String(data.group_inner_id);
+        }
+        if (isStudent && data.teachers && data.teachers.length > 0) {
+            rowTeachers.style.display = 'flex';
+            document.getElementById('profileTeachers').textContent = data.teachers.map(function (t) { return (t.teacher_name || '') + '（' + (t.teacher_id || '') + '）'; }).join('、');
+        }
+        document.getElementById('profileEmail').textContent = data.email || '—';
+        var joined = data.date_joined;
+        if (joined) {
+            try {
+                var d = new Date(joined);
+                document.getElementById('profileDate').textContent = isNaN(d.getTime()) ? joined : d.toLocaleString('zh-CN');
+            } catch (e) {
+                document.getElementById('profileDate').textContent = joined;
+            }
+        }
+    })
+    .catch(function () {
+        if (statusEl) statusEl.textContent = '加载失败，请重新登录。';
+    });
+})();
+</script>
+{% endblock %}

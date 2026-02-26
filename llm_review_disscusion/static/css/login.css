@@ -134,9 +134,8 @@
     margin: 0 10px;
 }
 
-/* ========== 登录页布局：背景图 + 蒙版 + 居中 ========== */
-/* 背景图（空着可自填，如 url('../images/bg.jpg') 并放入 static/images/） */
-body {
+/* ========== 登录页：背景图 + 蒙版 + 居中 ========== */
+body.page-login {
     position: relative;
     min-height: 100vh;
     margin: 0;
@@ -147,11 +146,12 @@ body {
     background-size: cover;
     background-position: center;
     background-repeat: no-repeat;
+    background-attachment: fixed;
 }
 
-body::before {
+body.page-login::before {
     content: '';
-    position: absolute;
+    position: fixed;
     inset: 0;
     background: rgba(0, 0, 0, 0.45);
     z-index: 0;

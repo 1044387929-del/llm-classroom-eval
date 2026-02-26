@@ -1,0 +1,38 @@
+/* 顶部弹窗工具：成功为绿色，失败为红色 */
+.toast-container {
+    position: fixed;
+    top: 0;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 10000;
+    padding: 16px;
+    pointer-events: none;
+}
+
+.toast-box {
+    padding: 12px 24px;
+    min-width: 200px;
+    max-width: 90vw;
+    border-radius: 8px;
+    font-size: 15px;
+    font-weight: 500;
+    text-align: center;
+    color: #fff;
+    box-shadow: 0 4px 20px rgba(0, 0, 0, 0.15);
+    opacity: 0;
+    transform: translateY(-20px);
+    transition: opacity 0.3s ease, transform 0.3s ease;
+}
+
+.toast-box.toast-box--visible {
+    opacity: 1;
+    transform: translateY(0);
+}
+
+.toast-box.toast--success {
+    background: linear-gradient(135deg, #22c55e 0%, #16a34a 100%);
+}
+
+.toast-box.toast--error {
+    background: linear-gradient(135deg, #ef4444 0%, #dc2626 100%);
+}
