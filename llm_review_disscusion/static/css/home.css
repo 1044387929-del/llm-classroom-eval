@@ -42,19 +42,45 @@ body {
 
 .home-wrapper .student-actions {
     margin-bottom: 20px;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
 }
 
-.home-wrapper .btn-my-discussions {
+.home-wrapper .student-actions a.btn-my-discussions {
     display: inline-block;
     padding: 10px 24px;
     background-color: #0d6efd;
-    color: #fff;
+    color: #fff !important;
     font-size: 14px;
+    font-weight: 500;
     border-radius: 5px;
-    text-decoration: none;
-    transition: background-color 0.3s ease;
+    text-decoration: none !important;
+    border: none;
+    cursor: pointer;
+    transition: background-color 0.2s ease, color 0.2s ease;
 }
 
-.home-wrapper .btn-my-discussions:hover {
+.home-wrapper .student-actions a.btn-my-discussions:hover {
     background-color: #0b5ed7;
+    color: #fff !important;
+}
+
+.home-wrapper .student-actions a.btn-docs {
+    display: inline-block;
+    padding: 10px 24px;
+    background-color: #6c757d;
+    color: #fff !important;
+    font-size: 14px;
+    font-weight: 500;
+    border-radius: 5px;
+    text-decoration: none !important;
+    border: none;
+    cursor: pointer;
+    transition: background-color 0.2s ease, color 0.2s ease;
+}
+
+.home-wrapper .student-actions a.btn-docs:hover {
+    background-color: #5a6268;
+    color: #fff !important;
 }

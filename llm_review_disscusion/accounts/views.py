@@ -47,3 +47,12 @@ class DiscussionDetailPageView(APIView):
     def get(self, request, discussion_id):
         html = render_to_string("discussion_detail.html", {"discussion_id": discussion_id})
         return HttpResponse(html, content_type="text/html; charset=utf-8")
+
+
+class ReferenceDocsPageView(APIView):
+    """GET 返回参考文档页（学生用简单界面）。"""
+    permission_classes = [AllowAny]
+
+    def get(self, request):
+        html = render_to_string("reference_docs.html", {})
+        return HttpResponse(html, content_type="text/html; charset=utf-8")
