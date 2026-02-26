@@ -255,7 +255,8 @@ body.page-my-discussions .site-footer {
     margin-bottom: 8px;
 }
 
-.discussion-detail-page .detail-section.detail-basic .detail-section-title {
+.discussion-detail-page .detail-section.detail-basic .detail-section-title,
+.discussion-detail-page .collapsible-basic .detail-section-title {
     font-size: 22px;
     margin-bottom: 6px;
 }
@@ -266,12 +267,17 @@ body.page-my-discussions .site-footer {
     margin: 0 0 14px 0;
 }
 
-.discussion-detail-page .detail-basic .basic-info {
+.discussion-detail-page .detail-basic .basic-info,
+.discussion-detail-page .collapsible-basic .basic-info {
     display: grid;
     grid-template-columns: auto 1fr;
     gap: 6px 20px;
     font-size: 15px;
     margin: 0;
+}
+
+.collapsible-basic .collapsible-body {
+    padding: 14px 18px;
 }
 
 .basic-info dt {
@@ -295,11 +301,13 @@ body.page-my-discussions .site-footer {
     margin-bottom: 12px;
 }
 
+/* 小组指标：五图矩阵陈列（3 列 x 2 行，等比例） */
 .metrics-charts {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 24px;
-    align-items: flex-start;
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    grid-template-rows: auto auto;
+    gap: 20px;
+    align-items: stretch;
 }
 
 .group-speech-rates-wrap {
@@ -323,6 +331,29 @@ body.page-my-discussions .site-footer {
 
 .group-speech-rates-chart canvas {
     max-width: 100%;
+}
+
+.metrics-charts .chart-wrap {
+    min-width: 0;
+    padding: 14px;
+    background: #fafbfc;
+    border: 1px solid #e8eaed;
+    border-radius: 8px;
+    box-shadow: 0 1px 3px rgba(0,0,0,0.04);
+    display: flex;
+    flex-direction: column;
+    height: 280px;
+    min-height: 260px;
+}
+
+.metrics-charts .chart-wrap .chart-title {
+    flex-shrink: 0;
+}
+
+.metrics-charts .chart-wrap canvas {
+    flex: 1;
+    min-height: 0;
+    width: 100%;
 }
 
 .chart-wrap {
@@ -361,15 +392,11 @@ body.page-my-discussions .site-footer {
 
 .chart-density-speed-wrap {
     min-height: 240px;
-    min-width: 360px;
-    max-width: 640px;
 }
 
 .chart-density-over-time-wrap {
     min-height: 240px;
-    min-width: 360px;
-    flex: 1 1 100%;
-    max-width: 100%;
+    grid-column: span 2;
 }
 
 .metrics-table {

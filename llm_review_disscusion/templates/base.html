@@ -8,6 +8,7 @@
     <link rel="stylesheet" href="{% static 'css/base.css' %}">
     <link rel="stylesheet" href="{% static 'css/layout.css' %}">
     <link rel="stylesheet" href="{% static 'css/toast.css' %}">
+    <link rel="stylesheet" href="{% static 'css/reference_docs.css' %}">
     {% block extra_css %}{% endblock %}
 </head>
 <body class="{% block body_class %}{% endblock %}">
@@ -20,6 +21,42 @@
     <footer class="site-footer">
         {% include 'includes/footer.html' %}
     </footer>
+    <a href="javascript:void(0)" class="float-docs-btn" id="floatDocsBtn" title="参考文档"><span class="float-docs-btn-icon">文</span></a>
+    <div class="docs-drawer-overlay" id="docsDrawerOverlay" aria-hidden="true"></div>
+    <div class="docs-drawer" id="docsDrawer" aria-hidden="true">
+        <div class="docs-drawer-header">
+            <span class="docs-drawer-title">参考文档</span>
+            <button type="button" class="docs-drawer-close" id="docsDrawerClose" aria-label="关闭">×</button>
+        </div>
+        <div class="docs-drawer-body" id="docsDrawerBody">
+            {% include 'includes/reference_docs_content.html' %}
+        </div>
+    </div>
+    <script src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js" async></script>
+    <script>
+    (function () {
+        var btn = document.getElementById('floatDocsBtn');
+        var overlay = document.getElementById('docsDrawerOverlay');
+        var drawer = document.getElementById('docsDrawer');
+        var bodyEl = document.getElementById('docsDrawerBody');
+        var closeBtn = document.getElementById('docsDrawerClose');
+        function openDocs() {
+            if (overlay) { overlay.classList.add('docs-drawer-open'); overlay.setAttribute('aria-hidden', 'false'); }
+            if (drawer) { drawer.classList.add('docs-drawer-open'); drawer.setAttribute('aria-hidden', 'false'); }
+            document.body.classList.add('docs-drawer-body-open');
+            if (window.MathJax && bodyEl) window.MathJax.typesetPromise([bodyEl]).catch(function () {});
+        }
+        function closeDocs() {
+            if (overlay) { overlay.classList.remove('docs-drawer-open'); overlay.setAttribute('aria-hidden', 'true'); }
+            if (drawer) { drawer.classList.remove('docs-drawer-open'); drawer.setAttribute('aria-hidden', 'true'); }
+            document.body.classList.remove('docs-drawer-body-open');
+        }
+        if (btn) btn.addEventListener('click', function (e) { e.preventDefault(); openDocs(); });
+        if (closeBtn) closeBtn.addEventListener('click', closeDocs);
+        if (overlay) overlay.addEventListener('click', closeDocs);
+        document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && drawer && drawer.classList.contains('docs-drawer-open')) closeDocs(); });
+    })();
+    </script>
     {% block extra_js %}{% endblock %}
     <script src="{% static 'js/toast.js' %}"></script>
     <script>

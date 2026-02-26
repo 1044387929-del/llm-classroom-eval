@@ -21,10 +21,15 @@
 
     <!-- 结构模板：仅负责 DOM 结构，由 JS 填充数据与绑定逻辑 -->
     <template id="tpl-detail-basic">
-        <div class="detail-section detail-basic">
-            <div class="detail-section-title"></div>
-            <p class="detail-meta"></p>
-            <dl class="basic-info"></dl>
+        <div class="collapsible-section collapsible-basic" data-collapsed="false">
+            <div class="collapsible-header"><span class="collapsible-icon">▼</span> 讨论基本信息</div>
+            <div class="collapsible-body">
+                <div class="detail-basic-inner">
+                    <div class="detail-section-title"></div>
+                    <p class="detail-meta"></p>
+                    <dl class="basic-info"></dl>
+                </div>
+            </div>
         </div>
     </template>
     <template id="tpl-basic-info-row">
@@ -540,7 +545,7 @@
                 type: 'bar',
                 data: { labels: ['CDI', 'IDI', 'MDI', 'KCI', 'CCI', 'BE', '熵H'], datasets: [{ label: '数值', data: barValues, backgroundColor: CHART_COLORS.slice(0, 7), borderWidth: 1 }] },
                 options: {
-                    responsive: true, maintainAspectRatio: true,
+                    responsive: true, maintainAspectRatio: false,
                     plugins: { legend: { display: false }, tooltip: { callbacks: { label: function (ctx) { var v = ctx.parsed.y; if (v != null && v >= 0 && v <= 1 && ctx.dataIndex < 6) return ctx.label + ': ' + (v * 100).toFixed(1) + '%'; return ctx.label + ': ' + (Number(v) === v && v % 1 !== 0 ? v.toFixed(2) : v); } } } },
                     scales: { y: { beginAtZero: true, grid: { color: 'rgba(0,0,0,0.06)' } }, x: { grid: { display: false } } }
                 }
@@ -560,7 +565,7 @@
                 data: { labels: labels, datasets: datasets },
                 options: {
                     responsive: true,
-                    maintainAspectRatio: true,
+                    maintainAspectRatio: false,
                     plugins: {
                         legend: { display: true, position: 'top' },
                         tooltip: {
@@ -587,7 +592,7 @@
                 new Chart(pieCanvas, {
                     type: 'doughnut',
                     data: { labels: filtered.map(function (x) { return x.label; }), datasets: [{ data: filtered.map(function (x) { return x.value; }), backgroundColor: filtered.map(function (x) { return colorForBehaviorLabel(x.label); }), borderWidth: 1, borderColor: '#fff' }] },
-                    options: { responsive: true, maintainAspectRatio: true, plugins: { legend: { position: 'right' }, tooltip: { callbacks: { label: function (ctx) { var value = ctx.raw; var total = ctx.dataset.data.reduce(function (a, b) { return a + b; }, 0); var pct = total ? ((value / total) * 100).toFixed(1) : 0; return ctx.label + ': ' + value + ' (' + pct + '%)'; } } } }, cutout: '55%' }
+                    options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { position: 'right' }, tooltip: { callbacks: { label: function (ctx) { var value = ctx.raw; var total = ctx.dataset.data.reduce(function (a, b) { return a + b; }, 0); var pct = total ? ((value / total) * 100).toFixed(1) : 0; return ctx.label + ': ' + value + ' (' + pct + '%)'; } } } }, cutout: '55%' }
                 });
             }
         }
@@ -609,7 +614,7 @@
                 },
                 options: {
                     responsive: true,
-                    maintainAspectRatio: true,
+                    maintainAspectRatio: false,
                     plugins: {
                         legend: { display: true, position: 'top' },
                         tooltip: {
@@ -675,7 +680,7 @@
                 data: { labels: binLabels, datasets: datasets },
                 options: {
                     responsive: true,
-                    maintainAspectRatio: true,
+                    maintainAspectRatio: false,
                     plugins: {
                         legend: { display: true, position: 'top' },
                         tooltip: {

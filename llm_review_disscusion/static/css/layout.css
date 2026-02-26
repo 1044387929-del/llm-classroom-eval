@@ -93,3 +93,132 @@ body {
     font-size: 13px;
     color: #67788d;
 }
+
+/* 悬浮圆形发光按钮：点击后从右侧弹出参考文档卡片 */
+.float-docs-btn {
+    position: fixed;
+    right: 28px;
+    bottom: 28px;
+    z-index: 999;
+    width: 56px;
+    height: 56px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: linear-gradient(145deg, #3b82f6 0%, #2563eb 100%);
+    color: #fff;
+    text-decoration: none;
+    border-radius: 50%;
+    border: none;
+    cursor: pointer;
+    box-shadow:
+        0 0 0 0 rgba(59, 130, 246, 0.5),
+        0 0 20px 4px rgba(59, 130, 246, 0.35),
+        0 4px 14px rgba(59, 130, 246, 0.4);
+    transition: transform 0.2s, box-shadow 0.3s, background 0.2s;
+}
+
+.float-docs-btn:hover {
+    transform: scale(1.05);
+    box-shadow:
+        0 0 0 6px rgba(59, 130, 246, 0.25),
+        0 0 28px 8px rgba(59, 130, 246, 0.45),
+        0 6px 20px rgba(59, 130, 246, 0.5);
+    background: linear-gradient(145deg, #2563eb 0%, #1d4ed8 100%);
+    color: #fff;
+}
+
+.float-docs-btn:active {
+    transform: scale(0.98);
+}
+
+.float-docs-btn-icon {
+    font-size: 22px;
+    font-weight: 700;
+    line-height: 1;
+    text-shadow: 0 1px 2px rgba(0, 0, 0, 0.15);
+}
+
+/* 右侧遮罩：点击关闭 */
+.docs-drawer-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 2000;
+    background: rgba(0, 0, 0, 0.4);
+    opacity: 0;
+    visibility: hidden;
+    transition: opacity 0.25s ease, visibility 0.25s ease;
+}
+
+.docs-drawer-overlay.docs-drawer-open {
+    opacity: 1;
+    visibility: visible;
+}
+
+body.docs-drawer-body-open {
+    overflow: hidden;
+}
+
+/* 从屏幕右侧滑出的参考文档卡片 */
+.docs-drawer {
+    position: fixed;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 2001;
+    width: 100%;
+    max-width: 520px;
+    background: #fff;
+    box-shadow: -8px 0 32px rgba(0, 0, 0, 0.15);
+    transform: translateX(100%);
+    visibility: hidden;
+    transition: transform 0.3s ease, visibility 0.3s ease;
+    display: flex;
+    flex-direction: column;
+}
+
+.docs-drawer.docs-drawer-open {
+    transform: translateX(0);
+    visibility: visible;
+}
+
+.docs-drawer-header {
+    flex-shrink: 0;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 16px 20px;
+    border-bottom: 1px solid #e5e7eb;
+    background: #fafbfc;
+}
+
+.docs-drawer-title {
+    font-size: 18px;
+    font-weight: 600;
+    color: #182235;
+}
+
+.docs-drawer-close {
+    width: 36px;
+    height: 36px;
+    padding: 0;
+    border: none;
+    background: rgba(0, 0, 0, 0.06);
+    color: #333;
+    font-size: 22px;
+    line-height: 1;
+    border-radius: 50%;
+    cursor: pointer;
+    transition: background 0.2s;
+}
+
+.docs-drawer-close:hover {
+    background: rgba(0, 0, 0, 0.12);
+}
+
+.docs-drawer-body {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+}
