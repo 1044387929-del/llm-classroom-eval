@@ -100,11 +100,12 @@ class UserSerializer(DjoserUserSerializer):
         try:
             # 按班级的 class_id 字段匹配，避免 db_column 与主键混用导致查不到
             class_id: str = s.school_class.class_id
-            print(class_id)
+            # print(class_id)
             qs = ClassTeacher.objects.filter(school_class__class_id=class_id).select_related('teacher')
-            print(qs)
+            # print(qs)
             return [
-                {'teacher_id': ct.teacher.teacher_id, 'teacher_name': ct.teacher.teacher_name}
+                {'teacher_id': ct.teacher.teacher_id, 'teacher_name': ct.teacher.teacher_name,
+                'subject': ct.subject}
                 for ct in qs
             ]
         except Exception:

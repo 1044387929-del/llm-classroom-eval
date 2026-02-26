@@ -63,5 +63,5 @@ class ProfilePageView(APIView):
     permission_classes = [AllowAny]
 
     def get(self, request):
-        html = render_to_string("profile.html", {})
+        html = render_to_string("profile.html", {"request": request})
         return HttpResponse(html, content_type="text/html; charset=utf-8")

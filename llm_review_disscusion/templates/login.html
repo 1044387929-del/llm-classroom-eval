@@ -12,24 +12,48 @@
 <body class="page-login">
     <div class="login-page">
         <div class="title">系统 <span>登录</span></div>
-        <div class="container">
-            <h2>登录</h2>
-            <p>
-                请输入用户名和密码<br>
-                用户名是工号或者学号，遗忘密码请联系管理员
-            </p>
-            <form id="loginForm">
-                {% csrf_token %}
-                <div class="input-group">
-                    <label for="username">用户名</label>
-                    <input type="text" name="username" id="username" required>
+        <div class="login-card">
+            <div class="login-card-left">
+                <h3>隐私保护协议</h3>
+                <div class="agreement-text">
+                    <p>欢迎使用本系统。本协议依据《中华人民共和国个人信息保护法》《中华人民共和国网络安全法》《中华人民共和国数据安全法》等法律法规制定。使用前请您完整阅读并同意以下条款。</p>
+                    <p><strong>一、信息收集与使用</strong></p>
+                    <p>我们收集的信息包括：账号（学号/工号）、姓名、所属班级/院系、登录与使用记录、讨论与评价相关数据等，用于身份验证、教学管理、学习分析与质量评价。我们仅在法律允许及实现上述功能所必需的范围内收集与使用，遵循合法、正当、必要和诚信原则，不会向无关第三方出售或非法提供您的个人信息。</p>
+                    <p><strong>二、信息存储与安全</strong></p>
+                    <p>我们采取技术与管理措施保障个人信息安全，防止泄露、篡改或丢失。在中华人民共和国境内存储相关数据，法律另有规定的从其规定。</p>
+                    <p><strong>三、您的权利</strong></p>
+                    <p>您有权查询、复制、更正、补充本人信息；在符合约定与法律规定的情形下可申请删除。如不同意本协议，将无法使用本系统登录及相关功能。</p>
+                    <p><strong>四、教师义务</strong></p>
+                    <p>教师用户应：仅将本系统用于教学与评价之目的；对接触到的学生个人信息及讨论内容履行保密义务，不得擅自向无关人员泄露或用于与教学无关的用途；不得利用系统数据从事有损学生合法权益或违反师德规范的行为；妥善保管账号与密码，发现异常及时联系管理员。</p>
+                    <p><strong>五、学生义务</strong></p>
+                    <p>学生用户应：提供真实、准确的注册与身份信息；合理使用本系统参与讨论与评价，不得抄袭、代做、恶意刷数据或干扰他人正常使用；不得利用系统传播违法违规或与学习无关的内容；妥善保管账号与密码，不得出借、转让账号。违反上述义务的，可能承担相应责任并影响课程成绩或学籍管理。</p>
+                    <p><strong>六、其他</strong></p>
+                    <p>本协议未尽事宜依照相关法律法规及平台规则执行。我们可能根据法律与业务需要更新本协议，重大变更将通过适当方式告知。继续使用即视为接受更新后的协议。</p>
                 </div>
-                <div class="input-group">
-                    <label for="password">密码</label>
-                    <input type="password" name="password" id="password" required>
-                </div>
-                <button type="submit">登录</button>
-            </form>
+                <label class="agreement-check">
+                    <input type="checkbox" name="agree" id="agreePrivacy" checked>
+                    <span>我已阅读并同意《隐私保护协议》</span>
+                </label>
+            </div>
+            <div class="login-card-right container">
+                <h2>登录</h2>
+                <p>
+                    请输入用户名和密码<br>
+                    用户名是工号或者学号，遗忘密码请联系管理员
+                </p>
+                <form id="loginForm">
+                    {% csrf_token %}
+                    <div class="input-group">
+                        <label for="username">用户名</label>
+                        <input type="text" name="username" id="username" required>
+                    </div>
+                    <div class="input-group">
+                        <label for="password">密码</label>
+                        <input type="password" name="password" id="password" required>
+                    </div>
+                    <button type="submit">登录</button>
+                </form>
+            </div>
         </div>
     </div>
 
@@ -40,6 +64,11 @@
             var username = document.getElementById('username').value.trim();
             var password = document.getElementById('password').value;
 
+            var agreeEl = document.getElementById('agreePrivacy');
+            if (!agreeEl || !agreeEl.checked) {
+                showToast('请先阅读并勾选同意《隐私保护协议》', 'error');
+                return;
+            }
             if (!username || !password) {
                 showToast('用户名和密码不能为空', 'error');
                 return;

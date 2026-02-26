@@ -176,8 +176,106 @@ body.page-login::before {
     color: #10c058;
 }
 
-.login-page .container {
-    float: none;
+/* 大卡片：左右分栏（强制横向，协议与表单并排） */
+.login-card {
+    display: flex;
+    flex-direction: row;
+    flex-wrap: nowrap;
+    width: 820px;
+    max-width: 95vw;
+    height: 520px;
+    max-height: 85vh;
+    background: #fff;
+    border-radius: 8px;
+    box-shadow: 0 8px 32px rgba(0, 0, 0, 0.15);
+    overflow: hidden;
+}
+
+.login-card-left {
+    flex: 0 0 42%;
+    min-width: 0;
+    padding: 28px 24px;
+    border-right: 1px solid #eee;
+    display: flex;
+    flex-direction: column;
+    background: #fff;
+    overflow: hidden;
+}
+
+.login-card-left h3 {
+    margin: 0 0 16px 0;
+    font-size: 18px;
+    font-weight: 700;
+    color: #182235;
+}
+
+.login-card-left .agreement-text {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    font-size: 13px;
+    line-height: 1.65;
+    color: #555;
+    margin-bottom: 20px;
+    padding-right: 6px;
+}
+
+.login-card-left .agreement-text::-webkit-scrollbar {
+    width: 6px;
+}
+
+.login-card-left .agreement-text::-webkit-scrollbar-track {
+    background: #f0f0f0;
+    border-radius: 3px;
+}
+
+.login-card-left .agreement-text::-webkit-scrollbar-thumb {
+    background: #c0c0c0;
+    border-radius: 3px;
+}
+
+.login-card-left .agreement-text::-webkit-scrollbar-thumb:hover {
+    background: #999;
+}
+
+.login-card-left .agreement-text p {
+    margin: 0 0 12px 0;
+}
+
+.login-card-left .agreement-text p:last-child {
+    margin-bottom: 0;
+}
+
+.login-card-left .agreement-check {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 14px;
+    color: #67788d;
+    cursor: pointer;
+    flex-shrink: 0;
+}
+
+.login-card-left .agreement-check input[type="checkbox"] {
+    width: 18px;
+    height: 18px;
+    accent-color: #10c058;
+    cursor: pointer;
+}
+
+.login-card .login-card-right.container {
+    flex: 1;
+    min-width: 0;
+    margin: 0;
+    padding: 32px 40px;
+    float: none !important;
+    background: #fff;
+    overflow: hidden;
+}
+
+.login-page .container,
+.login-card .container {
+    float: none !important;
     margin: 0;
 }
 
