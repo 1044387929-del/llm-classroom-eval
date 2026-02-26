@@ -101,14 +101,19 @@
 
     function buildParticipantsHtml(participants) {
         if (!participants || !participants.length) return '';
-        var html = '<div class="participants-section"><div class="participants-section-title">个人表现</div>';
+        var html = '<div class="collapsible-section collapsible-participants-list" data-collapsed="false">';
+        html += '<div class="collapsible-header"><span class="collapsible-icon">▼</span> 个人表现</div>';
+        html += '<div class="collapsible-body"><div class="participants-section">';
         participants.forEach(function (p, idx) {
             var name = escapeHtml(p.student_name || p.speaker_name || '');
+            var innerId = p.group_inner_id != null && p.group_inner_id !== '' ? Number(p.group_inner_id) : null;
+            var innerIdStr = (innerId != null && !isNaN(innerId)) ? (' <span class="participant-inner-id">' + innerId + '号组员</span>') : '';
             var sid = escapeHtml(p.student_id || '');
             var gender = escapeHtml(p.gender || '');
             var hasSpeechRates = Array.isArray(p.speech_rates) && p.speech_rates.length > 0;
-            html += '<div class="participant-card">';
-            html += '<div class="participant-head">' + name + (sid ? ' <span class="participant-id">' + sid + '</span>' : '') + (gender ? ' <span class="participant-gender">' + gender + '</span>' : '') + '</div>';
+            html += '<div class="participant-card collapsible-section" data-collapsed="false">';
+            html += '<div class="participant-head collapsible-header">' + name + innerIdStr + (sid ? ' <span class="participant-id">' + sid + '</span>' : '') + (gender ? ' <span class="participant-gender">' + gender + '</span>' : '') + ' <span class="collapsible-icon">▼</span></div>';
+            html += '<div class="collapsible-body">';
             var pBarV = [numVal(p.Ts), numVal(p.CDI), numVal(p.IDI), numVal(p.MDI), numVal(p.KCI), numVal(p.CCI), numVal(p.BE), numVal(p.entropy_H)];
             var pPieV = [numVal(p.fR), numVal(p.fCH), numVal(p.fB), numVal(p.fCA), numVal(p.fIRE), numVal(p.fIB), numVal(p.fRD), numVal(p.fC), numVal(p.fE), numVal(p.fG)];
             var hasPBar = pBarV.some(function (v) { return v != null; });
@@ -128,13 +133,13 @@
             if (hasSpeechRates) {
                 html += '<div class="participant-speech-rates"><div class="participant-speech-rates-title">语速变化</div><div class="participant-speech-rates-chart"><canvas id="chart-speech-' + idx + '"></canvas></div></div>';
             }
-            if (p.ai_evaluation) html += '<div class="participant-eval"><strong>AI 评价：</strong>' + escapeHtml(p.ai_evaluation) + '</div>';
-            if (p.ai_suggestion) html += '<div class="participant-eval"><strong>AI 建议：</strong>' + escapeHtml(p.ai_suggestion) + '</div>';
-            if (p.teacher_evaluation) html += '<div class="participant-eval"><strong>教师评价：</strong>' + escapeHtml(p.teacher_evaluation) + '</div>';
-            if (p.teacher_suggestion) html += '<div class="participant-eval"><strong>教师建议：</strong>' + escapeHtml(p.teacher_suggestion) + '</div>';
-            html += '</div>';
+            if (p.ai_evaluation) html += '<div class="participant-eval participant-eval--ai-eval"><span class="participant-eval-label">AI 评价</span><div class="participant-eval-content">' + escapeHtml(p.ai_evaluation) + '</div></div>';
+            if (p.ai_suggestion) html += '<div class="participant-eval participant-eval--ai-suggestion"><span class="participant-eval-label">AI 建议</span><div class="participant-eval-content">' + escapeHtml(p.ai_suggestion) + '</div></div>';
+            if (p.teacher_evaluation) html += '<div class="participant-eval participant-eval--teacher-eval"><span class="participant-eval-label">教师评价</span><div class="participant-eval-content">' + escapeHtml(p.teacher_evaluation) + '</div></div>';
+            if (p.teacher_suggestion) html += '<div class="participant-eval participant-eval--teacher-suggestion"><span class="participant-eval-label">教师建议</span><div class="participant-eval-content">' + escapeHtml(p.teacher_suggestion) + '</div></div>';
+            html += '</div></div>';
         });
-        html += '</div>';
+        html += '</div></div></div>';
         return html;
     }
 
@@ -309,9 +314,14 @@
         html += '<div class="detail-section-title">' + subject + '</div>';
         html += '<p class="detail-meta">' + (time ? time + ' · ' : '') + (teacher ? '教师：' + teacher : '') + (participants !== '' ? ' · ' + participants + ' 人' : '') + (totalUtterances !== '' ? ' · ' + totalUtterances + ' 条发言' : '') + '</p>';
         html += '<dl class="basic-info"><dt>讨论 ID</dt><dd>' + escapeHtml(d.id || '') + '</dd><dt>小组 ID</dt><dd>' + escapeHtml(d.group_id || '') + '</dd><dt>时间</dt><dd>' + (time || escapeHtml(d.timestamp || '')) + '</dd><dt>班级 ID</dt><dd>' + escapeHtml(d.school_class_id || '') + '</dd><dt>教师 ID</dt><dd>' + escapeHtml(d.teacher_id || '') + '</dd><dt>教师姓名</dt><dd>' + escapeHtml(d.teacher_name || '') + '</dd><dt>参与人数</dt><dd>' + (d.participant_count != null ? d.participant_count : '') + '</dd><dt>发言条数</dt><dd>' + (d.total_utterances != null ? d.total_utterances : '') + '</dd></dl></div>';
-        html += buildGroupMetricsHtml(d);
-        if (d.ai_group_evaluation) html += '<div class="evaluation"><strong>AI 小组评价：</strong>' + escapeHtml(d.ai_group_evaluation) + '</div>';
-        if (d.teacher_group_evaluation) html += '<div class="evaluation"><strong>教师小组评价：</strong>' + escapeHtml(d.teacher_group_evaluation) + '</div>';
+        var groupContent = buildGroupMetricsHtml(d);
+        if (d.ai_group_evaluation) groupContent += '<div class="evaluation"><strong>AI 小组评价：</strong>' + escapeHtml(d.ai_group_evaluation) + '</div>';
+        if (d.teacher_group_evaluation) groupContent += '<div class="evaluation"><strong>教师小组评价：</strong>' + escapeHtml(d.teacher_group_evaluation) + '</div>';
+        if (groupContent) {
+            html += '<div class="collapsible-section collapsible-group" data-collapsed="false">';
+            html += '<div class="collapsible-header"><span class="collapsible-icon">▼</span> 小组表现</div>';
+            html += '<div class="collapsible-body">' + groupContent + '</div></div>';
+        }
         html += buildParticipantsHtml(d.participants || []);
         if (utterances.length) {
             html += '<div class="utterances-box">';
@@ -321,6 +331,15 @@
             html += '</div></div>';
         }
         contentEl.innerHTML = html;
+        contentEl.querySelectorAll('.collapsible-header').forEach(function (h) {
+            h.addEventListener('click', function (e) {
+                var section = h.closest('.collapsible-section');
+                if (!section) return;
+                section.classList.toggle('collapsed');
+                var icon = h.querySelector('.collapsible-icon');
+                if (icon) icon.textContent = section.classList.contains('collapsed') ? '▶' : '▼';
+            });
+        });
         setTimeout(function () {
             renderCharts(d);
             renderParticipantCharts(d.participants || []);
