@@ -52,6 +52,14 @@
                     <div class="chart-title">行为类型分布</div>
                     <canvas></canvas>
                 </div>
+                <div class="chart-wrap chart-density-speed-wrap" data-chart="density-speed">
+                    <div class="chart-title">发言密度与语速（按组员）</div>
+                    <canvas></canvas>
+                </div>
+                <div class="chart-wrap chart-line-wrap chart-density-over-time-wrap" data-chart="density-over-time">
+                    <div class="chart-title">发言密度随时间变化</div>
+                    <canvas></canvas>
+                </div>
             </div>
         </div>
     </template>
@@ -304,6 +312,18 @@
                 if (pieWrap) {
                     if (!hasPie) pieWrap.style.display = 'none';
                     else { var c = pieWrap.querySelector('canvas'); if (c) c.id = 'chart-pie-0'; }
+                }
+                var densitySpeedWrap = metrics.querySelector('[data-chart="density-speed"]');
+                if (densitySpeedWrap) {
+                    if (!hasGroupedBar) densitySpeedWrap.style.display = 'none';
+                    else { var c = densitySpeedWrap.querySelector('canvas'); if (c) c.id = 'chart-density-speed-0'; }
+                }
+                var densityOverTimeWrap = metrics.querySelector('[data-chart="density-over-time"]');
+                var utterances = d.utterances || [];
+                var hasDensityOverTime = hasGroupedBar && utterances.length > 0;
+                if (densityOverTimeWrap) {
+                    if (!hasDensityOverTime) densityOverTimeWrap.style.display = 'none';
+                    else { var c = densityOverTimeWrap.querySelector('canvas'); if (c) c.id = 'chart-density-over-time-0'; }
                 }
                 body.appendChild(metrics);
             }
@@ -570,6 +590,109 @@
                     options: { responsive: true, maintainAspectRatio: true, plugins: { legend: { position: 'right' }, tooltip: { callbacks: { label: function (ctx) { var value = ctx.raw; var total = ctx.dataset.data.reduce(function (a, b) { return a + b; }, 0); var pct = total ? ((value / total) * 100).toFixed(1) : 0; return ctx.label + ': ' + value + ' (' + pct + '%)'; } } } }, cutout: '55%' }
                 });
             }
+        }
+        var densitySpeedCanvas = document.getElementById('chart-density-speed-0');
+        if (densitySpeedCanvas && !densitySpeedCanvas._chartRendered) {
+            densitySpeedCanvas._chartRendered = true;
+            var participants = d.participants || [];
+            var memberLabels = participants.map(function (p, idx) { return p.student_name || p.speaker_name || ('组员' + (idx + 1)); });
+            var densityData = participants.map(function (p) { var v = numVal(p.speech_frequency_ratio); return v != null ? v : 0; });
+            var speedData = participants.map(function (p) { var v = numVal(p.avg_speech_rate); return v != null ? v : 0; });
+            new Chart(densitySpeedCanvas, {
+                type: 'bar',
+                data: {
+                    labels: memberLabels,
+                    datasets: [
+                        { label: '发言密度（发言频率比）', data: densityData, backgroundColor: '#5470c6', borderWidth: 1, yAxisID: 'y' },
+                        { label: '语速(字/秒)', data: speedData, backgroundColor: '#91cc75', borderWidth: 1, yAxisID: 'y1' }
+                    ]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: true,
+                    plugins: {
+                        legend: { display: true, position: 'top' },
+                        tooltip: {
+                            callbacks: {
+                                label: function (ctx) {
+                                    var v = ctx.parsed.y;
+                                    var name = memberLabels[ctx.dataIndex];
+                                    if (ctx.dataset.yAxisID === 'y1') return name + ' 语速: ' + (v != null ? Number(v).toFixed(2) : '') + ' 字/秒';
+                                    return name + ' 发言密度: ' + (v != null ? (Number(v) * 100).toFixed(1) : '') + '%';
+                                }
+                            }
+                        }
+                    },
+                    scales: {
+                        y: { type: 'linear', position: 'left', min: 0, max: 1, title: { display: true, text: '发言密度' }, ticks: { callback: function (v) { return (v * 100).toFixed(0) + '%'; } }, grid: { color: 'rgba(0,0,0,0.06)' } },
+                        y1: { type: 'linear', position: 'right', min: 0, title: { display: true, text: '语速(字/秒)' }, grid: { drawOnChartArea: false }, ticks: { callback: function (v) { return Number(v).toFixed(1); } } },
+                        x: { grid: { display: false } }
+                    }
+                }
+            });
+        }
+        var densityOverTimeCanvas = document.getElementById('chart-density-over-time-0');
+        if (densityOverTimeCanvas && !densityOverTimeCanvas._chartRendered) {
+            densityOverTimeCanvas._chartRendered = true;
+            var participants = d.participants || [];
+            var utterances = (d.utterances || []).slice().sort(function (a, b) { return (parseTimeToSec(a.time_start) || 0) - (parseTimeToSec(b.time_start) || 0); });
+            var totalDuration = 0;
+            utterances.forEach(function (u) {
+                var endSec = parseTimeToSec(u.time_end) || 0;
+                if (endSec > totalDuration) totalDuration = endSec;
+            });
+            var binSizeSec = 120;
+            var numBins = Math.max(1, Math.ceil(totalDuration / binSizeSec));
+            var binLabels = [];
+            for (var bi = 0; bi < numBins; bi++) {
+                var b0 = bi * binSizeSec;
+                var b1 = Math.min(b0 + binSizeSec, totalDuration);
+                binLabels.push(Math.floor(b0 / 60) + '-' + Math.floor(b1 / 60) + '分');
+            }
+            var participantNames = participants.map(function (p, idx) { return p.student_name || p.speaker_name || ('组员' + (idx + 1)); });
+            var datasets = participants.map(function (p, idx) {
+                var name = participantNames[idx];
+                var data = [];
+                for (var bi = 0; bi < numBins; bi++) {
+                    var binStart = bi * binSizeSec;
+                    var binEnd = Math.min(binStart + binSizeSec, totalDuration);
+                    var binLen = binEnd - binStart;
+                    if (binLen <= 0) { data.push(0); continue; }
+                    var sec = 0;
+                    utterances.forEach(function (u) {
+                        if ((u.speaker_name || '') !== name) return;
+                        var startSec = parseTimeToSec(u.time_start) || 0;
+                        var endSec = parseTimeToSec(u.time_end) || 0;
+                        var overlap = Math.max(0, Math.min(endSec, binEnd) - Math.max(startSec, binStart));
+                        sec += overlap;
+                    });
+                    data.push(binLen > 0 ? sec / binLen : 0);
+                }
+                return { label: name, data: data, borderColor: CHART_COLORS[idx % CHART_COLORS.length], backgroundColor: CHART_COLORS[idx % CHART_COLORS.length], fill: false, tension: 0.2, pointRadius: 3 };
+            });
+            new Chart(densityOverTimeCanvas, {
+                type: 'line',
+                data: { labels: binLabels, datasets: datasets },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: true,
+                    plugins: {
+                        legend: { display: true, position: 'top' },
+                        tooltip: {
+                            callbacks: {
+                                label: function (ctx) {
+                                    var v = ctx.parsed.y;
+                                    return ctx.dataset.label + ': ' + (v != null ? (Number(v) * 100).toFixed(1) : '') + '%';
+                                }
+                            }
+                        }
+                    },
+                    scales: {
+                        y: { min: 0, max: 1, title: { display: true, text: '发言密度（该时段占比）' }, ticks: { callback: function (v) { return (v * 100).toFixed(0) + '%'; } }, grid: { color: 'rgba(0,0,0,0.06)' } },
+                        x: { title: { display: true, text: '讨论时间' }, grid: { display: false } }
+                    }
+                }
+            });
         }
     }
 

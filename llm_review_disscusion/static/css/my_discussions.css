@@ -356,8 +356,19 @@ body.page-my-discussions .site-footer {
 
 .chart-grouped-bar-wrap {
     min-height: 240px;
+}
+
+.chart-density-speed-wrap {
+    min-height: 240px;
     min-width: 360px;
     max-width: 640px;
+}
+
+.chart-density-over-time-wrap {
+    min-height: 240px;
+    min-width: 360px;
+    flex: 1 1 100%;
+    max-width: 100%;
 }
 
 .metrics-table {
