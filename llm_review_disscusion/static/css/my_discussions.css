@@ -23,10 +23,10 @@ body.page-my-discussions .site-footer {
 }
 
 .my-discussions-wrapper {
-    max-width: 1100px;
-    width: 92%;
+    max-width: 1400px;
+    width: 96%;
     margin: 40px auto;
-    padding: 28px 32px;
+    padding: 32px 40px;
     background-color: #fff;
     box-shadow: 0 2px 12px rgba(0, 0, 0, 0.08);
     border-radius: 8px;
@@ -158,8 +158,8 @@ body.page-my-discussions .site-footer {
 }
 
 .collapsible-section .collapsible-header {
-    padding: 12px 16px;
-    font-size: 15px;
+    padding: 14px 18px;
+    font-size: 16px;
     font-weight: 600;
     color: #182235;
     background: #f8f9fa;
@@ -209,7 +209,7 @@ body.page-my-discussions .site-footer {
     display: inline-flex;
     align-items: center;
     gap: 6px;
-    font-size: 14px;
+    font-size: 15px;
     font-weight: 500;
     color: #495057;
     cursor: pointer;
@@ -233,9 +233,9 @@ body.page-my-discussions .site-footer {
 
 .discussion-detail-page .participant-card .collapsible-header {
     background: #fff;
-    padding: 14px 16px;
+    padding: 16px 18px;
     font-weight: 600;
-    font-size: 15px;
+    font-size: 17px;
 }
 
 .discussion-detail-page .participant-card .collapsible-body {
@@ -249,27 +249,27 @@ body.page-my-discussions .site-footer {
 
 .detail-section-title {
     font-weight: 600;
-    font-size: 14px;
+    font-size: 16px;
     color: #182235;
     margin-bottom: 8px;
 }
 
 .discussion-detail-page .detail-section.detail-basic .detail-section-title {
-    font-size: 18px;
-    margin-bottom: 4px;
+    font-size: 22px;
+    margin-bottom: 6px;
 }
 
 .discussion-detail-page .detail-meta {
-    font-size: 13px;
+    font-size: 15px;
     color: #6c757d;
-    margin: 0 0 12px 0;
+    margin: 0 0 14px 0;
 }
 
-.detail-basic .basic-info {
+.discussion-detail-page .detail-basic .basic-info {
     display: grid;
     grid-template-columns: auto 1fr;
-    gap: 4px 16px;
-    font-size: 13px;
+    gap: 6px 20px;
+    font-size: 15px;
     margin: 0;
 }
 
@@ -289,7 +289,7 @@ body.page-my-discussions .site-footer {
 
 .group-metrics-title {
     font-weight: 600;
-    font-size: 14px;
+    font-size: 16px;
     color: #182235;
     margin-bottom: 12px;
 }
@@ -336,7 +336,7 @@ body.page-my-discussions .site-footer {
 }
 
 .chart-title {
-    font-size: 13px;
+    font-size: 15px;
     font-weight: 600;
     color: #495057;
     margin-bottom: 10px;
@@ -363,7 +363,7 @@ body.page-my-discussions .site-footer {
 .metrics-table {
     width: 100%;
     border-collapse: collapse;
-    font-size: 12px;
+    font-size: 14px;
 }
 
 .metrics-table td {
@@ -380,9 +380,10 @@ body.page-my-discussions .site-footer {
     color: #333;
 }
 
-.discussion-detail .evaluation {
+.discussion-detail .evaluation,
+.discussion-detail-page .evaluation {
     padding: 12px 0;
-    font-size: 14px;
+    font-size: 15px;
     color: #333;
     border-bottom: 1px solid #eee;
 }
@@ -418,8 +419,8 @@ body.page-my-discussions .site-footer {
 
 .discussion-detail-page .utterances-box .utterances-title {
     margin: 0;
-    padding: 12px 16px;
-    font-size: 14px;
+    padding: 14px 18px;
+    font-size: 16px;
     font-weight: 600;
     color: #182235;
     background: #f8f9fa;
@@ -437,8 +438,8 @@ body.page-my-discussions .site-footer {
 }
 
 .utterance {
-    font-size: 13px;
-    padding: 8px 0;
+    font-size: 15px;
+    padding: 10px 0;
     border-bottom: 1px solid #eee;
 }
 
@@ -465,19 +466,19 @@ body.page-my-discussions .site-footer {
 }
 
 .utterance .tag {
-    font-size: 12px;
+    font-size: 14px;
     color: #6c757d;
     margin-right: 4px;
 }
 
 .utterance .utterance-time {
-    font-size: 11px;
+    font-size: 13px;
     color: #6c757d;
     margin-left: 4px;
 }
 
 .utterance .annotation-reason {
-    font-size: 12px;
+    font-size: 14px;
     color: #6c757d;
     padding: 6px 0 0 28px;
     border-left: 2px solid #dee2e6;
@@ -534,18 +535,18 @@ body.page-my-discussions .site-footer {
 }
 
 .discussion-detail-page .participant-speech-count {
-    font-size: 14px;
+    font-size: 16px;
     color: #343a40;
     margin-bottom: 8px;
 }
 
 .discussion-detail-page .participant-speech-count strong {
     color: #1a73e8;
-    font-size: 16px;
+    font-size: 18px;
 }
 
 .discussion-detail-page .participant-metrics-summary {
-    font-size: 13px;
+    font-size: 15px;
     color: #495057;
     margin-bottom: 10px;
 }
@@ -560,28 +561,28 @@ body.page-my-discussions .site-footer {
 }
 
 .discussion-detail-page .participant-head {
-    font-size: 15px;
+    font-size: 17px;
     font-weight: 600;
     color: #182235;
     margin-bottom: 10px;
 }
 
 .discussion-detail-page .participant-inner-id {
-    font-size: 13px;
+    font-size: 15px;
     font-weight: 500;
     color: #495057;
     margin-left: 6px;
 }
 
 .discussion-detail-page .participant-id {
-    font-size: 13px;
+    font-size: 15px;
     font-weight: normal;
     color: #6c757d;
     margin-left: 8px;
 }
 
 .discussion-detail-page .participant-gender {
-    font-size: 12px;
+    font-size: 14px;
     color: #6c757d;
     margin-left: 4px;
 }
@@ -604,78 +605,112 @@ body.page-my-discussions .site-footer {
     color: #343a40;
 }
 
-.discussion-detail-page .participant-eval {
-    font-size: 13px;
-    color: #333;
-    margin-top: 12px;
-    padding: 12px 16px;
-    border-radius: 8px;
-    line-height: 1.6;
-    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.06);
+/* 评价与建议：酷炫表格 */
+.discussion-detail-page .participant-eval-table-wrap {
+    margin-top: 20px;
+    border-radius: 12px;
+    overflow: hidden;
+    box-shadow: 0 4px 20px rgba(0, 0, 0, 0.08), 0 0 1px rgba(0, 0, 0, 0.06);
     border: 1px solid rgba(0, 0, 0, 0.06);
 }
 
-.discussion-detail-page .participant-eval-label {
-    display: block;
-    font-size: 14px;
+.discussion-detail-page .participant-eval-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 15px;
+    line-height: 1.65;
+    background: #fff;
+}
+
+.discussion-detail-page .participant-eval-table thead {
+    background: linear-gradient(135deg, #1e293b 0%, #334155 100%);
+    color: #f1f5f9;
+}
+
+.discussion-detail-page .participant-eval-table thead th {
+    padding: 14px 18px;
     font-weight: 600;
-    margin-bottom: 8px;
-    letter-spacing: 0.02em;
+    font-size: 15px;
+    letter-spacing: 0.03em;
+    text-align: left;
 }
 
-.discussion-detail-page .participant-eval-content {
-    margin: 0;
-    color: #374151;
+.discussion-detail-page .participant-eval-table .eval-type-col {
+    width: 140px;
+    min-width: 140px;
 }
 
-/* AI 评价：蓝紫色调，左侧竖条 */
-.discussion-detail-page .participant-eval--ai-eval {
-    background: linear-gradient(135deg, #f5f3ff 0%, #ede9fe 100%);
-    border-left: 4px solid #8b5cf6;
+.discussion-detail-page .participant-eval-table tbody tr {
+    transition: background-color 0.2s ease;
+    border-bottom: 2px solid #d1d5db;
 }
 
-.discussion-detail-page .participant-eval--ai-eval .participant-eval-label {
-    color: #6d28d9;
+.discussion-detail-page .participant-eval-table tbody tr:last-child {
+    border-bottom: none;
 }
 
-.discussion-detail-page .participant-eval--ai-eval .participant-eval-label::before {
-    content: '💬 ';
-    margin-right: 4px;
+.discussion-detail-page .participant-eval-table tbody tr:hover {
+    background-color: rgba(0, 0, 0, 0.02);
 }
 
-/* AI 建议：青绿色调，左侧竖条 */
-.discussion-detail-page .participant-eval--ai-suggestion {
-    background: linear-gradient(135deg, #ecfeff 0%, #cffafe 100%);
+.discussion-detail-page .participant-eval-table tbody tr.eval-row--ai-eval {
+    border-left: 5px solid #8b5cf6;
+    background: rgba(139, 92, 246, 0.04);
+}
+
+.discussion-detail-page .participant-eval-table tbody tr.eval-row--ai-suggestion {
     border-left: 4px solid #06b6d4;
 }
 
-.discussion-detail-page .participant-eval--ai-suggestion .participant-eval-label {
-    color: #0e7490;
+.discussion-detail-page .participant-eval-table tbody tr.eval-row--teacher-eval {
+    border-left: 5px solid #ea580c;
+    background: rgba(234, 88, 12, 0.04);
 }
 
-.discussion-detail-page .participant-eval--ai-suggestion .participant-eval-label::before {
-    content: '💡 ';
-    margin-right: 4px;
-}
-
-/* 教师评价：暖色 */
-.discussion-detail-page .participant-eval--teacher-eval {
-    background: linear-gradient(135deg, #fff7ed 0%, #ffedd5 100%);
-    border-left: 4px solid #ea580c;
-}
-
-.discussion-detail-page .participant-eval--teacher-eval .participant-eval-label {
-    color: #c2410c;
-}
-
-/* 教师建议：橄榄绿 */
-.discussion-detail-page .participant-eval--teacher-suggestion {
-    background: linear-gradient(135deg, #f0fdf4 0%, #dcfce7 100%);
+.discussion-detail-page .participant-eval-table tbody tr.eval-row--teacher-suggestion {
     border-left: 4px solid #16a34a;
 }
 
-.discussion-detail-page .participant-eval--teacher-suggestion .participant-eval-label {
+.discussion-detail-page .participant-eval-table .eval-type-cell {
+    padding: 16px 18px;
+    font-weight: 600;
+    vertical-align: top;
+    border-right: 2px solid #e5e7eb;
+    border-bottom: none;
+}
+
+.discussion-detail-page .participant-eval-table .eval-row--ai-eval .eval-type-cell {
+    color: #6d28d9;
+}
+
+.discussion-detail-page .participant-eval-table .eval-row--ai-suggestion .eval-type-cell {
+    color: #0e7490;
+}
+
+.discussion-detail-page .participant-eval-table .eval-row--teacher-eval .eval-type-cell {
+    color: #c2410c;
+}
+
+.discussion-detail-page .participant-eval-table .eval-row--teacher-suggestion .eval-type-cell {
     color: #15803d;
+}
+
+.discussion-detail-page .participant-eval-table .eval-content-cell {
+    padding: 16px 18px;
+    border-bottom: none;
+    border-right: 1px solid transparent;
+    color: #374151;
+}
+
+.discussion-detail-page .participant-eval-table tbody tr:last-child .eval-type-cell,
+.discussion-detail-page .participant-eval-table tbody tr:last-child .eval-content-cell {
+    border-bottom: none;
+}
+
+.discussion-detail-page .participant-eval-table .participant-eval-content {
+    margin: 0;
+    font-size: 15px;
+    color: #374151;
 }
 
 .discussion-detail-page .participant-speech-rates {
@@ -685,7 +720,7 @@ body.page-my-discussions .site-footer {
 }
 
 .discussion-detail-page .participant-speech-rates-title {
-    font-size: 13px;
+    font-size: 15px;
     font-weight: 600;
     color: #495057;
     margin-bottom: 8px;
