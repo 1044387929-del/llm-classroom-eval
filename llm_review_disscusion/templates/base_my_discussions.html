@@ -1,0 +1,276 @@
+{% extends "base.html" %}
+{% load static %}
+
+{% block body_class %}page-my-discussions{% endblock %}
+
+{% block extra_css %}
+<link rel="stylesheet" href="{% static 'css/my_discussions.css' %}">
+{% endblock %}
+
+{% block content %}
+{% block discussions_config %}{% endblock %}
+<div class="my-discussions-wrapper">
+    <div class="discussions-header">
+        <div class="discussions-header-left">
+            {% block discussions_header_left %}{% endblock %}
+        </div>
+        {% include 'includes/discussions_filter_bar.html' %}
+    </div>
+    <p id="statusMsg" class="status-msg">加载中…</p>
+    <ul id="discussionsList" class="discussions-list discussions-list-simple"></ul>
+    <div id="paginationWrap" class="pagination-wrap" style="display: none;">
+        <a href="javascript:void(0)" id="prevPage" class="pagination-btn">上一页</a>
+        <span id="pageInfo" class="page-info"></span>
+        <a href="javascript:void(0)" id="nextPage" class="pagination-btn">下一页</a>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+(function () {
+    var config = window.DISCUSSIONS_CONFIG || {};
+    var apiBase = config.apiBase || '/api/discussions/student/mine/';
+    var pageBase = config.pageBase || '/discussions/student/mine/';
+    var detailPathPrefix = config.detailPathPrefix || '/discussions/student/mine/';
+    var emptyMsg = config.emptyMsg || '暂无参与的讨论。';
+    var forbiddenMsg = config.forbiddenMsg || '仅学生可查看参与的讨论。';
+
+    var accessToken = localStorage.getItem('accessToken');
+    var statusEl = document.getElementById('statusMsg');
+    var listEl = document.getElementById('discussionsList');
+    var paginationWrap = document.getElementById('paginationWrap');
+    var prevPageBtn = document.getElementById('prevPage');
+    var nextPageBtn = document.getElementById('nextPage');
+    var pageInfoEl = document.getElementById('pageInfo');
+    var currentFilter = '';
+
+    function parseQueryParams() {
+        var s = (window.location.search || '').replace(/^\?/, '');
+        var params = {};
+        if (s) {
+            s.split('&').forEach(function (pair) {
+                var kv = pair.split('=');
+                if (kv.length >= 2) params[kv[0]] = decodeURIComponent(kv[1] || '');
+            });
+        }
+        return params;
+    }
+
+    function buildApiUrl(page) {
+        var qs = [];
+        if (currentFilter) qs.push(currentFilter);
+        if (page > 1) qs.push('page=' + page);
+        return apiBase + (qs.length ? '?' + qs.join('&') : '');
+    }
+
+    function buildPageUrl(page) {
+        var qs = [];
+        if (currentFilter) qs.push(currentFilter);
+        if (page > 1) qs.push('page=' + page);
+        return pageBase + (qs.length ? '?' + qs.join('&') : '');
+    }
+
+    function setFilterActive(dataFilter) {
+        document.querySelectorAll('.discussions-filter-bar .filter-btn').forEach(function (btn) {
+            btn.classList.toggle('active', (btn.dataset.filter || '') === (dataFilter || ''));
+        });
+    }
+
+    if (!accessToken) {
+        window.location.href = '/login/';
+        return;
+    }
+
+    function escapeHtml(s) {
+        if (s == null || s === undefined) return '';
+        var div = document.createElement('div');
+        div.textContent = s;
+        return div.innerHTML;
+    }
+
+    function formatUnixTimestamp(ts) {
+        if (ts == null || ts === '') return '';
+        var n = Number(ts);
+        if (isNaN(n)) return String(ts);
+        var date = new Date(n * 1000);
+        if (isNaN(date.getTime())) return String(ts);
+        return date.toLocaleString('zh-CN', {
+            year: 'numeric',
+            month: '2-digit',
+            day: '2-digit',
+            hour: '2-digit',
+            minute: '2-digit',
+            second: '2-digit',
+            hour12: false
+        });
+    }
+
+    function renderList(results) {
+        listEl.innerHTML = '';
+        (results || []).forEach(function (d) {
+            var li = document.createElement('li');
+            li.className = 'discussion-card discussion-card-simple';
+            var subject = escapeHtml(d.subject || '（无主题）');
+            var timeStr = formatUnixTimestamp(d.timestamp);
+            var time = timeStr ? escapeHtml(timeStr) : '';
+            var teacher = escapeHtml(d.teacher_name || '');
+            var participants = d.participant_count != null ? d.participant_count : '';
+            var totalUtterances = d.total_utterances != null ? d.total_utterances : '';
+            var detailUrl = detailPathPrefix.replace(/\/$/, '') + '/' + encodeURIComponent(d.id) + '/';
+            li.innerHTML =
+                '<div class="discussion-head">' +
+                    '<span class="discussion-subject">' + subject + '</span>' +
+                    '<span class="discussion-meta">' + (time ? time + ' · ' : '') + (teacher ? '教师：' + teacher : '') + (participants !== '' ? ' · ' + participants + ' 人' : '') + (totalUtterances !== '' ? ' · ' + totalUtterances + ' 条发言' : '') + '</span>' +
+                '</div>' +
+                '<div class="discussion-action">' +
+                    '<a href="' + escapeHtml(detailUrl) + '" class="btn-detail">查看详情</a>' +
+                '</div>';
+            listEl.appendChild(li);
+        });
+    }
+
+    function updatePagination(data) {
+        var count = data.count != null ? data.count : 0;
+        var nextUrl = data.next || null;
+        var prevUrl = data.previous || null;
+        var results = data.results || [];
+        if (count === 0 || results.length === 0) {
+            paginationWrap.style.display = 'none';
+            return;
+        }
+        paginationWrap.style.display = 'flex';
+        prevPageBtn.dataset.url = prevUrl || '';
+        nextPageBtn.dataset.url = nextUrl || '';
+        prevPageBtn.classList.toggle('disabled', !prevUrl);
+        nextPageBtn.classList.toggle('disabled', !nextUrl);
+        prevPageBtn.style.pointerEvents = prevUrl ? '' : 'none';
+        nextPageBtn.style.pointerEvents = nextUrl ? '' : 'none';
+        var currentPage = data.current_page != null ? data.current_page : (prevUrl ? (prevUrl.match(/page=(\d+)/) ? parseInt(prevUrl.match(/page=(\d+)/)[1], 10) + 1 : 1) : 1);
+        var totalPages = data.total_pages != null ? data.total_pages : (data.page_size ? Math.ceil(count / data.page_size) || 1 : 1);
+        pageInfoEl.textContent = '第 ' + currentPage + ' / ' + totalPages + ' 页，共 ' + count + ' 场讨论';
+    }
+
+    function loadPage(url) {
+        statusEl.textContent = '加载中…';
+        statusEl.className = 'status-msg';
+        fetch(url, {
+            method: 'GET',
+            headers: {
+                'Authorization': 'JWT ' + accessToken,
+                'Content-Type': 'application/json'
+            },
+            credentials: 'same-origin'
+        })
+        .then(function (res) {
+            if (res.status === 401) {
+                localStorage.removeItem('accessToken');
+                localStorage.removeItem('refreshToken');
+                window.location.href = '/login/';
+                return Promise.reject();
+            }
+            return res.json().then(function (data) { return { status: res.status, data: data }; });
+        })
+        .then(function (result) {
+            if (!result) return;
+            var status = result.status;
+            var data = result.data;
+            if (status === 403) {
+                statusEl.textContent = data.detail || forbiddenMsg;
+                statusEl.className = 'status-msg status-error';
+                return;
+            }
+            if (status !== 200) {
+                statusEl.textContent = '加载失败。';
+                statusEl.className = 'status-msg status-error';
+                return;
+            }
+            var results = data.results || [];
+            var count = data.count != null ? data.count : 0;
+            if (count === 0 || !results.length) {
+                statusEl.textContent = emptyMsg;
+                statusEl.className = 'status-msg';
+                renderList([]);
+                paginationWrap.style.display = 'none';
+                return;
+            }
+            statusEl.textContent = '共 ' + count + ' 场讨论，点击「查看详情」进入。';
+            statusEl.className = 'status-msg status-ok';
+            renderList(results);
+            updatePagination(data);
+            var curPage = data.current_page != null ? data.current_page : 1;
+            var newUrl = buildPageUrl(curPage);
+            if (window.location.pathname + (window.location.search || '') !== newUrl) {
+                history.replaceState({ page: curPage, filter: currentFilter }, '', newUrl);
+            }
+        })
+        .catch(function () {
+            if (statusEl && statusEl.textContent === '加载中…') {
+                statusEl.textContent = '加载失败，请重试或重新登录。';
+                statusEl.className = 'status-msg status-error';
+            }
+        });
+    }
+
+    prevPageBtn.addEventListener('click', function () {
+        var url = prevPageBtn.dataset.url;
+        if (url) {
+            loadPage(url);
+            var m = url.match(/page=(\d+)/);
+            var p = m ? parseInt(m[1], 10) : 1;
+            history.pushState({ page: p, filter: currentFilter }, '', buildPageUrl(p));
+        }
+    });
+    nextPageBtn.addEventListener('click', function () {
+        var url = nextPageBtn.dataset.url;
+        if (url) {
+            loadPage(url);
+            var m = url.match(/page=(\d+)/);
+            var p = m ? parseInt(m[1], 10) : 1;
+            history.pushState({ page: p, filter: currentFilter }, '', buildPageUrl(p));
+        }
+    });
+
+    document.querySelectorAll('.discussions-filter-bar .filter-btn').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+            var filter = btn.dataset.filter || '';
+            currentFilter = filter;
+            setFilterActive(filter);
+            loadPage(buildApiUrl(1));
+            history.pushState({ page: 1, filter: currentFilter }, '', buildPageUrl(1));
+        });
+    });
+
+    window.addEventListener('popstate', function (e) {
+        var page = (e.state && e.state.page) != null ? e.state.page : (function () {
+            var match = window.location.search.match(/page=(\d+)/);
+            return match ? parseInt(match[1], 10) : 1;
+        })();
+        if (e.state && e.state.filter != null) currentFilter = e.state.filter;
+        else {
+            var q = parseQueryParams();
+            if (q.days) currentFilter = 'days=' + q.days;
+            else if (q.weeks) currentFilter = 'weeks=' + q.weeks;
+            else if (q.months) currentFilter = 'months=' + q.months;
+            else if (q.limit) currentFilter = 'limit=' + q.limit;
+            else currentFilter = '';
+        }
+        setFilterActive(currentFilter);
+        loadPage(buildApiUrl(page));
+    });
+
+    (function initFromUrl() {
+        var q = parseQueryParams();
+        var page = q.page ? parseInt(q.page, 10) : 1;
+        if (isNaN(page) || page < 1) page = 1;
+        if (q.days) currentFilter = 'days=' + q.days;
+        else if (q.weeks) currentFilter = 'weeks=' + q.weeks;
+        else if (q.months) currentFilter = 'months=' + q.months;
+        else if (q.limit) currentFilter = 'limit=' + q.limit;
+        else currentFilter = '';
+        setFilterActive(currentFilter);
+        loadPage(buildApiUrl(page));
+    })();
+})();
+</script>
+{% endblock %}

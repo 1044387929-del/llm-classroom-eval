@@ -1,210 +1,23 @@
-{% extends "base.html" %}
+{% extends "base_my_discussions.html" %}
 {% load static %}
 
 {% block title %}我参与的讨论{% endblock %}
 
-{% block body_class %}page-my-discussions{% endblock %}
-
-{% block extra_css %}
-<link rel="stylesheet" href="{% static 'css/my_discussions.css' %}">
-{% endblock %}
-
-{% block content %}
-<div class="my-discussions-wrapper">
-    <h1>我参与的讨论</h1>
-    <p class="nav-links">
-        <a href="/">返回首页</a>
-    </p>
-    <p id="statusMsg" class="status-msg">加载中…</p>
-    <ul id="discussionsList" class="discussions-list discussions-list-simple"></ul>
-    <div id="paginationWrap" class="pagination-wrap" style="display: none;">
-        <a href="javascript:void(0)" id="prevPage" class="pagination-btn">上一页</a>
-        <span id="pageInfo" class="page-info"></span>
-        <a href="javascript:void(0)" id="nextPage" class="pagination-btn">下一页</a>
-    </div>
-</div>
-{% endblock %}
-
-{% block extra_js %}
+{% block discussions_config %}
 <script>
-(function () {
-    var accessToken = localStorage.getItem('accessToken');
-    var statusEl = document.getElementById('statusMsg');
-    var listEl = document.getElementById('discussionsList');
-    var paginationWrap = document.getElementById('paginationWrap');
-    var prevPageBtn = document.getElementById('prevPage');
-    var nextPageBtn = document.getElementById('nextPage');
-    var pageInfoEl = document.getElementById('pageInfo');
-
-    if (!accessToken) {
-        window.location.href = '/login/';
-        return;
-    }
-
-    function escapeHtml(s) {
-        if (s == null || s === undefined) return '';
-        var div = document.createElement('div');
-        div.textContent = s;
-        return div.innerHTML;
-    }
-
-    function formatUnixTimestamp(ts) {
-        if (ts == null || ts === '') return '';
-        var n = Number(ts);
-        if (isNaN(n)) return String(ts);
-        var date = new Date(n * 1000);
-        if (isNaN(date.getTime())) return String(ts);
-        return date.toLocaleString('zh-CN', {
-            year: 'numeric',
-            month: '2-digit',
-            day: '2-digit',
-            hour: '2-digit',
-            minute: '2-digit',
-            second: '2-digit',
-            hour12: false
-        });
-    }
-
-    function renderList(results) {
-        listEl.innerHTML = '';
-        (results || []).forEach(function (d) {
-            var li = document.createElement('li');
-            li.className = 'discussion-card discussion-card-simple';
-            var subject = escapeHtml(d.subject || '（无主题）');
-            var timeStr = formatUnixTimestamp(d.timestamp);
-            var time = timeStr ? escapeHtml(timeStr) : '';
-            var teacher = escapeHtml(d.teacher_name || '');
-            var participants = d.participant_count != null ? d.participant_count : '';
-            var totalUtterances = d.total_utterances != null ? d.total_utterances : '';
-            var detailUrl = '/discussions/student/mine/' + encodeURIComponent(d.id) + '/';
-            li.innerHTML =
-                '<div class="discussion-head">' +
-                    '<span class="discussion-subject">' + subject + '</span>' +
-                    '<span class="discussion-meta">' + (time ? time + ' · ' : '') + (teacher ? '教师：' + teacher : '') + (participants !== '' ? ' · ' + participants + ' 人' : '') + (totalUtterances !== '' ? ' · ' + totalUtterances + ' 条发言' : '') + '</span>' +
-                '</div>' +
-                '<div class="discussion-action">' +
-                    '<a href="' + escapeHtml(detailUrl) + '" class="btn-detail">查看详情</a>' +
-                '</div>';
-            listEl.appendChild(li);
-        });
-    }
-
-    function updatePagination(data) {
-        var count = data.count != null ? data.count : 0;
-        var nextUrl = data.next || null;
-        var prevUrl = data.previous || null;
-        var results = data.results || [];
-        if (count === 0 || results.length === 0) {
-            paginationWrap.style.display = 'none';
-            return;
-        }
-        paginationWrap.style.display = 'flex';
-        prevPageBtn.dataset.url = prevUrl || '';
-        nextPageBtn.dataset.url = nextUrl || '';
-        prevPageBtn.classList.toggle('disabled', !prevUrl);
-        nextPageBtn.classList.toggle('disabled', !nextUrl);
-        prevPageBtn.style.pointerEvents = prevUrl ? '' : 'none';
-        nextPageBtn.style.pointerEvents = nextUrl ? '' : 'none';
-        var currentPage = data.current_page != null ? data.current_page : (prevUrl ? (prevUrl.match(/page=(\d+)/) ? parseInt(prevUrl.match(/page=(\d+)/)[1], 10) + 1 : 1) : 1);
-        var totalPages = data.total_pages != null ? data.total_pages : (data.page_size ? Math.ceil(count / data.page_size) || 1 : 1);
-        pageInfoEl.textContent = '第 ' + currentPage + ' / ' + totalPages + ' 页，共 ' + count + ' 场讨论';
-    }
-
-    function loadPage(url) {
-        statusEl.textContent = '加载中…';
-        statusEl.className = 'status-msg';
-        fetch(url, {
-            method: 'GET',
-            headers: {
-                'Authorization': 'JWT ' + accessToken,
-                'Content-Type': 'application/json'
-            },
-            credentials: 'same-origin'
-        })
-        .then(function (res) {
-            if (res.status === 401) {
-                localStorage.removeItem('accessToken');
-                localStorage.removeItem('refreshToken');
-                window.location.href = '/login/';
-                return Promise.reject();
-            }
-            return res.json().then(function (data) { return { status: res.status, data: data }; });
-        })
-        .then(function (result) {
-            if (!result) return;
-            var status = result.status;
-            var data = result.data;
-            if (status === 403) {
-                statusEl.textContent = data.detail || '仅学生可查看参与的讨论。';
-                statusEl.className = 'status-msg status-error';
-                return;
-            }
-            if (status !== 200) {
-                statusEl.textContent = '加载失败。';
-                statusEl.className = 'status-msg status-error';
-                return;
-            }
-            var results = data.results || [];
-            var count = data.count != null ? data.count : 0;
-            if (count === 0 || !results.length) {
-                statusEl.textContent = '暂无参与的讨论。';
-                statusEl.className = 'status-msg';
-                renderList([]);
-                paginationWrap.style.display = 'none';
-                return;
-            }
-            statusEl.textContent = '共 ' + count + ' 场讨论，点击「查看详情」进入。';
-            statusEl.className = 'status-msg status-ok';
-            renderList(results);
-            updatePagination(data);
-            var curPage = data.current_page != null ? data.current_page : 1;
-            var newUrl = '/discussions/student/mine/' + (curPage > 1 ? '?page=' + curPage : '');
-            if (window.location.pathname + (window.location.search || '') !== newUrl) {
-                history.replaceState({ page: curPage }, '', newUrl);
-            }
-        })
-        .catch(function () {
-            if (statusEl && statusEl.textContent === '加载中…') {
-                statusEl.textContent = '加载失败，请重试或重新登录。';
-                statusEl.className = 'status-msg status-error';
-            }
-        });
-    }
-
-    prevPageBtn.addEventListener('click', function () {
-        var url = prevPageBtn.dataset.url;
-        if (url) {
-            loadPage(url);
-            var m = url.match(/page=(\d+)/);
-            var p = m ? parseInt(m[1], 10) : 1;
-            history.pushState({ page: p }, '', '/discussions/student/mine/?page=' + p);
-        }
-    });
-    nextPageBtn.addEventListener('click', function () {
-        var url = nextPageBtn.dataset.url;
-        if (url) {
-            loadPage(url);
-            var m = url.match(/page=(\d+)/);
-            var p = m ? parseInt(m[1], 10) : 1;
-            history.pushState({ page: p }, '', '/discussions/student/mine/?page=' + p);
-        }
-    });
-
-    window.addEventListener('popstate', function (e) {
-        var page = (e.state && e.state.page) || (function () {
-            var match = window.location.search.match(/page=(\d+)/);
-            return match ? parseInt(match[1], 10) : 1;
-        })();
-        var apiUrl = page > 1 ? '/api/discussions/student/mine/?page=' + page : '/api/discussions/student/mine/';
-        loadPage(apiUrl);
-    });
-
-    var initialPage = (function () {
-        var match = window.location.search.match(/page=(\d+)/);
-        return match ? parseInt(match[1], 10) : 1;
-    })();
-    var initialUrl = initialPage > 1 ? '/api/discussions/student/mine/?page=' + initialPage : '/api/discussions/student/mine/';
-    loadPage(initialUrl);
-})();
+window.DISCUSSIONS_CONFIG = {
+    apiBase: '/api/discussions/student/mine/',
+    pageBase: '/discussions/student/mine/',
+    detailPathPrefix: '/discussions/student/mine/',
+    emptyMsg: '暂无参与的讨论。',
+    forbiddenMsg: '仅学生可查看参与的讨论。'
+};
 </script>
+{% endblock %}
+
+{% block discussions_header_left %}
+<h1>我参与的讨论</h1>
+<p class="nav-links">
+    <a href="/">返回首页</a>
+</p>
 {% endblock %}

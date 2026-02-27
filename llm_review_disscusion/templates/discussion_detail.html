@@ -88,7 +88,7 @@
         <div class="collapsible-section collapsible-participants-list" data-collapsed="false">
             <div class="collapsible-header participants-list-header">
                 <span class="collapsible-icon">▼</span> 个人表现
-                <label class="participants-filter-mine"><input type="checkbox" id="filterOnlyMine" class="filter-only-mine" /> 只看我的</label>
+                <span class="participants-filter-area"><!-- 学生：只看我的；教师：勾选学生列表，由 JS 动态填充 --></span>
             </div>
             <div class="collapsible-body"><div class="participants-section"></div></div>
         </div>
@@ -430,6 +430,22 @@
         var root = cloneTemplate('tpl-participants-list');
         if (!root) return null;
         var section = root.querySelector('.participants-section');
+        var filterArea = root.querySelector('.participants-filter-area');
+        if (filterArea) {
+            if (API_SEGMENT === 'teacher') {
+                filterArea.innerHTML = '<span class="filter-label">筛选显示：</span>';
+                participants.forEach(function (p) {
+                    var name = escapeHtml(p.student_name || p.speaker_name || '未命名');
+                    var sid = p.student_id || '';
+                    var label = document.createElement('label');
+                    label.className = 'participants-filter-checkbox';
+                    label.innerHTML = '<input type="checkbox" class="filter-participant-cb" data-student-id="' + escapeHtml(sid) + '" checked /> ' + name + (sid ? ' ' + escapeHtml(sid) : '');
+                    filterArea.appendChild(label);
+                });
+            } else {
+                filterArea.innerHTML = '<label class="participants-filter-mine"><input type="checkbox" id="filterOnlyMine" class="filter-only-mine" /> 只看我的</label>';
+            }
+        }
         participants.forEach(function (p, idx) {
             var card = renderParticipantCard(p, idx);
             if (card && section) section.appendChild(card);
@@ -748,7 +764,7 @@
         if (utterancesBox) contentEl.appendChild(utterancesBox);
         contentEl.querySelectorAll('.collapsible-header').forEach(function (h) {
             h.addEventListener('click', function (e) {
-                if (e.target && (e.target.type === 'checkbox' || e.target.closest('.participants-filter-mine'))) return;
+                if (e.target && (e.target.type === 'checkbox' || e.target.closest('.participants-filter-mine') || e.target.closest('.participants-filter-area') || e.target.closest('.participants-filter-checkbox'))) return;
                 var section = h.closest('.collapsible-section');
                 if (!section) return;
                 section.classList.toggle('collapsed');
@@ -768,6 +784,24 @@
                 });
             });
         }
+        var teacherCbs = contentEl.querySelectorAll('.filter-participant-cb');
+        teacherCbs.forEach(function (cb) {
+            cb.addEventListener('change', function () {
+                var listSection = contentEl.querySelector('.collapsible-participants-list');
+                if (!listSection) return;
+                var checkedIds = {};
+                contentEl.querySelectorAll('.filter-participant-cb:checked').forEach(function (c) {
+                    var id = (c.getAttribute('data-student-id') || '').trim();
+                    checkedIds[id] = true;
+                });
+                var cards = listSection.querySelectorAll('.participant-card');
+                var anyChecked = Object.keys(checkedIds).length > 0;
+                cards.forEach(function (card) {
+                    var sid = (card.getAttribute('data-student-id') || '').trim();
+                    card.style.display = (anyChecked ? checkedIds[sid] : true) ? '' : 'none';
+                });
+            });
+        });
         setTimeout(function () {
             renderCharts(d);
             renderParticipantCharts(d.participants || []);

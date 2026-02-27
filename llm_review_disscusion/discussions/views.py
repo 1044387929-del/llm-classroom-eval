@@ -6,6 +6,10 @@ from rest_framework.pagination import PageNumberPagination
 
 from django.conf import settings
 from django.db.models import Prefetch
+from django.db.models.functions import Cast
+from django.db.models import IntegerField
+from django.utils import timezone
+from datetime import timedelta
 
 from .models import Discussion, Utterance, Participant
 from school.models import Student, Teacher, ClassTeacher
@@ -33,6 +37,44 @@ PARTICIPANT_FIELDS = (
     'ai_evaluation', 'ai_suggestion', 'teacher_evaluation', 'teacher_suggestion', 'speech_rates',
 )
 
+def _apply_time_filter(qs, request):
+    """按请求参数 days/weeks/months/limit 筛选讨论。days/weeks/months 取第一个有效值；limit 可选。"""
+    cutoff_ts = None
+    days = request.query_params.get('days')
+    weeks = request.query_params.get('weeks')
+    months = request.query_params.get('months')
+    if days is not None:
+        try:
+            n = int(days)
+            if n > 0:
+                cutoff_ts = int((timezone.now() - timedelta(days=n)).timestamp())
+        except (ValueError, TypeError):
+            pass
+    if cutoff_ts is None and weeks is not None:
+        try:
+            n = int(weeks)
+            if n > 0:
+                cutoff_ts = int((timezone.now() - timedelta(weeks=n)).timestamp())
+        except (ValueError, TypeError):
+            pass
+    if cutoff_ts is None and months is not None:
+        try:
+            n = int(months)
+            if n > 0:
+                cutoff_ts = int((timezone.now() - timedelta(days=n * 30)).timestamp())
+        except (ValueError, TypeError):
+            pass
+    if cutoff_ts is not None:
+        qs = qs.annotate(ts_int=Cast('timestamp', IntegerField())).filter(ts_int__gte=cutoff_ts)
+    limit = request.query_params.get('limit')
+    if limit is not None:
+        try:
+            n = int(limit)
+            if n > 0:
+                qs = qs[:n]
+        except (ValueError, TypeError):
+            pass
+    return qs
 
 class StudentMyDiscussionsAPIView(APIView):
     """学生登录后，先查参与的讨论 id，再用 id 在 Discussion 模型里查完整信息返回。
@@ -81,6 +123,7 @@ class StudentMyDiscussionsAPIView(APIView):
             )
             .order_by('-timestamp')
         )
+        qs = _apply_time_filter(qs, request)
         paginator = PageNumberPagination()
         paginator.page_size = getattr(settings, 'REST_FRAMEWORK', {}).get('PAGE_SIZE', 12)
         page_qs = paginator.paginate_queryset(qs, request)
@@ -232,6 +275,7 @@ class TeacherMyDiscussionsAPIView(APIView):
             )
             .order_by('-timestamp')
         )
+        qs = _apply_time_filter(qs, request)
         paginator = PageNumberPagination()
         paginator.page_size = getattr(settings, 'REST_FRAMEWORK', {}).get('PAGE_SIZE', 12)
         page_qs = paginator.paginate_queryset(qs, request)
