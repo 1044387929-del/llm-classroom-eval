@@ -6,7 +6,7 @@ from rest_framework import status
 from django.db.models import Prefetch
 
 from .models import Discussion, Utterance, Participant
-from school.models import Student, Teacher
+from school.models import Student, Teacher, ClassTeacher
 
 # Discussion 表字段（用于序列化）；教师、对话记录、参与者通过关联模型带出
 DISCUSSION_FIELDS = [
@@ -169,7 +169,7 @@ class StudentDiscussionDetailAPIView(APIView):
 
 
 class TeacherMyDiscussionsAPIView(APIView):
-    """教师登录后，跨表查自己作为 teacher 的讨论列表，结构与学生 API 一致。
+    """教师登录后，用教师 id 锁定所教班级（ClassTeacher），再按班级 id 查该班级所有讨论。
     GET /api/discussions/teacher/mine/
     """
     permission_classes = [IsAuthenticated]
@@ -182,10 +182,26 @@ class TeacherMyDiscussionsAPIView(APIView):
                 {"detail": "当前账号不是教师或工号不存在，无法查询讨论列表。"},
                 status=status.HTTP_403_FORBIDDEN,
             )
-        # 跨表：Discussion.teacher -> Teacher，按 teacher_id 过滤
+        # 跨表：教师 id -> ClassTeacher -> 该教师所教班级的 class_id 列表
+        class_ids = list(
+            ClassTeacher.objects
+            .filter(teacher__teacher_id=teacher.teacher_id)
+            .values_list('school_class_id', flat=True)
+            .distinct()
+        )
+        if not class_ids:
+            teacher_segment = {
+                "teacher_id": teacher.teacher_id,
+                "teacher_name": getattr(teacher, "teacher_name", None),
+            }
+            return Response({
+                "teacher": teacher_segment,
+                "discussions": [],
+            })
+        # 跨表：按班级 id 查 Discussion（school_class 关联 Class，class_id 对应）
         qs = (
             Discussion.objects
-            .filter(teacher__teacher_id=teacher.teacher_id)
+            .filter(school_class__class_id__in=class_ids)
             .select_related('teacher', 'school_class')
             .prefetch_related(
                 Prefetch('utterance_set', queryset=Utterance.objects.order_by('sequence')),
@@ -205,7 +221,7 @@ class TeacherMyDiscussionsAPIView(APIView):
 
 
 class TeacherDiscussionDetailAPIView(APIView):
-    """GET 返回当前教师负责的某一场讨论的完整详情。
+    """GET 返回某场讨论的完整详情；仅当该讨论所属班级为当前教师所教班级时允许访问。
     GET /api/discussions/teacher/mine/<id>/
     """
     permission_classes = [IsAuthenticated]
@@ -218,10 +234,19 @@ class TeacherDiscussionDetailAPIView(APIView):
                 {"detail": "当前账号不是教师或工号不存在。"},
                 status=status.HTTP_403_FORBIDDEN,
             )
-        # 跨表：仅允许查看自己作为 teacher 的讨论
+        # 跨表：教师 id -> ClassTeacher -> 所教班级 class_id 列表
+        class_ids = list(
+            ClassTeacher.objects
+            .filter(teacher__teacher_id=teacher.teacher_id)
+            .values_list('school_class_id', flat=True)
+            .distinct()
+        )
+        if not class_ids:
+            return Response({"detail": "未负责任何班级或讨论不存在。"}, status=status.HTTP_404_NOT_FOUND)
+        # 跨表：讨论 id + 讨论所属班级须在当前教师所教班级中
         d = (
             Discussion.objects
-            .filter(id=discussion_id, teacher__teacher_id=teacher.teacher_id)
+            .filter(id=discussion_id, school_class__class_id__in=class_ids)
             .select_related('teacher', 'school_class')
             .prefetch_related(
                 Prefetch('utterance_set', queryset=Utterance.objects.order_by('sequence')),
