@@ -159,6 +159,11 @@
             statusEl.className = 'status-msg status-ok';
             renderList(results);
             updatePagination(data);
+            var curPage = data.current_page != null ? data.current_page : 1;
+            var newUrl = '/discussions/teacher/mine/' + (curPage > 1 ? '?page=' + curPage : '');
+            if (window.location.pathname + (window.location.search || '') !== newUrl) {
+                history.replaceState({ page: curPage }, '', newUrl);
+            }
         })
         .catch(function () {
             if (statusEl && statusEl.textContent === '加载中…') {
@@ -170,14 +175,38 @@
 
     prevPageBtn.addEventListener('click', function () {
         var url = prevPageBtn.dataset.url;
-        if (url) loadPage(url);
+        if (url) {
+            loadPage(url);
+            var m = url.match(/page=(\d+)/);
+            var p = m ? parseInt(m[1], 10) : 1;
+            history.pushState({ page: p }, '', '/discussions/teacher/mine/?page=' + p);
+        }
     });
     nextPageBtn.addEventListener('click', function () {
         var url = nextPageBtn.dataset.url;
-        if (url) loadPage(url);
+        if (url) {
+            loadPage(url);
+            var m = url.match(/page=(\d+)/);
+            var p = m ? parseInt(m[1], 10) : 1;
+            history.pushState({ page: p }, '', '/discussions/teacher/mine/?page=' + p);
+        }
     });
 
-    loadPage('/api/discussions/teacher/mine/');
+    window.addEventListener('popstate', function (e) {
+        var page = (e.state && e.state.page) || (function () {
+            var match = window.location.search.match(/page=(\d+)/);
+            return match ? parseInt(match[1], 10) : 1;
+        })();
+        var apiUrl = page > 1 ? '/api/discussions/teacher/mine/?page=' + page : '/api/discussions/teacher/mine/';
+        loadPage(apiUrl);
+    });
+
+    var initialPage = (function () {
+        var match = window.location.search.match(/page=(\d+)/);
+        return match ? parseInt(match[1], 10) : 1;
+    })();
+    var initialUrl = initialPage > 1 ? '/api/discussions/teacher/mine/?page=' + initialPage : '/api/discussions/teacher/mine/';
+    loadPage(initialUrl);
 })();
 </script>
 {% endblock %}
