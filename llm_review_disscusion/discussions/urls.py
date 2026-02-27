@@ -2,6 +2,8 @@ from django.urls import path
 from . import views
 
 urlpatterns = [
-    path('mine/', views.MyDiscussionsAPIView.as_view(), name='my-discussions'),
-    path('mine/<str:discussion_id>/', views.MyDiscussionDetailAPIView.as_view(), name='my-discussion-detail'),
+    path('student/mine/', views.StudentMyDiscussionsAPIView.as_view(), name='student-my-discussions'),
+    path('student/mine/<str:discussion_id>/', views.StudentDiscussionDetailAPIView.as_view(), name='student-discussion-detail'),
+    path('teacher/mine/', views.TeacherMyDiscussionsAPIView.as_view(), name='teacher-my-discussions'),
+    path('teacher/mine/<str:discussion_id>/', views.TeacherDiscussionDetailAPIView.as_view(), name='teacher-discussion-detail'),
 ]

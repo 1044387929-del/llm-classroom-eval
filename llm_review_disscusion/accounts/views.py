@@ -32,7 +32,7 @@ class LogoutAPIView(APIView):
 
 
 class MyDiscussionsPageView(APIView):
-    """GET 返回「我的讨论」列表页 HTML，页面内用 JWT 请求 /api/discussions/mine/ 展示简单列表。"""
+    """GET 返回「我的讨论」列表页 HTML，页面内用 JWT 请求 /api/discussions/student/mine/ 展示简单列表。"""
     permission_classes = [AllowAny]
 
     def get(self, request):
@@ -41,7 +41,7 @@ class MyDiscussionsPageView(APIView):
 
 
 class DiscussionDetailPageView(APIView):
-    """GET 返回某场讨论的详情页 HTML，页面内用 JWT 请求 /api/discussions/mine/<id>/ 展示完整内容。"""
+    """GET 返回某场讨论的详情页 HTML，页面内用 JWT 请求 /api/discussions/student/mine/<id>/ 展示完整内容。"""
     permission_classes = [AllowAny]
 
     def get(self, request, discussion_id):

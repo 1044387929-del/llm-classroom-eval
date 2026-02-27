@@ -701,7 +701,7 @@
         }
     }
 
-    fetch('/api/discussions/mine/' + encodeURIComponent(DISCUSSION_ID) + '/', {
+    fetch('/api/discussions/student/mine/' + encodeURIComponent(DISCUSSION_ID) + '/', {
         method: 'GET',
         headers: { 'Authorization': 'JWT ' + accessToken, 'Content-Type': 'application/json' },
         credentials: 'same-origin'

@@ -32,18 +32,14 @@ PARTICIPANT_FIELDS = (
 )
 
 
-class MyDiscussionsAPIView(APIView):
-    """学生登录后，先查参与的讨论 id，再用 id 在 Discussion 模型里查完整信息返回。"""
+class StudentMyDiscussionsAPIView(APIView):
+    """学生登录后，先查参与的讨论 id，再用 id 在 Discussion 模型里查完整信息返回。
+    GET /api/discussions/student/mine/
+    返回含 student 段（与教师 API 的 teacher 段对称）。
+    """
     permission_classes = [IsAuthenticated]
 
     def get(self, request):
-        # student = getattr(request.user, 'student_profile', None)
-        # if not student:
-        #     return Response(
-        #         {"detail": "当前账号不是学生，无法查询讨论列表。"},
-        #         status=status.HTTP_403_FORBIDDEN,
-        #     )
-        # # 用登录时的用户名（学号）查学生，保证返回的学号与登录一致
         try:
             student = Student.objects.get(student_id=request.user.username)
         except Student.DoesNotExist:
@@ -51,6 +47,10 @@ class MyDiscussionsAPIView(APIView):
                 {"detail": "当前账号不是学生或学号不存在，无法查询讨论列表。"},
                 status=status.HTTP_403_FORBIDDEN,
             )
+        student_segment = {
+            "student_id": student.student_id,
+            "student_name": getattr(student, "student_name", None),
+        }
         # 1. 跨表：通过 Participant 反查该学生参与过的讨论 id（Participant.student 按学号关联）
         discussion_ids = list(
             Discussion.objects
@@ -60,7 +60,7 @@ class MyDiscussionsAPIView(APIView):
         )
         if not discussion_ids:
             return Response({
-                "student_id": student.student_id,
+                "student": student_segment,
                 "discussions": [],
             })
         # 2. 跨表：prefetch 发言 + Participant（带 Student），教师名用 teacher_id 查 Teacher
@@ -73,7 +73,6 @@ class MyDiscussionsAPIView(APIView):
             )
             .order_by('-timestamp')
         )
-        # 用每条讨论的 teacher_id 查 Teacher 模型，得到 teacher_id -> teacher_name 映射
         teacher_ids = [getattr(d, 'teacher_id', None) for d in qs if getattr(d, 'teacher_id', None)]
         teacher_map = {}
         if teacher_ids:
@@ -81,7 +80,7 @@ class MyDiscussionsAPIView(APIView):
                 teacher_map[t['teacher_id']] = t['teacher_name']
         discussions = [_discussion_to_dict(d, teacher_map) for d in qs]
         return Response({
-            "student_id": student.student_id,
+            "student": student_segment,
             "discussions": discussions,
         })
 
@@ -101,10 +100,14 @@ def _participant_to_dict(p):
     return out
 
 
-def _discussion_to_dict(d, teacher_map):
-    """将一条 Discussion 转为 API 返回的字典（含 utterances、teacher_name、participants 个人表现）。"""
+def _discussion_to_dict(d, teacher_map=None):
+    """将一条 Discussion 转为 API 返回的字典（含 utterances、teacher_name、participants 个人表现）。
+    teacher_map 可选；若未传且 d 已 select_related('teacher')，则从 d.teacher 取教师名。"""
     row = {f: getattr(d, f) for f in DISCUSSION_FIELDS}
-    row['teacher_name'] = teacher_map.get(getattr(d, 'teacher_id', None))
+    if teacher_map is not None:
+        row['teacher_name'] = teacher_map.get(getattr(d, 'teacher_id', None))
+    else:
+        row['teacher_name'] = getattr(getattr(d, 'teacher', None), 'teacher_name', None)
     seen_seq = set()
     utterances = []
     for u in d.utterance_set.all():
@@ -117,8 +120,11 @@ def _discussion_to_dict(d, teacher_map):
     return row
 
 
-class MyDiscussionDetailAPIView(APIView):
-    """GET 返回当前学生参与的某一场讨论的完整详情（同列表单条结构）。"""
+class StudentDiscussionDetailAPIView(APIView):
+    """GET 返回当前学生参与的某一场讨论的完整详情（同列表单条结构）。
+    GET /api/discussions/student/mine/<id>/
+    返回含 student 段（与教师 API 的 teacher 段对称）。
+    """
     permission_classes = [IsAuthenticated]
 
     def get(self, request, discussion_id):
@@ -129,6 +135,10 @@ class MyDiscussionDetailAPIView(APIView):
                 {"detail": "当前账号不是学生或学号不存在。"},
                 status=status.HTTP_403_FORBIDDEN,
             )
+        student_segment = {
+            "student_id": student.student_id,
+            "student_name": getattr(student, "student_name", None),
+        }
         # 仅允许查看自己参与过的讨论（Participant.student 按学号关联）
         participated = Discussion.objects.filter(
             id=discussion_id,
@@ -153,6 +163,79 @@ class MyDiscussionDetailAPIView(APIView):
             for t in Teacher.objects.filter(teacher_id__in=teacher_ids).values('teacher_id', 'teacher_name'):
                 teacher_map[t['teacher_id']] = t['teacher_name']
         return Response({
-            "student_id": student.student_id,
+            "student": student_segment,
             "discussion": _discussion_to_dict(d, teacher_map),
+        })
+
+
+class TeacherMyDiscussionsAPIView(APIView):
+    """教师登录后，跨表查自己作为 teacher 的讨论列表，结构与学生 API 一致。
+    GET /api/discussions/teacher/mine/
+    """
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        try:
+            teacher = Teacher.objects.get(teacher_id=request.user.username)
+        except Teacher.DoesNotExist:
+            return Response(
+                {"detail": "当前账号不是教师或工号不存在，无法查询讨论列表。"},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+        # 跨表：Discussion.teacher -> Teacher，按 teacher_id 过滤
+        qs = (
+            Discussion.objects
+            .filter(teacher__teacher_id=teacher.teacher_id)
+            .select_related('teacher', 'school_class')
+            .prefetch_related(
+                Prefetch('utterance_set', queryset=Utterance.objects.order_by('sequence')),
+                Prefetch('participant_set', queryset=Participant.objects.select_related('student').order_by('group_inner_id'))
+            )
+            .order_by('-timestamp')
+        )
+        discussions = [_discussion_to_dict(d, teacher_map=None) for d in qs]
+        teacher_segment = {
+            "teacher_id": teacher.teacher_id,
+            "teacher_name": getattr(teacher, "teacher_name", None),
+        }
+        return Response({
+            "teacher": teacher_segment,
+            "discussions": discussions,
+        })
+
+
+class TeacherDiscussionDetailAPIView(APIView):
+    """GET 返回当前教师负责的某一场讨论的完整详情。
+    GET /api/discussions/teacher/mine/<id>/
+    """
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request, discussion_id):
+        try:
+            teacher = Teacher.objects.get(teacher_id=request.user.username)
+        except Teacher.DoesNotExist:
+            return Response(
+                {"detail": "当前账号不是教师或工号不存在。"},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+        # 跨表：仅允许查看自己作为 teacher 的讨论
+        d = (
+            Discussion.objects
+            .filter(id=discussion_id, teacher__teacher_id=teacher.teacher_id)
+            .select_related('teacher', 'school_class')
+            .prefetch_related(
+                Prefetch('utterance_set', queryset=Utterance.objects.order_by('sequence')),
+                Prefetch('participant_set', queryset=Participant.objects.select_related('student').order_by('group_inner_id'))
+            )
+            .first()
+        )
+        if not d:
+            return Response({"detail": "未负责该讨论或讨论不存在。"}, status=status.HTTP_404_NOT_FOUND)
+        teacher_segment = {
+            "teacher_id": teacher.teacher_id,
+            "teacher_name": getattr(teacher, "teacher_name", None),
+        }
+        return Response({
+            "teacher": teacher_segment,
+            "discussion": _discussion_to_dict(d, teacher_map=None),
         })
