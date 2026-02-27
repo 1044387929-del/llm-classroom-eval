@@ -76,7 +76,7 @@
             var teacher = escapeHtml(d.teacher_name || '');
             var participants = d.participant_count != null ? d.participant_count : '';
             var totalUtterances = d.total_utterances != null ? d.total_utterances : '';
-            var detailUrl = '/discussions/mine/' + encodeURIComponent(d.id) + '/';
+            var detailUrl = '/discussions/student/mine/' + encodeURIComponent(d.id) + '/';
             li.innerHTML =
                 '<div class="discussion-head">' +
                     '<span class="discussion-subject">' + subject + '</span>' +
