@@ -360,9 +360,10 @@
         if (!root) return null;
         var name = p.student_name || p.speaker_name || '';
         var innerId = p.group_inner_id != null && p.group_inner_id !== '' ? Number(p.group_inner_id) : null;
-        var sid = p.student_id || '';
+        var sid = p.student_id != null && p.student_id !== undefined ? String(p.student_id) : '';
         var gender = p.gender || '';
         root.setAttribute('data-student-id', sid);
+        root.setAttribute('data-participant-index', String(idx));
         setText(root.querySelector('.participant-name'), name);
         var innerIdEl = root.querySelector('.participant-inner-id-el');
         if (innerIdEl) {
@@ -434,12 +435,12 @@
         if (filterArea) {
             if (API_SEGMENT === 'teacher') {
                 filterArea.innerHTML = '<span class="filter-label">筛选显示：</span>';
-                participants.forEach(function (p) {
+                participants.forEach(function (p, idx) {
                     var name = escapeHtml(p.student_name || p.speaker_name || '未命名');
                     var sid = p.student_id || '';
                     var label = document.createElement('label');
                     label.className = 'participants-filter-checkbox';
-                    label.innerHTML = '<input type="checkbox" class="filter-participant-cb" data-student-id="' + escapeHtml(sid) + '" checked /> ' + name + (sid ? ' ' + escapeHtml(sid) : '');
+                    label.innerHTML = '<input type="checkbox" class="filter-participant-cb" data-student-id="' + escapeHtml(String(sid)) + '" data-participant-index="' + idx + '" checked /> ' + name + (sid ? ' ' + escapeHtml(String(sid)) : '');
                     filterArea.appendChild(label);
                 });
             } else {
@@ -789,16 +790,17 @@
             cb.addEventListener('change', function () {
                 var listSection = contentEl.querySelector('.collapsible-participants-list');
                 if (!listSection) return;
-                var checkedIds = {};
+                var checkedIndices = {};
                 contentEl.querySelectorAll('.filter-participant-cb:checked').forEach(function (c) {
-                    var id = (c.getAttribute('data-student-id') || '').trim();
-                    checkedIds[id] = true;
+                    var idx = c.getAttribute('data-participant-index');
+                    if (idx !== null && idx !== undefined) checkedIndices[idx] = true;
                 });
                 var cards = listSection.querySelectorAll('.participant-card');
-                var anyChecked = Object.keys(checkedIds).length > 0;
+                var anyChecked = Object.keys(checkedIndices).length > 0;
                 cards.forEach(function (card) {
-                    var sid = (card.getAttribute('data-student-id') || '').trim();
-                    card.style.display = (anyChecked ? checkedIds[sid] : true) ? '' : 'none';
+                    var idx = card.getAttribute('data-participant-index');
+                    var show = !anyChecked || (idx !== null && idx !== undefined && checkedIndices[idx] === true);
+                    card.style.display = show ? '' : 'none';
                 });
             });
         });
