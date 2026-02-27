@@ -146,8 +146,9 @@ class StudentMyDiscussionsAPIView(APIView):
 
 
 def _participant_to_dict(p):
-    """将 Participant 转为字典：个人表现指标 + 关联 Student 的学号、姓名、性别。"""
+    """将 Participant 转为字典：id（用于教师 PATCH 更新评价/建议）+ 个人表现指标 + 关联 Student 的学号、姓名、性别。"""
     out = {f: getattr(p, f) for f in PARTICIPANT_FIELDS}
+    out['id'] = p.pk
     if getattr(p, 'student', None):
         st = p.student
         out['student_id'] = getattr(st, 'student_id', None)
@@ -296,47 +297,90 @@ class TeacherMyDiscussionsAPIView(APIView):
         })
 
 
+def _get_teacher_discussion_or_403_404(request, discussion_id):
+    """仅负责该讨论所在班级的教师可访问。返回 (teacher, d) 或 (None, Response)。学生/非教师 403，未负责该讨论 404。"""
+    try:
+        teacher = Teacher.objects.get(teacher_id=request.user.username)
+    except Teacher.DoesNotExist:
+        return None, Response(
+            {"detail": "当前账号不是教师或工号不存在，无法修改评价。"},
+            status=status.HTTP_403_FORBIDDEN,
+        )
+    class_ids = list(
+        ClassTeacher.objects
+        .filter(teacher__teacher_id=teacher.teacher_id)
+        .values_list('school_class_id', flat=True)
+        .distinct()
+    )
+    if not class_ids:
+        return None, Response({"detail": "未负责任何班级或讨论不存在。"}, status=status.HTTP_404_NOT_FOUND)
+    d = (
+        Discussion.objects
+        .filter(id=discussion_id, school_class__class_id__in=class_ids)
+        .select_related('teacher', 'school_class')
+        .prefetch_related(
+            Prefetch('utterance_set', queryset=Utterance.objects.order_by('sequence')),
+            Prefetch('participant_set', queryset=Participant.objects.select_related('student').order_by('group_inner_id'))
+        )
+        .first()
+    )
+    if not d:
+        return None, Response({"detail": "未负责该讨论或讨论不存在，无法修改。"}, status=status.HTTP_404_NOT_FOUND)
+    return teacher, d
+
+
 class TeacherDiscussionDetailAPIView(APIView):
-    """GET 返回某场讨论的完整详情；仅当该讨论所属班级为当前教师所教班级时允许访问。
+    """GET 返回某场讨论的完整详情；PATCH 更新教师小组评价/参与者评价与建议。仅负责该讨论所在班级的教师可访问，学生与其他教师不可修改。
     GET /api/discussions/teacher/mine/<id>/
+    PATCH /api/discussions/teacher/mine/<id>/  body: { "teacher_group_evaluation": "..." } 或 { "participants": [{ "id", "teacher_evaluation", "teacher_suggestion" }] }
     """
     permission_classes = [IsAuthenticated]
 
     def get(self, request, discussion_id):
-        try:
-            teacher = Teacher.objects.get(teacher_id=request.user.username)
-        except Teacher.DoesNotExist:
-            return Response(
-                {"detail": "当前账号不是教师或工号不存在。"},
-                status=status.HTTP_403_FORBIDDEN,
-            )
-        # 跨表：教师 id -> ClassTeacher -> 所教班级 class_id 列表
-        class_ids = list(
-            ClassTeacher.objects
-            .filter(teacher__teacher_id=teacher.teacher_id)
-            .values_list('school_class_id', flat=True)
-            .distinct()
-        )
-        if not class_ids:
-            return Response({"detail": "未负责任何班级或讨论不存在。"}, status=status.HTTP_404_NOT_FOUND)
-        # 跨表：讨论 id + 讨论所属班级须在当前教师所教班级中
-        d = (
-            Discussion.objects
-            .filter(id=discussion_id, school_class__class_id__in=class_ids)
-            .select_related('teacher', 'school_class')
-            .prefetch_related(
-                Prefetch('utterance_set', queryset=Utterance.objects.order_by('sequence')),
-                Prefetch('participant_set', queryset=Participant.objects.select_related('student').order_by('group_inner_id'))
-            )
-            .first()
-        )
-        if not d:
-            return Response({"detail": "未负责该讨论或讨论不存在。"}, status=status.HTTP_404_NOT_FOUND)
-        teacher_segment = {
-            "teacher_id": teacher.teacher_id,
-            "teacher_name": getattr(teacher, "teacher_name", None),
-        }
+        teacher, d_or_resp = _get_teacher_discussion_or_403_404(request, discussion_id)
+        if teacher is None:
+            return d_or_resp
+        d = d_or_resp
         return Response({
-            "teacher": teacher_segment,
+            "teacher": {"teacher_id": teacher.teacher_id, "teacher_name": getattr(teacher, "teacher_name", None)},
+            "discussion": _discussion_to_dict(d, teacher_map=None),
+        })
+
+    def patch(self, request, discussion_id):
+        teacher, d_or_resp = _get_teacher_discussion_or_403_404(request, discussion_id)
+        if teacher is None:
+            return d_or_resp
+        d = d_or_resp
+        data = request.data if hasattr(request, 'data') else {}
+        if not isinstance(data, dict):
+            data = {}
+        if 'teacher_group_evaluation' in data:
+            d.teacher_group_evaluation = data.get('teacher_group_evaluation') or ''
+            d.save(update_fields=['teacher_group_evaluation'])
+        participants_payload = data.get('participants')
+        if isinstance(participants_payload, list):
+            valid_ids = {p.pk for p in d.participant_set.all()}
+            for item in participants_payload:
+                if not isinstance(item, dict):
+                    continue
+                pid = item.get('id')
+                if pid is None:
+                    continue
+                try:
+                    pid = int(pid)
+                except (TypeError, ValueError):
+                    continue
+                if pid not in valid_ids:
+                    continue
+                part = Participant.objects.filter(pk=pid, discussion=d).first()
+                if not part:
+                    continue
+                if 'teacher_evaluation' in item:
+                    part.teacher_evaluation = item.get('teacher_evaluation') or ''
+                if 'teacher_suggestion' in item:
+                    part.teacher_suggestion = item.get('teacher_suggestion') or ''
+                part.save(update_fields=['teacher_evaluation', 'teacher_suggestion'])
+        return Response({
+            "teacher": {"teacher_id": teacher.teacher_id, "teacher_name": getattr(teacher, "teacher_name", None)},
             "discussion": _discussion_to_dict(d, teacher_map=None),
         })

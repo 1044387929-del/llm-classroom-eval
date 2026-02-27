@@ -33,6 +33,18 @@ body.page-my-discussions .site-footer {
     border-radius: 8px;
 }
 
+/* 详情页：主内容区取消 max-width，大卡片才能铺满视口 */
+.site-main:has(.discussion-detail-page) {
+    max-width: none;
+}
+
+/* 详情页：大卡片铺满可用宽度，内部内容铺满卡片 */
+.my-discussions-wrapper.discussion-detail-page {
+    width: 100%;
+    max-width: 100%;
+    box-sizing: border-box;
+}
+
 .my-discussions-wrapper h1 {
     font-size: 22px;
     font-weight: 700;
@@ -51,6 +63,132 @@ body.page-my-discussions .site-footer {
 
 .my-discussions-wrapper .nav-links a:hover {
     text-decoration: underline;
+}
+
+/* 详情页：左侧目录独立固定，正文不因目录而缩窄 */
+.discussion-detail-page .detail-page-layout {
+    margin-top: 16px;
+    position: relative;
+    width: 100%;
+    max-width: 100%;
+    box-sizing: border-box;
+}
+
+.discussion-detail-page .detail-toc-card {
+    position: fixed;
+    left: 24px;
+    top: 24px;
+    width: 240px;
+    background: #fff;
+    border: 1px solid #e9ecef;
+    border-radius: 12px;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.06);
+    padding: 18px 16px;
+    max-height: calc(100vh - 48px);
+    overflow-y: auto;
+    z-index: 10;
+}
+
+.discussion-detail-page .detail-toc {
+    padding: 0;
+}
+
+.discussion-detail-page .detail-toc-title {
+    font-size: 13px;
+    font-weight: 700;
+    color: #6c757d;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    margin-bottom: 12px;
+    padding-right: 0;
+}
+
+.discussion-detail-page .detail-toc-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+}
+
+.discussion-detail-page .detail-toc-list--root {
+    padding-left: 0;
+}
+
+.discussion-detail-page .detail-toc-list:not(.detail-toc-list--root) {
+    padding-left: 14px;
+    margin-top: 4px;
+    border-left: 1px solid #e9ecef;
+    margin-left: 8px;
+}
+
+.discussion-detail-page .detail-toc-item {
+    margin: 0;
+    padding: 0;
+}
+
+.discussion-detail-page .detail-toc-item a {
+    display: block;
+    padding: 6px 10px 6px 10px;
+    font-size: 13px;
+    color: #495057;
+    text-decoration: none;
+    border-left: 3px solid transparent;
+    margin-left: 0;
+    border-radius: 0 6px 6px 0;
+    transition: background 0.15s, color 0.15s, border-color 0.15s;
+    line-height: 1.4;
+}
+
+.discussion-detail-page .detail-toc-item a:hover {
+    background: #f8f9fa;
+    color: #0d6efd;
+}
+
+.discussion-detail-page .detail-toc-item a.active {
+    border-left-color: #0d6efd;
+    background: rgba(13, 110, 253, 0.08);
+    color: #0d6efd;
+    font-weight: 600;
+}
+
+.discussion-detail-page .detail-page-main {
+    /* 左侧目录宽度 + 左侧目录与主内容区间距 */
+    margin-left: 288px;
+    /* 主内容区宽度 = 100% - 左侧目录宽度 */
+    width: calc(100% - 288px);
+    max-width: 100%;
+    box-sizing: border-box;
+}
+
+.discussion-detail-page .detail-page-main #detailContent,
+.discussion-detail-page .detail-page-main [data-detail-section] {
+    width: 100%;
+    max-width: 100%;
+    box-sizing: border-box;
+}
+
+.discussion-detail-page .detail-page-main .collapsible-section,
+.discussion-detail-page .detail-page-main .collapsible-body {
+    width: 100%;
+    max-width: 100%;
+    box-sizing: border-box;
+}
+
+.discussion-detail-page .detail-page-main .chart-wrap {
+    max-width: none;
+}
+
+.discussion-detail-page .detail-page-main .participant-metrics-charts .chart-wrap {
+    max-width: none;
+}
+
+@media (max-width: 900px) {
+    .discussion-detail-page .detail-toc-card {
+        display: none;
+    }
+    .discussion-detail-page .detail-page-main {
+        margin-left: 0;
+        width: 100%;
+    }
 }
 
 /* 教师讨论列表：顶部标题与筛选条布局 */
@@ -909,6 +1047,16 @@ body.page-my-discussions .site-footer {
     font-size: 15px;
     line-height: 1.65;
     color: #374151;
+}
+
+/* 教师可点击编辑区域：光标与聚焦轮廓，无额外卡片样式 */
+.discussion-detail-page .participant-eval-content.teacher-editable {
+    cursor: text;
+    min-height: 1.5em;
+}
+.discussion-detail-page .participant-eval-content.teacher-editable:focus {
+    outline: 1px solid rgba(13, 110, 253, 0.5);
+    outline-offset: 2px;
 }
 
 /* AI 小组评价 / AI 评价：紫色系 */

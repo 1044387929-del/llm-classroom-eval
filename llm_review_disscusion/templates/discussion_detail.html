@@ -16,8 +16,18 @@
     <p class="nav-links">
         <a href="{% if api_segment == 'teacher' %}/discussions/teacher/mine/{% else %}/discussions/student/mine/{% endif %}">返回讨论列表</a>
     </p>
-    <p id="statusMsg" class="status-msg">加载中…</p>
-    <div id="detailContent"></div>
+    <div class="detail-page-layout" id="detailPageLayout">
+        <div class="detail-toc-card" id="detailTocCard" style="display: none;">
+            <nav class="detail-toc" id="detailToc" aria-label="本页目录">
+                <div class="detail-toc-title">目录</div>
+                <ul class="detail-toc-list detail-toc-list--root" id="detailTocList"></ul>
+            </nav>
+        </div>
+        <div class="detail-page-main">
+            <p id="statusMsg" class="status-msg">加载中…</p>
+            <div id="detailContent"></div>
+        </div>
+    </div>
 
     <!-- 结构模板：仅负责 DOM 结构，由 JS 填充数据与绑定逻辑 -->
     <template id="tpl-detail-basic">
@@ -162,6 +172,7 @@
 {% endblock %}
 
 {% block extra_js %}
+<script src="{% static 'js/toast.js' %}"></script>
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
 <script>
 (function () {
@@ -349,6 +360,37 @@
                 var teacherContentEl = teacherCard.querySelector('.participant-eval-content');
                 setText(teacherContentEl, teacherGroupContent);
                 teacherCard.style.display = '';
+                if (API_SEGMENT === 'teacher') {
+                    teacherContentEl.setAttribute('contenteditable', 'true');
+                    teacherContentEl.classList.add('teacher-editable');
+                    teacherContentEl.setAttribute('title', '点击编辑，点击页面其他处保存');
+                    teacherContentEl.addEventListener('blur', function () {
+                        var value = (teacherContentEl.innerText || teacherContentEl.textContent || '').trim();
+                        var url = '/api/discussions/teacher/mine/' + encodeURIComponent(DISCUSSION_ID) + '/';
+                        fetch(url, {
+                            method: 'PATCH',
+                            headers: { 'Authorization': 'JWT ' + accessToken, 'Content-Type': 'application/json' },
+                            credentials: 'same-origin',
+                            body: JSON.stringify({ teacher_group_evaluation: value })
+                        })
+                        .then(function (res) {
+                            if (res.status === 401) {
+                                localStorage.removeItem('accessToken'); localStorage.removeItem('refreshToken');
+                                window.location.href = '/login/';
+                                return Promise.reject();
+                            }
+                            return res.json().then(function (data) { return { status: res.status, data: data }; });
+                        })
+                        .then(function (result) {
+                            if (typeof showToast === 'function') {
+                                showToast(result && result.status === 200 ? '保存成功' : '保存失败', result && result.status === 200 ? 'success' : 'error');
+                            }
+                        })
+                        .catch(function () {
+                            if (typeof showToast === 'function') showToast('保存失败', 'error');
+                        });
+                    });
+                }
             }
             body.appendChild(groupEvalCards);
         }
@@ -409,18 +451,71 @@
             else { var canvas = speechRatesWrap.querySelector('.chart-speech-canvas'); if (canvas) canvas.id = 'chart-speech-' + idx; }
         }
         var defaultTeacher = '尚待教师点评';
+        if (API_SEGMENT === 'teacher' && p.id != null) {
+            var teacherEvalCard = root.querySelector('[data-eval="teacher-eval"]');
+            var teacherSuggCard = root.querySelector('[data-eval="teacher-suggestion"]');
+            if (teacherEvalCard && teacherSuggCard) {
+                teacherEvalCard.style.display = '';
+                teacherSuggCard.style.display = '';
+                var evalContent = teacherEvalCard.querySelector('.participant-eval-content');
+                var suggContent = teacherSuggCard.querySelector('.participant-eval-content');
+                if (evalContent && suggContent) {
+                    setText(evalContent, (p.teacher_evaluation != null && String(p.teacher_evaluation).trim() !== '') ? p.teacher_evaluation : defaultTeacher);
+                    setText(suggContent, (p.teacher_suggestion != null && String(p.teacher_suggestion).trim() !== '') ? p.teacher_suggestion : defaultTeacher);
+                    evalContent.setAttribute('contenteditable', 'true');
+                    suggContent.setAttribute('contenteditable', 'true');
+                    evalContent.classList.add('teacher-editable');
+                    suggContent.classList.add('teacher-editable');
+                    evalContent.setAttribute('title', '点击编辑，点击页面其他处保存');
+                    suggContent.setAttribute('title', '点击编辑，点击页面其他处保存');
+                    function saveParticipantTeacher() {
+                        var evalVal = (evalContent.innerText || evalContent.textContent || '').trim();
+                        var suggVal = (suggContent.innerText || suggContent.textContent || '').trim();
+                        var url = '/api/discussions/teacher/mine/' + encodeURIComponent(DISCUSSION_ID) + '/';
+                        fetch(url, {
+                            method: 'PATCH',
+                            headers: { 'Authorization': 'JWT ' + accessToken, 'Content-Type': 'application/json' },
+                            credentials: 'same-origin',
+                            body: JSON.stringify({
+                                participants: [{ id: p.id, teacher_evaluation: evalVal, teacher_suggestion: suggVal }]
+                            })
+                        })
+                        .then(function (res) {
+                            if (res.status === 401) {
+                                localStorage.removeItem('accessToken'); localStorage.removeItem('refreshToken');
+                                window.location.href = '/login/';
+                                return Promise.reject();
+                            }
+                            return res.json().then(function (data) { return { status: res.status, data: data }; });
+                        })
+                        .then(function (result) {
+                            if (typeof showToast === 'function') {
+                                showToast(result && result.status === 200 ? '保存成功' : '保存失败', result && result.status === 200 ? 'success' : 'error');
+                            }
+                        })
+                        .catch(function () {
+                            if (typeof showToast === 'function') showToast('保存失败', 'error');
+                        });
+                    }
+                    evalContent.addEventListener('blur', saveParticipantTeacher);
+                    suggContent.addEventListener('blur', saveParticipantTeacher);
+                }
+            }
+        }
         [
             ['ai-eval', p.ai_evaluation],
             ['ai-suggestion', p.ai_suggestion],
-            ['teacher-eval', (p.teacher_evaluation != null && String(p.teacher_evaluation).trim() !== '') ? p.teacher_evaluation : defaultTeacher],
-            ['teacher-suggestion', (p.teacher_suggestion != null && String(p.teacher_suggestion).trim() !== '') ? p.teacher_suggestion : defaultTeacher]
+            ['teacher-eval', (API_SEGMENT !== 'teacher') ? ((p.teacher_evaluation != null && String(p.teacher_evaluation).trim() !== '') ? p.teacher_evaluation : defaultTeacher) : null],
+            ['teacher-suggestion', (API_SEGMENT !== 'teacher') ? ((p.teacher_suggestion != null && String(p.teacher_suggestion).trim() !== '') ? p.teacher_suggestion : defaultTeacher) : null]
         ].forEach(function (pair) {
+            if (API_SEGMENT === 'teacher' && (pair[0] === 'teacher-eval' || pair[0] === 'teacher-suggestion')) return;
             var card = root.querySelector('[data-eval="' + pair[0] + '"]');
             if (card) {
                 var content = pair[1];
                 var contentEl = card.querySelector('.participant-eval-content');
-                if (!content) card.style.display = 'none';
-                else { setText(contentEl, content); card.style.display = ''; }
+                if (!contentEl) card.style.display = 'none';
+                else if (content !== null) { setText(contentEl, content); card.style.display = ''; }
+                else card.style.display = '';
             }
         });
         return root;
@@ -747,7 +842,8 @@
             return;
         }
         var d = data.discussion;
-        var currentStudentId = (data.student_id != null && data.student_id !== '') ? String(data.student_id) : '';
+        var studentSegment = data.student || {};
+        var currentStudentId = (studentSegment.student_id != null && studentSegment.student_id !== '') ? String(studentSegment.student_id) : '';
         statusEl.textContent = '';
         statusEl.className = 'status-msg';
 
@@ -756,13 +852,122 @@
 
         contentEl.innerHTML = '';
         var basic = renderDetailBasic(d, timeStr);
-        if (basic) contentEl.appendChild(basic);
+        if (basic) { basic.setAttribute('data-detail-section', 'basic'); contentEl.appendChild(basic); }
         var groupSection = renderGroupSection(d);
-        if (groupSection) contentEl.appendChild(groupSection);
+        if (groupSection) { groupSection.setAttribute('data-detail-section', 'group'); contentEl.appendChild(groupSection); }
         var participantsList = renderParticipantsList(d.participants || []);
-        if (participantsList) contentEl.appendChild(participantsList);
+        if (participantsList) { participantsList.setAttribute('data-detail-section', 'participants'); contentEl.appendChild(participantsList); }
         var utterancesBox = renderUtterancesBox(utterances);
-        if (utterancesBox) contentEl.appendChild(utterancesBox);
+        if (utterancesBox) { utterancesBox.setAttribute('data-detail-section', 'utterances'); contentEl.appendChild(utterancesBox); }
+
+        var tocListEl = document.getElementById('detailTocList');
+        var tocCard = document.getElementById('detailTocCard');
+        var tocNav = document.getElementById('detailToc');
+        if (tocListEl && tocCard && tocNav) {
+            var tocSelectors = [
+                { sel: '[data-detail-section="basic"] > .collapsible-header', depth: 1 },
+                { sel: '[data-detail-section="group"] > .collapsible-header', depth: 1 },
+                { sel: '[data-detail-section="group"] .group-metrics-title', depth: 2 },
+                { sel: '[data-detail-section="group"] .chart-wrap .chart-title', depth: 3 },
+                { sel: '[data-detail-section="group"] .eval-card .eval-card-header', depth: 2 },
+                { sel: '[data-detail-section="participants"] > .collapsible-header', depth: 1 },
+                { sel: '[data-detail-section="participants"] .participant-card > .participant-head', depth: 2 },
+                { sel: '[data-detail-section="participants"] .participant-card .chart-wrap .chart-title', depth: 3 },
+                { sel: '[data-detail-section="participants"] .participant-card .participant-speech-rates-title', depth: 3 },
+                { sel: '[data-detail-section="participants"] .participant-card .eval-card .eval-card-header', depth: 3 },
+                { sel: '[data-detail-section="utterances"] .utterances-title', depth: 1 }
+            ];
+            var collected = [];
+            tocSelectors.forEach(function (o) {
+                contentEl.querySelectorAll(o.sel).forEach(function (el) {
+                    collected.push({ element: el, depth: o.depth });
+                });
+            });
+            collected.sort(function (a, b) {
+                return a.element.compareDocumentPosition(b.element) & 4 ? -1 : 1;
+            });
+            function tocEntryText(el) {
+                var t = el.querySelector('.eval-card-title');
+                if (t) return (t.textContent || '').trim();
+                var name = el.querySelector('.participant-name');
+                if (name) {
+                    var idEl = el.querySelector('.participant-id-el');
+                    var part = (name.textContent || '').trim();
+                    if (idEl && (idEl.textContent || '').trim()) part += ' ' + (idEl.textContent || '').trim();
+                    return part || '参与者';
+                }
+                return (el.textContent || '').trim().replace(/\s+/g, ' ').slice(0, 80);
+            }
+            var tocIndex = 0;
+            var flatNodes = collected.map(function (item) {
+                var id = 'toc-' + (tocIndex++);
+                item.element.id = id;
+                return { id: id, element: item.element, depth: item.depth, text: tocEntryText(item.element) };
+            });
+            var stack = [{ depth: 0, children: [] }];
+            flatNodes.forEach(function (node) {
+                while (stack.length > 1 && stack[stack.length - 1].depth >= node.depth) stack.pop();
+                var branch = { id: node.id, text: node.text, depth: node.depth, children: [] };
+                stack[stack.length - 1].children.push(branch);
+                stack.push(branch);
+            });
+            var tocRoot = stack[0].children;
+            tocListEl.innerHTML = '';
+            function renderTocNode(node) {
+                var li = document.createElement('li');
+                li.className = 'detail-toc-item';
+                var a = document.createElement('a');
+                a.href = 'javascript:void(0)';
+                a.setAttribute('data-toc-id', node.id);
+                a.textContent = node.text || '（无标题）';
+                a.addEventListener('click', function () {
+                    var target = document.getElementById(node.id);
+                    if (target) target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                });
+                li.appendChild(a);
+                if (node.children && node.children.length) {
+                    var ul = document.createElement('ul');
+                    ul.className = 'detail-toc-list';
+                    node.children.forEach(function (c) { ul.appendChild(renderTocNode(c)); });
+                    li.appendChild(ul);
+                }
+                return li;
+            }
+            tocRoot.forEach(function (node) { tocListEl.appendChild(renderTocNode(node)); });
+            if (tocListEl.children.length) tocCard.style.display = '';
+
+            (function setupTocObserver() {
+                var anchors = flatNodes.map(function (n) { return n.element; });
+                var links = tocNav.querySelectorAll('.detail-toc-item a[data-toc-id]');
+                function setActive(id) {
+                    links.forEach(function (a) {
+                        a.classList.toggle('active', (a.getAttribute('data-toc-id') || '') === id);
+                    });
+                }
+                if (typeof IntersectionObserver !== 'undefined' && anchors.length && links.length) {
+                    var current = null;
+                    var observer = new IntersectionObserver(
+                        function (entries) {
+                            var intersecting = [];
+                            entries.forEach(function (entry) {
+                                if (!entry.isIntersecting) return;
+                                var id = entry.target.id;
+                                if (id && id.indexOf('toc-') === 0) intersecting.push({ id: id, top: entry.boundingClientRect.top });
+                            });
+                            if (intersecting.length) {
+                                intersecting.sort(function (a, b) { return a.top - b.top; });
+                                current = intersecting[0].id;
+                            }
+                            if (current) setActive(current);
+                        },
+                        { root: null, rootMargin: '-15% 0px -65% 0px', threshold: 0 }
+                    );
+                    anchors.forEach(function (el) { observer.observe(el); });
+                    if (flatNodes.length) setActive(flatNodes[0].id);
+                }
+            })();
+        }
+
         contentEl.querySelectorAll('.collapsible-header').forEach(function (h) {
             h.addEventListener('click', function (e) {
                 if (e.target && (e.target.type === 'checkbox' || e.target.closest('.participants-filter-mine') || e.target.closest('.participants-filter-area') || e.target.closest('.participants-filter-checkbox'))) return;
