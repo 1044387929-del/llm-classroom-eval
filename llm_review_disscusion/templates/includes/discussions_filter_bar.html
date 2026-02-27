@@ -1,10 +1,31 @@
 <div class="discussions-filter-bar">
     <span class="filter-label">筛选：</span>
-    <button type="button" class="filter-btn active" data-filter="">全部</button>
-    <button type="button" class="filter-btn" data-filter="days=7">最近7天</button>
-    <button type="button" class="filter-btn" data-filter="weeks=2">最近2周</button>
-    <button type="button" class="filter-btn" data-filter="months=1">最近1个月</button>
-    <button type="button" class="filter-btn" data-filter="months=6">最近半年</button>
-    <button type="button" class="filter-btn" data-filter="limit=5">最近5次</button>
-    <button type="button" class="filter-btn" data-filter="limit=10">最近10次</button>
+    <select id="filterPreset" class="filter-preset-select" aria-label="筛选预设">
+        <option value="">全部</option>
+        <option value="days=7">最近7天</option>
+        <option value="weeks=2">最近2周</option>
+        <option value="months=1">最近1个月</option>
+        <option value="months=3">最近3个月</option>
+        <option value="months=6">最近半年</option>
+        <option value="limit=5">最近5次</option>
+        <option value="limit=10">最近10次</option>
+        <option value="limit=20">最近20次</option>
+        <option value="__custom__">自定义…</option>
+    </select>
+    <div id="filterCustomWrap" class="filter-custom-wrap" style="display: none;">
+        <label class="filter-custom-row">
+            <span class="filter-custom-text">时间</span>
+            <input type="number" id="filterCustomTimeNum" class="filter-custom-num" min="1" placeholder="数" aria-label="时间数值">
+            <select id="filterCustomTimeUnit" class="filter-custom-unit" aria-label="时间单位">
+                <option value="days">天</option>
+                <option value="weeks">周</option>
+                <option value="months">月</option>
+            </select>
+        </label>
+        <label class="filter-custom-row">
+            <span class="filter-custom-text">次数</span>
+            <input type="number" id="filterCustomLimit" class="filter-custom-num" min="1" placeholder="条" aria-label="最近几条">
+        </label>
+        <button type="button" id="filterCustomApply" class="filter-custom-apply">应用</button>
+    </div>
 </div>

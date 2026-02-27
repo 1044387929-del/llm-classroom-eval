@@ -112,6 +112,95 @@ body.page-my-discussions .site-footer {
     color: #fff;
 }
 
+/* 筛选：下拉 + 自定义 */
+.my-discussions-wrapper .discussions-filter-bar .filter-preset-select {
+    min-width: 140px;
+    padding: 6px 28px 6px 12px;
+    font-size: 13px;
+    border: 1px solid #dee2e6;
+    border-radius: 6px;
+    background: #fff;
+    color: #495057;
+    cursor: pointer;
+    appearance: auto;
+}
+
+.my-discussions-wrapper .discussions-filter-bar .filter-preset-select:hover,
+.my-discussions-wrapper .discussions-filter-bar .filter-preset-select:focus {
+    border-color: #0d6efd;
+    outline: none;
+}
+
+.my-discussions-wrapper .discussions-filter-bar .filter-custom-wrap {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px 16px;
+    margin-left: 12px;
+    padding: 8px 14px;
+    background: #f8f9fa;
+    border-radius: 6px;
+    border: 1px solid #e9ecef;
+}
+
+.my-discussions-wrapper .discussions-filter-bar .filter-custom-row {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 13px;
+    color: #495057;
+    cursor: default;
+}
+
+.my-discussions-wrapper .discussions-filter-bar .filter-custom-text {
+    white-space: nowrap;
+}
+
+.my-discussions-wrapper .discussions-filter-bar .filter-custom-num {
+    width: 56px;
+    padding: 5px 8px;
+    font-size: 13px;
+    border: 1px solid #dee2e6;
+    border-radius: 6px;
+    color: #495057;
+    text-align: center;
+}
+
+.my-discussions-wrapper .discussions-filter-bar .filter-custom-num:focus {
+    border-color: #0d6efd;
+    outline: none;
+}
+
+.my-discussions-wrapper .discussions-filter-bar .filter-custom-num::placeholder {
+    color: #adb5bd;
+}
+
+.my-discussions-wrapper .discussions-filter-bar .filter-custom-unit {
+    padding: 5px 8px;
+    font-size: 13px;
+    border: 1px solid #dee2e6;
+    border-radius: 6px;
+    background: #fff;
+    color: #495057;
+    min-width: 52px;
+}
+
+.my-discussions-wrapper .discussions-filter-bar .filter-custom-apply {
+    padding: 5px 14px;
+    font-size: 13px;
+    border: 1px solid #0d6efd;
+    background: #0d6efd;
+    color: #fff;
+    border-radius: 6px;
+    cursor: pointer;
+    transition: background-color 0.2s, border-color 0.2s;
+}
+
+.my-discussions-wrapper .discussions-filter-bar .filter-custom-apply:hover {
+    background: #0b5ed7;
+    border-color: #0b5ed7;
+}
+
 .my-discussions-wrapper .status-msg {
     color: #53565b;
     margin-bottom: 20px;
