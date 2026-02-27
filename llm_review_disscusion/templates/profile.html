@@ -36,32 +36,45 @@
 <script>
 (function () {
     function run() {
+    // 获取accessToken
         var accessToken = localStorage.getItem('accessToken');
+        // 获取状态元素
         var statusEl = document.getElementById('profileStatus');
+        // 获取列表元素
         var listEl = document.getElementById('profileList');
         if (!statusEl || !listEl) return;
-
+        // 如果accessToken不存在，则跳转到登录页面
         if (!accessToken) {
             window.location.href = '/login/';
             return;
         }
-
+        // 获取用户信息
         fetch('/api/users/me/', {
             method: 'GET',
             headers: { 'Authorization': 'JWT ' + accessToken, 'Content-Type': 'application/json' },
+            // 同源策略，意思是说，这个请求的源（origin）必须和当前页面的源相同，否则请求会被浏览器阻止。
             credentials: 'same-origin'
         })
+        // 处理响应
         .then(function (res) {
+            // 如果请求失败，则返回401错误
             if (res.status === 401) {
+                // 删除accessToken和refreshToken
                 localStorage.removeItem('accessToken');
                 localStorage.removeItem('refreshToken');
+                // 跳转到登录页面
                 window.location.href = '/login/';
+                // 返回错误
                 return Promise.reject(new Error('unauthorized'));
             }
+            // 获取content-type
             var ct = res.headers.get('content-type');
+            // 如果content-type是application/json，则返回json
             if (ct && ct.indexOf('application/json') !== -1) return res.json();
+            // 如果content-type不是application/json，则返回text
             return res.text().then(function () { return null; });
         })
+        // 处理数据
         .then(function (data) {
             try {
                 statusEl.style.display = 'none';

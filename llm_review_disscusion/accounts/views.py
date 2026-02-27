@@ -65,3 +65,30 @@ class ProfilePageView(APIView):
     def get(self, request):
         html = render_to_string("profile.html", {"request": request})
         return HttpResponse(html, content_type="text/html; charset=utf-8")
+
+
+class TeacherMyDiscussionsPageView(APIView):
+    """教师：查看自己相关的讨论（占位页，后端逻辑待实现）。"""
+    permission_classes = [AllowAny]
+
+    def get(self, request):
+        html = render_to_string("teacher_my_discussions.html", {})
+        return HttpResponse(html, content_type="text/html; charset=utf-8")
+
+
+class TeacherSearchDiscussionsPageView(APIView):
+    """教师：按条件搜索讨论（占位页，后端逻辑待实现）。"""
+    permission_classes = [AllowAny]
+
+    def get(self, request):
+        html = render_to_string("teacher_search_discussions.html", {})
+        return HttpResponse(html, content_type="text/html; charset=utf-8")
+
+
+class TeacherAllDiscussionsPageView(APIView):
+    """教师：查看所有讨论的基本信息（占位页，后端逻辑待实现）。"""
+    permission_classes = [AllowAny]
+
+    def get(self, request):
+        html = render_to_string("teacher_all_discussions.html", {})
+        return HttpResponse(html, content_type="text/html; charset=utf-8")

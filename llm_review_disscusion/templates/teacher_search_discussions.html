@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% load static %}
+
+{% block title %}按条件搜索讨论{% endblock %}
+
+{% block extra_css %}
+<link rel="stylesheet" href="{% static 'css/home.css' %}">
+{% endblock %}
+
+{% block content %}
+<div class="home-wrapper">
+    <h1>按条件搜索讨论</h1>
+    <p>此处将提供按时间、班级、关键词等条件搜索讨论，后端逻辑待实现。</p>
+    <a href="/" class="logout-btn">返回首页</a>
+</div>
+{% endblock %}

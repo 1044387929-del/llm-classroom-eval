@@ -12,10 +12,40 @@
 <div class="home-wrapper">
     <h1>首页</h1>
     <p id="welcome">加载中…</p>
-    <p id="studentActions" class="student-actions" style="display: none;">
-        <a href="/discussions/mine/" class="btn-my-discussions">查看我参与的讨论</a>
-        <a href="/docs/" class="btn-docs">参考文档</a>
-    </p>
+    {# 学生：矩阵大按钮 + 图标（与教师样式一致） #}
+    <div id="studentActions" class="home-actions student-actions-grid-wrapper" style="display: none;">
+        <div class="student-actions-grid">
+            <a href="/discussions/mine/" class="home-card-btn btn-student-mine">
+                <img src="{% static 'images/icons/icon_teacher_mine.svg' %}" alt="" class="home-card-btn-icon">
+                <span class="home-card-btn-text">查看我参与的讨论</span>
+            </a>
+            <a href="/docs/" class="home-card-btn btn-student-docs">
+                <img src="{% static 'images/icons/icon_teacher_docs.svg' %}" alt="" class="home-card-btn-icon">
+                <span class="home-card-btn-text">参考文档</span>
+            </a>
+        </div>
+    </div>
+    {# 教师：矩阵大按钮 + 图标 #}
+    <div id="teacherActions" class="home-actions teacher-actions-grid-wrapper" style="display: none;">
+        <div class="teacher-actions-grid">
+            <a href="/discussions/teacher/mine/" class="home-card-btn btn-teacher-mine">
+                <img src="{% static 'images/icons/icon_teacher_mine.svg' %}" alt="" class="home-card-btn-icon">
+                <span class="home-card-btn-text">查看自己相关的讨论</span>
+            </a>
+            <a href="/discussions/teacher/search/" class="home-card-btn btn-teacher-search">
+                <img src="{% static 'images/icons/icon_teacher_search.svg' %}" alt="" class="home-card-btn-icon">
+                <span class="home-card-btn-text">按条件搜索讨论</span>
+            </a>
+            <a href="/discussions/teacher/all/" class="home-card-btn btn-teacher-all">
+                <img src="{% static 'images/icons/icon_teacher_all.svg' %}" alt="" class="home-card-btn-icon">
+                <span class="home-card-btn-text">查看所有讨论的基本信息</span>
+            </a>
+            <a href="/docs/" class="home-card-btn btn-teacher-docs">
+                <img src="{% static 'images/icons/icon_teacher_docs.svg' %}" alt="" class="home-card-btn-icon">
+                <span class="home-card-btn-text">参考文档</span>
+            </a>
+        </div>
+    </div>
     <a href="/logout/" id="logoutLink" class="logout-btn">退出登录</a>
 </div>
 {% endblock %}
@@ -55,7 +85,9 @@
             var typeLabel = data.user_type === 'teacher' ? '教师' : data.user_type === 'student' ? '学生' : (data.user_type || '');
             welcomeEl.textContent = '欢迎 ' + username + (typeLabel ? '（' + typeLabel + '）' : '') + '。';
             var studentActions = document.getElementById('studentActions');
+            var teacherActions = document.getElementById('teacherActions');
             if (studentActions && data.user_type === 'student') studentActions.style.display = 'block';
+            if (teacherActions && data.user_type === 'teacher') teacherActions.style.display = 'block';
         })
         .catch(function () {
             welcomeEl.textContent = '获取用户信息失败。';

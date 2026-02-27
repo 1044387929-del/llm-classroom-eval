@@ -9,4 +9,7 @@ urlpatterns = [
     path("profile/", views.ProfilePageView.as_view(), name="profile"),
     path("discussions/mine/", views.MyDiscussionsPageView.as_view(), name="my-discussions-page"),
     path("discussions/mine/<str:discussion_id>/", views.DiscussionDetailPageView.as_view(), name="discussion-detail-page"),
+    path("discussions/teacher/mine/", views.TeacherMyDiscussionsPageView.as_view(), name="teacher-my-discussions"),
+    path("discussions/teacher/search/", views.TeacherSearchDiscussionsPageView.as_view(), name="teacher-search-discussions"),
+    path("discussions/teacher/all/", views.TeacherAllDiscussionsPageView.as_view(), name="teacher-all-discussions"),
 ]
