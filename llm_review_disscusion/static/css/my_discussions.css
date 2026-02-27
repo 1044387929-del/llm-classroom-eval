@@ -67,6 +67,35 @@ body.page-my-discussions .site-footer {
     color: #dc3545;
 }
 
+.my-discussions-wrapper .pagination-wrap {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 24px;
+    margin-top: 24px;
+    padding-top: 16px;
+    border-top: 1px solid #eee;
+}
+
+.my-discussions-wrapper .pagination-btn {
+    padding: 8px 16px;
+    background: #0d6efd;
+    color: #fff !important;
+    text-decoration: none;
+    border-radius: 6px;
+    font-size: 14px;
+}
+
+.my-discussions-wrapper .pagination-btn:hover {
+    background: #0b5ed7;
+    color: #fff !important;
+}
+
+.my-discussions-wrapper .pagination-wrap .page-info {
+    font-size: 14px;
+    color: #6c757d;
+}
+
 .discussions-list {
     list-style: none;
     padding: 0;

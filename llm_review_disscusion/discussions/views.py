@@ -2,7 +2,9 @@ from rest_framework.views import APIView
 from rest_framework.response import Response
 from rest_framework.permissions import IsAuthenticated
 from rest_framework import status
+from rest_framework.pagination import PageNumberPagination
 
+from django.conf import settings
 from django.db.models import Prefetch
 
 from .models import Discussion, Utterance, Participant
@@ -61,7 +63,10 @@ class StudentMyDiscussionsAPIView(APIView):
         if not discussion_ids:
             return Response({
                 "student": student_segment,
-                "discussions": [],
+                "count": 0,
+                "next": None,
+                "previous": None,
+                "results": [],
             })
         # 2. 跨表：prefetch 发言 + Participant（带 Student），教师名用 teacher_id 查 Teacher
         qs = (
@@ -73,15 +78,21 @@ class StudentMyDiscussionsAPIView(APIView):
             )
             .order_by('-timestamp')
         )
-        teacher_ids = [getattr(d, 'teacher_id', None) for d in qs if getattr(d, 'teacher_id', None)]
+        paginator = PageNumberPagination()
+        paginator.page_size = getattr(settings, 'REST_FRAMEWORK', {}).get('PAGE_SIZE', 12)
+        page_qs = paginator.paginate_queryset(qs, request)
+        teacher_ids = [getattr(d, 'teacher_id', None) for d in page_qs if getattr(d, 'teacher_id', None)]
         teacher_map = {}
         if teacher_ids:
             for t in Teacher.objects.filter(teacher_id__in=teacher_ids).values('teacher_id', 'teacher_name'):
                 teacher_map[t['teacher_id']] = t['teacher_name']
-        discussions = [_discussion_to_dict(d, teacher_map) for d in qs]
+        results = [_discussion_to_dict(d, teacher_map) for d in page_qs]
         return Response({
             "student": student_segment,
-            "discussions": discussions,
+            "count": paginator.page.paginator.count,
+            "next": paginator.get_next_link(),
+            "previous": paginator.get_previous_link(),
+            "results": results,
         })
 
 
@@ -196,7 +207,10 @@ class TeacherMyDiscussionsAPIView(APIView):
             }
             return Response({
                 "teacher": teacher_segment,
-                "discussions": [],
+                "count": 0,
+                "next": None,
+                "previous": None,
+                "results": [],
             })
         # 跨表：按班级 id 查 Discussion（school_class 关联 Class，class_id 对应）
         qs = (
@@ -209,14 +223,20 @@ class TeacherMyDiscussionsAPIView(APIView):
             )
             .order_by('-timestamp')
         )
-        discussions = [_discussion_to_dict(d, teacher_map=None) for d in qs]
+        paginator = PageNumberPagination()
+        paginator.page_size = getattr(settings, 'REST_FRAMEWORK', {}).get('PAGE_SIZE', 12)
+        page_qs = paginator.paginate_queryset(qs, request)
+        results = [_discussion_to_dict(d, teacher_map=None) for d in page_qs]
         teacher_segment = {
             "teacher_id": teacher.teacher_id,
             "teacher_name": getattr(teacher, "teacher_name", None),
         }
         return Response({
             "teacher": teacher_segment,
-            "discussions": discussions,
+            "count": paginator.page.paginator.count,
+            "next": paginator.get_next_link(),
+            "previous": paginator.get_previous_link(),
+            "results": results,
         })
 
 

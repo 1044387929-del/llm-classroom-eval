@@ -17,6 +17,11 @@
     </p>
     <p id="statusMsg" class="status-msg">加载中…</p>
     <ul id="discussionsList" class="discussions-list discussions-list-simple"></ul>
+    <div id="paginationWrap" class="pagination-wrap" style="display: none;">
+        <a href="javascript:void(0)" id="prevPage" class="pagination-btn">上一页</a>
+        <span id="pageInfo" class="page-info"></span>
+        <a href="javascript:void(0)" id="nextPage" class="pagination-btn">下一页</a>
+    </div>
 </div>
 {% endblock %}
 
@@ -26,6 +31,10 @@
     var accessToken = localStorage.getItem('accessToken');
     var statusEl = document.getElementById('statusMsg');
     var listEl = document.getElementById('discussionsList');
+    var paginationWrap = document.getElementById('paginationWrap');
+    var prevPageBtn = document.getElementById('prevPage');
+    var nextPageBtn = document.getElementById('nextPage');
+    var pageInfoEl = document.getElementById('pageInfo');
 
     if (!accessToken) {
         window.location.href = '/login/';
@@ -56,46 +65,9 @@
         });
     }
 
-    fetch('/api/discussions/student/mine/', {
-        method: 'GET',
-        headers: {
-            'Authorization': 'JWT ' + accessToken,
-            'Content-Type': 'application/json'
-        },
-        credentials: 'same-origin'
-    })
-    .then(function (res) {
-        if (res.status === 401) {
-            localStorage.removeItem('accessToken');
-            localStorage.removeItem('refreshToken');
-            window.location.href = '/login/';
-            return Promise.reject();
-        }
-        return res.json().then(function (data) {
-            return { status: res.status, data: data };
-        });
-    })
-    .then(function (result) {
-        if (!result) return;
-        var status = result.status;
-        var data = result.data;
-
-        if (status === 403) {
-            statusEl.textContent = data.detail || '仅学生可查看参与的讨论。';
-            statusEl.className = 'status-msg status-error';
-            return;
-        }
-
-        if (status !== 200 || !data.discussions || !data.discussions.length) {
-            statusEl.textContent = '暂无参与的讨论。';
-            statusEl.className = 'status-msg';
-            return;
-        }
-
-        statusEl.textContent = '共 ' + data.discussions.length + ' 场讨论，点击「查看详情」进入。';
-        statusEl.className = 'status-msg status-ok';
-
-        data.discussions.forEach(function (d) {
+    function renderList(results) {
+        listEl.innerHTML = '';
+        (results || []).forEach(function (d) {
             var li = document.createElement('li');
             li.className = 'discussion-card discussion-card-simple';
             var subject = escapeHtml(d.subject || '（无主题）');
@@ -115,13 +87,94 @@
                 '</div>';
             listEl.appendChild(li);
         });
-    })
-    .catch(function () {
-        if (statusEl && statusEl.textContent === '加载中…') {
-            statusEl.textContent = '加载失败，请重试或重新登录。';
-            statusEl.className = 'status-msg status-error';
+    }
+
+    function updatePagination(data) {
+        var count = data.count != null ? data.count : 0;
+        var nextUrl = data.next || null;
+        var prevUrl = data.previous || null;
+        var results = data.results || [];
+        if (count === 0 || results.length === 0) {
+            paginationWrap.style.display = 'none';
+            return;
         }
+        paginationWrap.style.display = 'flex';
+        prevPageBtn.style.visibility = prevUrl ? 'visible' : 'hidden';
+        nextPageBtn.style.visibility = nextUrl ? 'visible' : 'hidden';
+        var pageSize = 12;
+        var currentPage = prevUrl ? (prevUrl.match(/page=(\d+)/) ? parseInt(prevUrl.match(/page=(\d+)/)[1], 10) + 1 : 1) : 1;
+        var totalPages = Math.ceil(count / pageSize) || 1;
+        pageInfoEl.textContent = '第 ' + currentPage + ' / ' + totalPages + ' 页，共 ' + count + ' 场讨论';
+        prevPageBtn.dataset.url = prevUrl || '';
+        nextPageBtn.dataset.url = nextUrl || '';
+    }
+
+    function loadPage(url) {
+        statusEl.textContent = '加载中…';
+        statusEl.className = 'status-msg';
+        fetch(url, {
+            method: 'GET',
+            headers: {
+                'Authorization': 'JWT ' + accessToken,
+                'Content-Type': 'application/json'
+            },
+            credentials: 'same-origin'
+        })
+        .then(function (res) {
+            if (res.status === 401) {
+                localStorage.removeItem('accessToken');
+                localStorage.removeItem('refreshToken');
+                window.location.href = '/login/';
+                return Promise.reject();
+            }
+            return res.json().then(function (data) { return { status: res.status, data: data }; });
+        })
+        .then(function (result) {
+            if (!result) return;
+            var status = result.status;
+            var data = result.data;
+            if (status === 403) {
+                statusEl.textContent = data.detail || '仅学生可查看参与的讨论。';
+                statusEl.className = 'status-msg status-error';
+                return;
+            }
+            if (status !== 200) {
+                statusEl.textContent = '加载失败。';
+                statusEl.className = 'status-msg status-error';
+                return;
+            }
+            var results = data.results || [];
+            var count = data.count != null ? data.count : 0;
+            if (count === 0 || !results.length) {
+                statusEl.textContent = '暂无参与的讨论。';
+                statusEl.className = 'status-msg';
+                renderList([]);
+                paginationWrap.style.display = 'none';
+                return;
+            }
+            statusEl.textContent = '共 ' + count + ' 场讨论，点击「查看详情」进入。';
+            statusEl.className = 'status-msg status-ok';
+            renderList(results);
+            updatePagination(data);
+        })
+        .catch(function () {
+            if (statusEl && statusEl.textContent === '加载中…') {
+                statusEl.textContent = '加载失败，请重试或重新登录。';
+                statusEl.className = 'status-msg status-error';
+            }
+        });
+    }
+
+    prevPageBtn.addEventListener('click', function () {
+        var url = prevPageBtn.dataset.url;
+        if (url) loadPage(url);
     });
+    nextPageBtn.addEventListener('click', function () {
+        var url = nextPageBtn.dataset.url;
+        if (url) loadPage(url);
+    });
+
+    loadPage('/api/discussions/student/mine/');
 })();
 </script>
 {% endblock %}

@@ -68,11 +68,23 @@ class ProfilePageView(APIView):
 
 
 class TeacherMyDiscussionsPageView(APIView):
-    """教师：查看自己相关的讨论（占位页，后端逻辑待实现）。"""
+    """教师：查看自己相关的讨论，列表页（与学生的 my_discussions 结构一致）。"""
     permission_classes = [AllowAny]
 
     def get(self, request):
         html = render_to_string("teacher_my_discussions.html", {})
+        return HttpResponse(html, content_type="text/html; charset=utf-8")
+
+
+class TeacherDiscussionDetailPageView(APIView):
+    """教师：某场讨论的详情页，复用 discussion_detail 模板，传入 api_segment='teacher'。"""
+    permission_classes = [AllowAny]
+
+    def get(self, request, discussion_id):
+        html = render_to_string("discussion_detail.html", {
+            "discussion_id": discussion_id,
+            "api_segment": "teacher",
+        })
         return HttpResponse(html, content_type="text/html; charset=utf-8")
 
 

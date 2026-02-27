@@ -135,11 +135,14 @@ STATIC_URL = 'static/'
 
 STATICFILES_DIRS = [BASE_DIR / 'static']
 
-# REST Framework：与 drf_movie(完整版) 一致，仅 JWT，不设默认权限
+# REST Framework：与 drf_movie(完整版) 一致，JWT + 分页
 REST_FRAMEWORK = {
     'DEFAULT_AUTHENTICATION_CLASSES': (
         'rest_framework_simplejwt.authentication.JWTAuthentication',
     ),
+    'DEFAULT_PAGINATION_CLASS': 'rest_framework.pagination.PageNumberPagination',
+    # 每页显示5条数据
+    'PAGE_SIZE': 5,
 }
 
 # JWT：与 drf_movie(完整版) 一致
