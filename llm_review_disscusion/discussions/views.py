@@ -64,6 +64,9 @@ class StudentMyDiscussionsAPIView(APIView):
             return Response({
                 "student": student_segment,
                 "count": 0,
+                "total_pages": 0,
+                "current_page": 1,
+                "page_size": getattr(settings, 'REST_FRAMEWORK', {}).get('PAGE_SIZE', 12),
                 "next": None,
                 "previous": None,
                 "results": [],
@@ -90,6 +93,9 @@ class StudentMyDiscussionsAPIView(APIView):
         return Response({
             "student": student_segment,
             "count": paginator.page.paginator.count,
+            "total_pages": paginator.page.paginator.num_pages,
+            "current_page": paginator.page.number,
+            "page_size": paginator.page_size,
             "next": paginator.get_next_link(),
             "previous": paginator.get_previous_link(),
             "results": results,
@@ -208,6 +214,9 @@ class TeacherMyDiscussionsAPIView(APIView):
             return Response({
                 "teacher": teacher_segment,
                 "count": 0,
+                "total_pages": 0,
+                "current_page": 1,
+                "page_size": getattr(settings, 'REST_FRAMEWORK', {}).get('PAGE_SIZE', 12),
                 "next": None,
                 "previous": None,
                 "results": [],
@@ -234,6 +243,9 @@ class TeacherMyDiscussionsAPIView(APIView):
         return Response({
             "teacher": teacher_segment,
             "count": paginator.page.paginator.count,
+            "total_pages": paginator.page.paginator.num_pages,
+            "current_page": paginator.page.number,
+            "page_size": paginator.page_size,
             "next": paginator.get_next_link(),
             "previous": paginator.get_previous_link(),
             "results": results,

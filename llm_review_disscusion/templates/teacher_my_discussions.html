@@ -99,14 +99,17 @@
             return;
         }
         paginationWrap.style.display = 'flex';
-        prevPageBtn.style.visibility = prevUrl ? 'visible' : 'hidden';
-        nextPageBtn.style.visibility = nextUrl ? 'visible' : 'hidden';
-        var pageSize = 12;
-        var currentPage = prevUrl ? (prevUrl.match(/page=(\d+)/) ? parseInt(prevUrl.match(/page=(\d+)/)[1], 10) + 1 : 1) : 1;
-        var totalPages = Math.ceil(count / pageSize) || 1;
-        pageInfoEl.textContent = '第 ' + currentPage + ' / ' + totalPages + ' 页，共 ' + count + ' 场讨论';
         prevPageBtn.dataset.url = prevUrl || '';
         nextPageBtn.dataset.url = nextUrl || '';
+        prevPageBtn.classList.toggle('disabled', !prevUrl);
+        nextPageBtn.classList.toggle('disabled', !nextUrl);
+        prevPageBtn.style.pointerEvents = prevUrl ? '' : 'none';
+        nextPageBtn.style.pointerEvents = nextUrl ? '' : 'none';
+        // 当前页码
+        var currentPage = data.current_page != null ? data.current_page : (prevUrl ? (prevUrl.match(/page=(\d+)/) ? parseInt(prevUrl.match(/page=(\d+)/)[1], 10) + 1 : 1) : 1);
+        // 总页数，根据每页显示条数和总条数计算
+        var totalPages = data.total_pages != null ? data.total_pages : (data.page_size ? Math.ceil(count / data.page_size) || 1 : 1);
+        pageInfoEl.textContent = '第 ' + currentPage + ' / ' + totalPages + ' 页，共 ' + count + ' 场讨论';
     }
 
     function loadPage(url) {

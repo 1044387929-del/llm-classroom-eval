@@ -91,6 +91,17 @@ body.page-my-discussions .site-footer {
     color: #fff !important;
 }
 
+.my-discussions-wrapper .pagination-btn.disabled {
+    background: #adb5bd !important;
+    color: #fff !important;
+    cursor: not-allowed;
+}
+
+.my-discussions-wrapper .pagination-btn.disabled:hover {
+    background: #adb5bd !important;
+    color: #fff !important;
+}
+
 .my-discussions-wrapper .pagination-wrap .page-info {
     font-size: 14px;
     color: #6c757d;
