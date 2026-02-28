@@ -82,7 +82,8 @@ body.page-my-discussions .site-footer {
     background: #fff;
     border: 1px solid #e9ecef;
     border-radius: 12px;
-    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.06);
+    /* 添加阴影，增加立体感，参数已加大 */
+    box-shadow: 0 8px 32px rgba(0, 0, 0, 0.13), 0 4px 18px rgba(9, 9, 9, 0.15);
     padding: 18px 16px;
     max-height: calc(100vh - 48px);
     overflow-y: auto;
