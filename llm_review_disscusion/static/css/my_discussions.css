@@ -16,11 +16,28 @@ body.page-my-discussions::before {
     z-index: 0;
 }
 
-body.page-my-discussions .site-header,
-body.page-my-discussions .site-main,
-body.page-my-discussions .site-footer {
+body.page-my-discussions .site-main {
     position: relative;
     z-index: 1;
+    padding-top: 56px;
+    padding-bottom: 64px;
+}
+
+/* 头部固定顶部，尾部固定底部（不随内容滚动） */
+body.page-my-discussions .site-header {
+    position: fixed;
+    top: 0;
+    left: 0;
+    right: 0;
+    z-index: 1001;
+}
+
+body.page-my-discussions .site-footer {
+    position: fixed;
+    bottom: 0;
+    left: 0;
+    right: 0;
+    z-index: 1001;
 }
 
 .my-discussions-wrapper {
@@ -77,7 +94,7 @@ body.page-my-discussions .site-footer {
 .discussion-detail-page .detail-toc-card {
     position: fixed;
     left: 24px;
-    top: 24px;
+    top: 80px;
     width: 240px;
     background: #fff;
     border: 1px solid #e9ecef;
@@ -85,9 +102,9 @@ body.page-my-discussions .site-footer {
     /* 添加阴影，增加立体感，参数已加大 */
     box-shadow: 0 8px 32px rgba(0, 0, 0, 0.13), 0 4px 18px rgba(9, 9, 9, 0.15);
     padding: 18px 16px;
-    max-height: calc(100vh - 48px);
+    max-height: calc(100vh - 168px);
     overflow-y: auto;
-    z-index: 10;
+    z-index: 1002;
 }
 
 .discussion-detail-page .detail-toc {
