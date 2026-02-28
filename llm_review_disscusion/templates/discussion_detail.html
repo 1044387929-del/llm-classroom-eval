@@ -916,6 +916,17 @@
             function renderTocNode(node) {
                 var li = document.createElement('li');
                 li.className = 'detail-toc-item';
+                var hasChildren = node.children && node.children.length > 0;
+                if (hasChildren) li.classList.add('toc-has-children');
+                var inner = document.createElement('span');
+                inner.className = 'detail-toc-item-inner';
+                if (hasChildren) {
+                    var toggle = document.createElement('span');
+                    toggle.className = 'toc-toggle';
+                    toggle.textContent = '▼';
+                    toggle.setAttribute('aria-label', '折叠/展开');
+                    inner.appendChild(toggle);
+                }
                 var a = document.createElement('a');
                 a.href = 'javascript:void(0)';
                 a.setAttribute('data-toc-id', node.id);
@@ -924,8 +935,9 @@
                     var target = document.getElementById(node.id);
                     if (target) target.scrollIntoView({ behavior: 'smooth', block: 'start' });
                 });
-                li.appendChild(a);
-                if (node.children && node.children.length) {
+                inner.appendChild(a);
+                li.appendChild(inner);
+                if (hasChildren) {
                     var ul = document.createElement('ul');
                     ul.className = 'detail-toc-list';
                     node.children.forEach(function (c) { ul.appendChild(renderTocNode(c)); });
@@ -935,6 +947,20 @@
             }
             tocRoot.forEach(function (node) { tocListEl.appendChild(renderTocNode(node)); });
             if (tocListEl.children.length) tocCard.style.display = '';
+
+            /* 目录多级折叠：点击三角切换子项显示 */
+            tocNav.querySelectorAll('.detail-toc-item.toc-has-children').forEach(function (li) {
+                var toggle = li.querySelector('.toc-toggle');
+                var subList = li.querySelector('ul.detail-toc-list');
+                if (toggle && subList) {
+                    toggle.addEventListener('click', function (e) {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        var collapsed = li.classList.toggle('toc-collapsed');
+                        toggle.textContent = collapsed ? '▶' : '▼';
+                    });
+                }
+            });
 
             (function setupTocObserver() {
                 var anchors = flatNodes.map(function (n) { return n.element; });

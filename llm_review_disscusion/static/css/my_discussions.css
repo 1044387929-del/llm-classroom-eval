@@ -125,6 +125,37 @@ body.page-my-discussions .site-footer {
     padding: 0;
 }
 
+.discussion-detail-page .detail-toc-item-inner {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+}
+
+.discussion-detail-page .detail-toc-item .toc-toggle {
+    flex-shrink: 0;
+    width: 18px;
+    font-size: 10px;
+    color: #6c757d;
+    cursor: pointer;
+    user-select: none;
+    text-align: center;
+    line-height: 1.4;
+}
+
+.discussion-detail-page .detail-toc-item .toc-toggle:hover {
+    color: #0d6efd;
+}
+
+.discussion-detail-page .detail-toc-item.toc-has-children a {
+    flex: 1;
+    min-width: 0;
+}
+
+/* 目录折叠：隐藏子列表 */
+.discussion-detail-page .detail-toc-item.toc-collapsed > ul.detail-toc-list {
+    display: none;
+}
+
 .discussion-detail-page .detail-toc-item a {
     display: block;
     padding: 6px 10px 6px 10px;
