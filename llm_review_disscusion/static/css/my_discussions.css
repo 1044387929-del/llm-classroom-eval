@@ -442,9 +442,10 @@ body.page-my-discussions .site-footer {
 
 .my-discussions-wrapper .pagination-wrap {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     justify-content: center;
-    gap: 24px;
+    gap: 12px;
     margin-top: 24px;
     padding-top: 16px;
     border-top: 1px solid #eee;
@@ -475,6 +476,46 @@ body.page-my-discussions .site-footer {
     color: #fff !important;
 }
 
+.my-discussions-wrapper .pagination-pages {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+}
+
+.my-discussions-wrapper .pagination-num {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 32px;
+    padding: 6px 10px;
+    font-size: 14px;
+    color: #495057;
+    background: #fff;
+    border: 1px solid #dee2e6;
+    border-radius: 6px;
+    text-decoration: none;
+    transition: background 0.2s, border-color 0.2s, color 0.2s;
+}
+
+.my-discussions-wrapper .pagination-num:hover {
+    background: #f8f9fa;
+    border-color: #0d6efd;
+    color: #0d6efd;
+}
+
+.my-discussions-wrapper .pagination-num.active {
+    background: #0d6efd;
+    border-color: #0d6efd;
+    color: #fff;
+    cursor: default;
+}
+
+.my-discussions-wrapper .pagination-num.active:hover {
+    background: #0d6efd;
+    border-color: #0d6efd;
+    color: #fff;
+}
+
 .my-discussions-wrapper .pagination-wrap .page-info {
     font-size: 14px;
     color: #6c757d;
@@ -494,29 +535,60 @@ body.page-my-discussions .site-footer {
 }
 
 .discussion-head {
-    padding: 14px 16px;
+    padding: 16px;
     background: #f8f9fa;
     display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 8px;
+    flex-direction: column;
+    gap: 12px;
 }
 
 .discussion-subject {
+    font-size: 16px;
     font-weight: 600;
     color: #182235;
+    margin-bottom: 4px;
 }
 
-.discussion-meta {
-    font-size: 13px;
-    color: #6c757d;
+.discussion-meta-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+    gap: 8px 20px;
 }
 
-.discussion-participants {
-    width: 100%;
+.discussion-meta-grid .meta-item {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 6px;
+}
+
+.discussion-meta-grid .meta-label {
+    font-size: 12px;
+    color: #868e96;
+    flex-shrink: 0;
+}
+
+.discussion-meta-grid .meta-value {
     font-size: 13px;
-    color: #53565b;
-    margin-top: 6px;
+    color: #495057;
+}
+
+.discussion-participants-row {
+    display: flex;
+    gap: 8px;
+    font-size: 13px;
+    padding-top: 4px;
+    border-top: 1px solid #e9ecef;
+}
+
+.discussion-participants-row .meta-label {
+    color: #868e96;
+    flex-shrink: 0;
+}
+
+.discussion-participants-row .meta-value {
+    color: #495057;
+    line-height: 1.5;
 }
 
 /* 列表页简单卡片：只陈列 + 查看详情按钮 */

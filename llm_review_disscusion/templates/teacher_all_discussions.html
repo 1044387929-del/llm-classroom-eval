@@ -1,16 +1,24 @@
-{% extends "base.html" %}
+{% extends "base_my_discussions.html" %}
 {% load static %}
 
-{% block title %}所有讨论的基本信息{% endblock %}
+{% block title %}所有其他讨论{% endblock %}
 
-{% block extra_css %}
-<link rel="stylesheet" href="{% static 'css/home.css' %}">
+{% block discussions_config %}
+<script>
+window.DISCUSSIONS_CONFIG = {
+    apiBase: '/api/discussions/teacher/all/',
+    pageBase: '/discussions/teacher/all/',
+    detailPathPrefix: '/discussions/teacher/all/',
+    emptyMsg: '暂无其他讨论。',
+    forbiddenMsg: '仅教师可查看所有其他讨论。'
+};
+</script>
 {% endblock %}
 
-{% block content %}
-<div class="home-wrapper">
-    <h1>查看所有讨论的基本信息</h1>
-    <p>此处将展示全部讨论的列表与基本信息，后端逻辑待实现。</p>
-    <a href="/" class="logout-btn">返回首页</a>
-</div>
+{% block discussions_header_left %}
+<h1>所有其他讨论</h1>
+<p class="nav-links">
+    <a href="/">返回首页</a>
+    <a href="/discussions/teacher/mine/">自己相关的讨论</a>
+</p>
 {% endblock %}

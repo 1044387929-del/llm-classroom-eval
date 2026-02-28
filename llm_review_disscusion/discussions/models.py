@@ -48,7 +48,8 @@ class Discussion(models.Model):
         on_delete=models.SET_NULL,
         null=True,
         blank=True,
-        db_column='teacher_id'
+        db_column='teacher_id',
+        to_field='teacher_id',
     )
 
     class Meta:

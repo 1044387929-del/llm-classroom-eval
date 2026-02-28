@@ -55,21 +55,44 @@
     font-size: 16px;
     font-weight: 600;
     color: #182235;
-    margin-bottom: 8px;
-    display: block;
+    margin-bottom: 10px;
 }
-.browse-history-item .bh-meta {
-    font-size: 14px;
-    color: #53565b;
-}
-.browse-history-item .bh-participants {
-    display: block;
+.browse-history-item .bh-meta-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+    gap: 8px 20px;
     font-size: 13px;
-    color: #53565b;
-    margin-top: 6px;
+}
+.browse-history-item .bh-meta-grid .meta-item {
+    display: flex;
+    gap: 6px;
+}
+.browse-history-item .bh-meta-grid .meta-label {
+    color: #868e96;
+    flex-shrink: 0;
+}
+.browse-history-item .bh-meta-grid .meta-value {
+    color: #495057;
+}
+.browse-history-item .bh-participants-row {
+    display: flex;
+    gap: 8px;
+    font-size: 13px;
+    padding-top: 10px;
+    margin-top: 4px;
+    border-top: 1px solid #e9ecef;
+}
+.browse-history-item .bh-participants-row .meta-label {
+    color: #868e96;
+    flex-shrink: 0;
+}
+.browse-history-item .bh-participants-row .meta-value {
+    color: #495057;
 }
 .browse-history-item .bh-action {
-    margin-top: 10px;
+    margin-top: 12px;
+    padding-top: 10px;
+    border-top: 1px solid #e9ecef;
 }
 .browse-history-item .btn-detail {
     display: inline-block;
@@ -183,23 +206,24 @@
             if (participantNames && participantNames.length > 40) participantNames = participantNames.slice(0, 38) + '…';
             var detailUrl = pathPrefix.replace(/\/$/, '') + '/' + encodeURIComponent(id) + '/';
 
-            var metaParts = [];
-            if (browsedLabel) metaParts.push('浏览时间：' + browsedLabel);
-            if (classNm) metaParts.push((/班$/.test(classNm) ? classNm : classNm + '班'));
-            if (groupId) metaParts.push('第' + groupId + '组');
-            if (teacherName) metaParts.push('教师：' + teacherName);
-            if (pc !== '') metaParts.push(pc + ' 人');
-            if (tu !== '') metaParts.push(tu + ' 条发言');
-            var meta = metaParts.join(' · ');
-            var extraLine = participantNames ? '<span class="bh-participants">参与学生：' + participantNames + '</span>' : '';
+            var classDisplay = classNm ? (/班$/.test(classNm) ? classNm : classNm + '班') : '';
+            var metaItems = [];
+            if (browsedLabel) metaItems.push('<span class="meta-item"><span class="meta-label">浏览时间</span><span class="meta-value">' + browsedLabel + '</span></span>');
+            if (classDisplay) metaItems.push('<span class="meta-item"><span class="meta-label">班级</span><span class="meta-value">' + classDisplay + '</span></span>');
+            if (groupId) metaItems.push('<span class="meta-item"><span class="meta-label">组别</span><span class="meta-value">第' + groupId + '组</span></span>');
+            if (teacherName) metaItems.push('<span class="meta-item"><span class="meta-label">教师</span><span class="meta-value">' + teacherName + '</span></span>');
+            if (pc !== '') metaItems.push('<span class="meta-item"><span class="meta-label">参与人数</span><span class="meta-value">' + pc + ' 人</span></span>');
+            if (tu !== '') metaItems.push('<span class="meta-item"><span class="meta-label">发言条数</span><span class="meta-value">' + tu + ' 条</span></span>');
+            var metaHtml = '<div class="bh-meta-grid">' + metaItems.join('') + '</div>';
+            var participantsHtml = participantNames ? '<div class="bh-participants-row"><span class="meta-label">参与学生</span><span class="meta-value">' + participantNames + '</span></div>' : '';
 
             var li = document.createElement('li');
             li.className = 'browse-history-item';
             li.innerHTML =
                 '<a href="' + detailUrl + '">' +
-                '<span class="bh-subject">' + subject + '</span>' +
-                '<span class="bh-meta">' + meta + '</span>' +
-                (extraLine ? extraLine : '') +
+                '<div class="bh-subject">' + subject + '</div>' +
+                metaHtml +
+                participantsHtml +
                 '<div class="bh-action"><span class="btn-detail">查看详情</span></div>' +
                 '</a>';
             listEl.appendChild(li);

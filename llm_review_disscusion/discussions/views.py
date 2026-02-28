@@ -357,6 +357,114 @@ def _get_teacher_discussion_or_403_404(request, discussion_id):
     return teacher, d
 
 
+class TeacherAllDiscussionsAPIView(APIView):
+    """教师：查看所有其他讨论（非自己所教班级的讨论）分页列表。
+    GET /api/discussions/teacher/all/
+    """
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        try:
+            teacher = Teacher.objects.get(teacher_id=request.user.username)
+        except Teacher.DoesNotExist:
+            return Response(
+                {"detail": "当前账号不是教师或工号不存在，无法查询讨论列表。"},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+        class_ids = list(
+            ClassTeacher.objects
+            .filter(teacher__teacher_id=teacher.teacher_id)
+            .values_list('school_class_id', flat=True)
+            .distinct()
+        )
+        qs = (
+            Discussion.objects
+            .exclude(school_class__class_id__in=class_ids)
+            .select_related('teacher', 'school_class')
+            .prefetch_related(
+                Prefetch('utterance_set', queryset=Utterance.objects.order_by('sequence')),
+                Prefetch('participant_set', queryset=Participant.objects.select_related('student').order_by('group_inner_id'))
+            )
+            .order_by('-timestamp')
+        )
+        qs = _apply_time_filter(qs, request)
+        paginator = PageNumberPagination()
+        paginator.page_size = (getattr(settings, 'REST_FRAMEWORK', None) or {}).get('PAGE_SIZE', 12)
+        page_qs = paginator.paginate_queryset(qs, request)
+        results = [_discussion_to_dict(d, teacher_map=None) for d in page_qs]
+        teacher_segment = {
+            "teacher_id": teacher.teacher_id,
+            "teacher_name": getattr(teacher, "teacher_name", None),
+        }
+        return Response({
+            "teacher": teacher_segment,
+            "count": paginator.page.paginator.count,
+            "total_pages": paginator.page.paginator.num_pages,
+            "current_page": paginator.page.number,
+            "page_size": paginator.page_size,
+            "next": paginator.get_next_link(),
+            "previous": paginator.get_previous_link(),
+            "results": results,
+        })
+
+
+def _get_teacher_all_discussion_or_403_404(request, discussion_id):
+    """讨论必须不在教师自己所教班级内。返回 (teacher, d) 或 (None, Response)。"""
+    try:
+        teacher = Teacher.objects.get(teacher_id=request.user.username)
+    except Teacher.DoesNotExist:
+        return None, Response(
+            {"detail": "当前账号不是教师或工号不存在。"},
+            status=status.HTTP_403_FORBIDDEN,
+        )
+    class_ids = list(
+        ClassTeacher.objects
+        .filter(teacher__teacher_id=teacher.teacher_id)
+        .values_list('school_class_id', flat=True)
+        .distinct()
+    )
+    d = (
+        Discussion.objects
+        .exclude(school_class__class_id__in=class_ids)
+        .filter(id=discussion_id)
+        .select_related('teacher', 'school_class')
+        .prefetch_related(
+            Prefetch('utterance_set', queryset=Utterance.objects.order_by('sequence')),
+            Prefetch('participant_set', queryset=Participant.objects.select_related('student').order_by('group_inner_id'))
+        )
+        .first()
+    )
+    if not d:
+        return None, Response({"detail": "该讨论不存在或属于您所教班级，无法在此查看。"}, status=status.HTTP_404_NOT_FOUND)
+    return teacher, d
+
+
+class TeacherAllDiscussionDetailAPIView(APIView):
+    """GET 返回某场讨论的完整详情（只读，讨论必须不在教师自己所教班级内）。
+    GET /api/discussions/teacher/all/<id>/
+    """
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request, discussion_id):
+        teacher, d_or_resp = _get_teacher_all_discussion_or_403_404(request, discussion_id)
+        if teacher is None:
+            return d_or_resp
+        d = d_or_resp
+        BrowseHistory.objects.update_or_create(
+            user=request.user,
+            discussion=d,
+            defaults={
+                'username': request.user.username,
+                'user_type': getattr(request.user, 'user_type', 'student'),
+                'browsed_at': timezone.now(),
+            },
+        )
+        return Response({
+            "teacher": {"teacher_id": teacher.teacher_id, "teacher_name": getattr(teacher, "teacher_name", None)},
+            "discussion": _discussion_to_dict(d, teacher_map=None),
+        })
+
+
 class TeacherDiscussionDetailAPIView(APIView):
     """GET 返回某场讨论的完整详情；PATCH 更新教师小组评价/参与者评价与建议。仅负责该讨论所在班级的教师可访问，学生与其他教师不可修改。
     GET /api/discussions/teacher/mine/<id>/

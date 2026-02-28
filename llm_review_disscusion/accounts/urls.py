@@ -14,4 +14,5 @@ urlpatterns = [
     path("discussions/teacher/mine/<str:discussion_id>/", views.TeacherDiscussionDetailPageView.as_view(), name="teacher-discussion-detail-page"),
     path("discussions/teacher/search/", views.TeacherSearchDiscussionsPageView.as_view(), name="teacher-search-discussions"),
     path("discussions/teacher/all/", views.TeacherAllDiscussionsPageView.as_view(), name="teacher-all-discussions"),
+    path("discussions/teacher/all/<str:discussion_id>/", views.TeacherAllDiscussionDetailPageView.as_view(), name="teacher-all-discussion-detail-page"),
 ]

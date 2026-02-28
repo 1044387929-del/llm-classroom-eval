@@ -14,7 +14,7 @@
 {% block content %}
 <div class="my-discussions-wrapper discussion-detail-page">
     <p class="nav-links">
-        <a href="{% if api_segment == 'teacher' %}/discussions/teacher/mine/{% else %}/discussions/student/mine/{% endif %}">返回讨论列表</a>
+        <a href="{% if api_segment == 'teacher' %}/discussions/teacher/mine/{% elif api_segment == 'teacher_all' %}/discussions/teacher/all/{% else %}/discussions/student/mine/{% endif %}">返回讨论列表</a>
     </p>
     <div class="detail-page-layout" id="detailPageLayout">
         <div class="detail-toc-card" id="detailTocCard" style="display: none;">
@@ -923,7 +923,9 @@
         }
     }
 
-    fetch('/api/discussions/' + API_SEGMENT + '/mine/' + encodeURIComponent(DISCUSSION_ID) + '/', {
+    var apiUrl = API_SEGMENT === 'teacher_all' ? '/api/discussions/teacher/all/' + encodeURIComponent(DISCUSSION_ID) + '/'
+        : '/api/discussions/' + API_SEGMENT + '/mine/' + encodeURIComponent(DISCUSSION_ID) + '/';
+    fetch(apiUrl, {
         method: 'GET',
         headers: { 'Authorization': 'JWT ' + accessToken, 'Content-Type': 'application/json' },
         credentials: 'same-origin'
