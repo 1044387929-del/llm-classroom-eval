@@ -1,4 +1,7 @@
+import uuid
 from django.db import models
+from django.conf import settings
+
 from school.models import Class, Teacher, Student
 
 
@@ -161,3 +164,37 @@ class Utterance(models.Model):
 
     def __str__(self):
         return f"#{self.sequence} {self.speaker_name}: {self.text[:30]}..."
+
+
+class BrowseHistory(models.Model):
+    """浏览记录：用户在某时间浏览了某讨论"""
+    USER_TYPE_CHOICES = [
+        ('teacher', '教师'),
+        ('student', '学生'),
+    ]
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False, db_column='browse_history_id')
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        db_column='user_id',
+    )
+    username = models.CharField(max_length=150, db_column='username', blank=True)
+    user_type = models.CharField(max_length=10, choices=USER_TYPE_CHOICES, default='student', db_column='user_type')
+    discussion = models.ForeignKey(
+        Discussion,
+        on_delete=models.CASCADE,
+        db_column='discussion_id',
+    )
+    browsed_at = models.DateTimeField(auto_now_add=True, db_column='browsed_at')
+
+    class Meta:
+        db_table = 'discussions_browse_history'
+        verbose_name = "浏览记录"
+        verbose_name_plural = "浏览记录"
+        ordering = ['-browsed_at']
+        indexes = [
+            models.Index(fields=['user', '-browsed_at']),
+        ]
+
+    def __str__(self):
+        return f"{self.user.username} @ {self.discussion_id} ({self.browsed_at})"

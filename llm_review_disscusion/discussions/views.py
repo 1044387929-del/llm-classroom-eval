@@ -11,7 +11,7 @@ from django.db.models import IntegerField
 from django.utils import timezone
 from datetime import timedelta
 
-from .models import Discussion, Utterance, Participant
+from .models import Discussion, Utterance, Participant, BrowseHistory
 from school.models import Student, Teacher, ClassTeacher
 
 # Discussion 表字段（用于序列化）；教师、对话记录、参与者通过关联模型带出
@@ -223,6 +223,12 @@ class StudentDiscussionDetailAPIView(APIView):
         if teacher_ids:
             for t in Teacher.objects.filter(teacher_id__in=teacher_ids).values('teacher_id', 'teacher_name'):
                 teacher_map[t['teacher_id']] = t['teacher_name']
+        BrowseHistory.objects.create(
+            user=request.user,
+            discussion=d,
+            username=request.user.username,
+            user_type=getattr(request.user, 'user_type', 'student'),
+        )
         return Response({
             "student": student_segment,
             "discussion": _discussion_to_dict(d, teacher_map),
@@ -341,6 +347,12 @@ class TeacherDiscussionDetailAPIView(APIView):
         if teacher is None:
             return d_or_resp
         d = d_or_resp
+        BrowseHistory.objects.create(
+            user=request.user,
+            discussion=d,
+            username=request.user.username,
+            user_type=getattr(request.user, 'user_type', 'student'),
+        )
         return Response({
             "teacher": {"teacher_id": teacher.teacher_id, "teacher_name": getattr(teacher, "teacher_name", None)},
             "discussion": _discussion_to_dict(d, teacher_map=None),
@@ -384,3 +396,44 @@ class TeacherDiscussionDetailAPIView(APIView):
             "teacher": {"teacher_id": teacher.teacher_id, "teacher_name": getattr(teacher, "teacher_name", None)},
             "discussion": _discussion_to_dict(d, teacher_map=None),
         })
+
+
+class BrowseHistoryListAPIView(APIView):
+    """当前用户的浏览记录列表，按浏览时间倒序。
+    GET /api/discussions/browse-history/
+    支持 ?limit= 限制条数，默认 20。
+    """
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        limit = 20
+        try:
+            n = int(request.query_params.get('limit', limit))
+            if 1 <= n <= 100:
+                limit = n
+        except (ValueError, TypeError):
+            pass
+        qs = (
+            BrowseHistory.objects
+            .filter(user=request.user)
+            .select_related('discussion', 'discussion__teacher')
+            .order_by('-browsed_at')[:limit]
+        )
+        results = []
+        for h in qs:
+            d = h.discussion
+            teacher_name = getattr(d.teacher, 'teacher_name', None) if d.teacher_id else None
+            results.append({
+                "browsed_at": h.browsed_at.isoformat() if h.browsed_at else None,
+                "username": h.username or getattr(h.user, 'username', ''),
+                "user_type": h.user_type,
+                "discussion": {
+                    "id": d.id,
+                    "subject": d.subject,
+                    "timestamp": d.timestamp,
+                    "teacher_name": teacher_name,
+                    "participant_count": d.participant_count,
+                    "total_utterances": d.total_utterances,
+                },
+            })
+        return Response({"results": results})
