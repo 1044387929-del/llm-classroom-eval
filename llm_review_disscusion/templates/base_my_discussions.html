@@ -189,7 +189,7 @@
                     '<span class="discussion-meta">' + (time ? time + ' · ' : '') + (teacher ? '教师：' + teacher : '') + (participants !== '' ? ' · ' + participants + ' 人' : '') + (totalUtterances !== '' ? ' · ' + totalUtterances + ' 条发言' : '') + '</span>' +
                 '</div>' +
                 '<div class="discussion-action">' +
-                    '<a href="' + escapeHtml(detailUrl) + '" class="btn-detail">查看详情</a>' +
+                    '<a href="' + escapeHtml(detailUrl) + '" class="btn-detail" target="_blank" rel="noopener noreferrer">查看详情</a>' +
                 '</div>';
             listEl.appendChild(li);
         });

@@ -96,22 +96,46 @@ body.page-my-discussions .site-footer {
     left: 24px;
     top: 80px;
     width: 240px;
+    min-width: 180px;
+    max-width: 400px;
     background: #fff;
     border: 1px solid #e9ecef;
     border-radius: 12px;
-    /* 添加阴影，增加立体感，参数已加大 */
     box-shadow: 0 8px 32px rgba(0, 0, 0, 0.13), 0 4px 18px rgba(9, 9, 9, 0.15);
     padding: 18px 16px;
+    padding-right: 20px;
     max-height: calc(100vh - 168px);
     overflow-y: auto;
+    overflow-x: hidden;
     z-index: 1002;
+    user-select: none;
+}
+
+.discussion-detail-page .detail-toc-drag-handle {
+    cursor: move;
+    user-select: none;
+}
+
+.discussion-detail-page .detail-toc-resize-handle {
+    position: absolute;
+    top: 0;
+    right: 0;
+    width: 8px;
+    height: 100%;
+    cursor: col-resize;
+    border-radius: 0 12px 12px 0;
+}
+
+.discussion-detail-page .detail-toc-resize-handle:hover {
+    background: rgba(13, 110, 253, 0.1);
 }
 
 .discussion-detail-page .detail-toc {
     padding: 0;
 }
 
-.discussion-detail-page .detail-toc-title {
+.discussion-detail-page .detail-toc-title,
+.discussion-detail-page .detail-toc-drag-handle {
     font-size: 13px;
     font-weight: 700;
     color: #6c757d;

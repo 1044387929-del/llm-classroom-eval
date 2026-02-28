@@ -18,10 +18,11 @@
     </p>
     <div class="detail-page-layout" id="detailPageLayout">
         <div class="detail-toc-card" id="detailTocCard" style="display: none;">
+            <div class="detail-toc-drag-handle detail-toc-title" id="detailTocDragHandle">目录</div>
             <nav class="detail-toc" id="detailToc" aria-label="本页目录">
-                <div class="detail-toc-title">目录</div>
                 <ul class="detail-toc-list detail-toc-list--root" id="detailTocList"></ul>
             </nav>
+            <div class="detail-toc-resize-handle" id="detailTocResizeHandle" title="拖拽调整宽度"></div>
         </div>
         <div class="detail-page-main">
             <p id="statusMsg" class="status-msg">加载中…</p>
@@ -1155,6 +1156,60 @@
             statusEl.className = 'status-msg status-error';
         }
     });
+
+    (function setupTocDragResize() {
+        var tocCard = document.getElementById('detailTocCard');
+        var dragHandle = document.getElementById('detailTocDragHandle');
+        var resizeHandle = document.getElementById('detailTocResizeHandle');
+        if (!tocCard || !dragHandle || !resizeHandle) return;
+
+        var dragging = false, resizing = false;
+        var startX, startY, startLeft, startTop, startWidth;
+
+        function onMouseMove(e) {
+            if (dragging) {
+                var dx = e.clientX - startX, dy = e.clientY - startY;
+                tocCard.style.left = Math.max(0, startLeft + dx) + 'px';
+                tocCard.style.top = Math.max(0, startTop + dy) + 'px';
+            } else if (resizing) {
+                var dw = e.clientX - startX;
+                var w = Math.max(180, Math.min(400, startWidth + dw));
+                tocCard.style.width = w + 'px';
+            }
+        }
+        function onMouseUp() {
+            dragging = false; resizing = false;
+            document.removeEventListener('mousemove', onMouseMove);
+            document.removeEventListener('mouseup', onMouseUp);
+            document.body.style.cursor = '';
+            document.body.style.userSelect = '';
+        }
+
+        dragHandle.addEventListener('mousedown', function (e) {
+            if (e.button !== 0) return;
+            e.preventDefault();
+            dragging = true;
+            var rect = tocCard.getBoundingClientRect();
+            startX = e.clientX; startY = e.clientY;
+            startLeft = rect.left; startTop = rect.top;
+            document.addEventListener('mousemove', onMouseMove);
+            document.addEventListener('mouseup', onMouseUp);
+            document.body.style.cursor = 'move';
+            document.body.style.userSelect = 'none';
+        });
+
+        resizeHandle.addEventListener('mousedown', function (e) {
+            if (e.button !== 0) return;
+            e.preventDefault();
+            resizing = true;
+            startX = e.clientX;
+            startWidth = tocCard.offsetWidth;
+            document.addEventListener('mousemove', onMouseMove);
+            document.addEventListener('mouseup', onMouseUp);
+            document.body.style.cursor = 'col-resize';
+            document.body.style.userSelect = 'none';
+        });
+    })();
 })();
 </script>
 {% endblock %}
