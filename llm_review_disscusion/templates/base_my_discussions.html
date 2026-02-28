@@ -73,45 +73,73 @@
 
     var filterPresetEl = document.getElementById('filterPreset');
     var filterCustomWrap = document.getElementById('filterCustomWrap');
-    var filterCustomTimeNum = document.getElementById('filterCustomTimeNum');
-    var filterCustomTimeUnit = document.getElementById('filterCustomTimeUnit');
+    var filterCustomTimeStart = document.getElementById('filterCustomTimeStart');
+    var filterCustomTimeEnd = document.getElementById('filterCustomTimeEnd');
     var filterCustomLimit = document.getElementById('filterCustomLimit');
     var filterCustomApply = document.getElementById('filterCustomApply');
 
+    function pad2(n) { return (n < 10 ? '0' : '') + n; }
+    function formatDateForInput(d) {
+        var y = d.getFullYear(), m = d.getMonth() + 1, day = d.getDate();
+        var h = d.getHours(), min = d.getMinutes(), sec = d.getSeconds();
+        return y + '-' + pad2(m) + '-' + pad2(day) + 'T' + pad2(h) + ':' + pad2(min) + ':' + pad2(sec);
+    }
+    function getDefaultTimeRange() {
+        var end = new Date();
+        end.setMilliseconds(0);
+        var start = new Date(end);
+        start.setDate(start.getDate() - 30);
+        start.setHours(0, 0, 0, 0);
+        return { start: formatDateForInput(start), end: formatDateForInput(end) };
+    }
+
     function fillCustomFromFilter(dataFilter) {
-        var timeNum = '';
-        var timeUnit = 'days';
-        var limit = '';
+        var def = getDefaultTimeRange();
+        var tsAfter = '', tsBefore = '', limit = '';
         if (dataFilter) {
             dataFilter.split('&').forEach(function (pair) {
                 var kv = pair.split('=');
                 if (kv.length >= 2) {
                     var key = kv[0].trim().toLowerCase();
                     var val = kv.slice(1).join('=').trim();
-                    if (/^\d+$/.test(val) && parseInt(val, 10) > 0) {
-                        if (key === 'days' || key === 'weeks' || key === 'months') {
-                            timeNum = val;
-                            timeUnit = key;
-                        } else if (key === 'limit') {
-                            limit = val;
+                    if (key === 'timestamp_after' && /^\d+$/.test(val)) tsAfter = val;
+                    else if (key === 'timestamp_before' && /^\d+$/.test(val)) tsBefore = val;
+                    else if (key === 'limit' && /^\d+$/.test(val) && parseInt(val, 10) > 0) limit = val;
+                    else if (key === 'days' || key === 'weeks' || key === 'months') {
+                        if (!tsAfter && !tsBefore) {
+                            var n = parseInt(val, 10);
+                            if (!isNaN(n) && n > 0) {
+                                var end = new Date(); end.setMilliseconds(0);
+                                var start = new Date(end);
+                                if (key === 'days') start.setDate(start.getDate() - n);
+                                else if (key === 'weeks') start.setDate(start.getDate() - n * 7);
+                                else start.setDate(start.getDate() - n * 30);
+                                start.setHours(0, 0, 0, 0);
+                                tsAfter = String(Math.floor(start.getTime() / 1000));
+                                tsBefore = String(Math.floor(end.getTime() / 1000));
+                            }
                         }
                     }
                 }
             });
         }
-        if (filterCustomTimeNum) filterCustomTimeNum.value = timeNum;
-        if (filterCustomTimeUnit) filterCustomTimeUnit.value = timeUnit;
+        if (filterCustomTimeStart) {
+            filterCustomTimeStart.value = tsAfter ? formatDateForInput(new Date(parseInt(tsAfter, 10) * 1000)) : def.start;
+        }
+        if (filterCustomTimeEnd) {
+            filterCustomTimeEnd.value = tsBefore ? formatDateForInput(new Date(parseInt(tsBefore, 10) * 1000)) : def.end;
+        }
         if (filterCustomLimit) filterCustomLimit.value = limit;
     }
 
     function buildCustomFilterFromInputs() {
-        var parts = [];
-        var timeNum = filterCustomTimeNum && filterCustomTimeNum.value.trim();
-        var timeUnit = filterCustomTimeUnit && filterCustomTimeUnit.value;
-        if (timeNum && timeUnit && (timeUnit === 'days' || timeUnit === 'weeks' || timeUnit === 'months')) {
-            var n = parseInt(timeNum, 10);
-            if (!isNaN(n) && n > 0) parts.push(timeUnit + '=' + n);
-        }
+        var startVal = filterCustomTimeStart && filterCustomTimeStart.value.trim();
+        var endVal = filterCustomTimeEnd && filterCustomTimeEnd.value.trim();
+        if (!startVal || !endVal) return '';
+        var startTs = Math.floor(new Date(startVal).getTime() / 1000);
+        var endTs = Math.floor(new Date(endVal).getTime() / 1000);
+        if (isNaN(startTs) || isNaN(endTs) || startTs > endTs) return '';
+        var parts = ['timestamp_after=' + startTs, 'timestamp_before=' + endTs];
         var limitVal = filterCustomLimit && filterCustomLimit.value.trim();
         if (limitVal) {
             var m = parseInt(limitVal, 10);
@@ -317,7 +345,8 @@
             var val = filterPresetEl.value || '';
             if (val === '__custom__') {
                 if (filterCustomWrap) filterCustomWrap.style.display = '';
-                if (filterCustomTimeNum) filterCustomTimeNum.focus();
+                if (!filterCustomTimeStart.value && !filterCustomTimeEnd.value) fillCustomFromFilter('');
+                if (filterCustomTimeStart) filterCustomTimeStart.focus();
                 return;
             }
             if (filterCustomWrap) filterCustomWrap.style.display = 'none';
@@ -337,11 +366,27 @@
             history.pushState({ page: 1, filter: currentFilter }, '', buildPageUrl(1));
         });
     }
-    if (filterCustomTimeNum) {
-        filterCustomTimeNum.addEventListener('keydown', function (e) { if (e.key === 'Enter') filterCustomApply && filterCustomApply.click(); });
+    if (filterCustomTimeStart) {
+        filterCustomTimeStart.addEventListener('keydown', function (e) { if (e.key === 'Enter') filterCustomApply && filterCustomApply.click(); });
+    }
+    if (filterCustomTimeEnd) {
+        filterCustomTimeEnd.addEventListener('keydown', function (e) { if (e.key === 'Enter') filterCustomApply && filterCustomApply.click(); });
     }
     if (filterCustomLimit) {
         filterCustomLimit.addEventListener('keydown', function (e) { if (e.key === 'Enter') filterCustomApply && filterCustomApply.click(); });
+    }
+
+    function buildFilterFromQuery(q) {
+        if (q.timestamp_after && q.timestamp_before) {
+            var s = 'timestamp_after=' + q.timestamp_after + '&timestamp_before=' + q.timestamp_before;
+            if (q.limit) s += '&limit=' + q.limit;
+            return s;
+        }
+        if (q.days) return 'days=' + q.days;
+        if (q.weeks) return 'weeks=' + q.weeks;
+        if (q.months) return 'months=' + q.months;
+        if (q.limit) return 'limit=' + q.limit;
+        return '';
     }
 
     window.addEventListener('popstate', function (e) {
@@ -352,11 +397,7 @@
         if (e.state && e.state.filter != null) currentFilter = e.state.filter;
         else {
             var q = parseQueryParams();
-            if (q.days) currentFilter = 'days=' + q.days;
-            else if (q.weeks) currentFilter = 'weeks=' + q.weeks;
-            else if (q.months) currentFilter = 'months=' + q.months;
-            else if (q.limit) currentFilter = 'limit=' + q.limit;
-            else currentFilter = '';
+            currentFilter = buildFilterFromQuery(q);
         }
         setFilterActive(currentFilter);
         loadPage(buildApiUrl(page));
@@ -366,11 +407,7 @@
         var q = parseQueryParams();
         var page = q.page ? parseInt(q.page, 10) : 1;
         if (isNaN(page) || page < 1) page = 1;
-        if (q.days) currentFilter = 'days=' + q.days;
-        else if (q.weeks) currentFilter = 'weeks=' + q.weeks;
-        else if (q.months) currentFilter = 'months=' + q.months;
-        else if (q.limit) currentFilter = 'limit=' + q.limit;
-        else currentFilter = '';
+        currentFilter = buildFilterFromQuery(q);
         setFilterActive(currentFilter);
         loadPage(buildApiUrl(page));
     })();

@@ -3,6 +3,20 @@
 > 本文档描述当前项目中与业务相关的后端 API，不含 Django 管理端与静态页面路由。  
 > **Base URL**：以站点根路径为准，如 `https://your-domain.com`，接口前缀为 `/api/` 或 `/api/discussions/`。
 
+**API 总览**：
+
+| 分类 | 方法 | 路径 | 说明 |
+|------|------|------|------|
+| 认证 | POST | `/api/jwt/create/` | 获取 JWT token |
+| 认证 | POST | `/api/jwt/refresh/` | 刷新 token |
+| 认证 | GET | `/api/users/me/` | 当前用户信息 |
+| 讨论 | GET | `/api/discussions/student/mine/` | 学生 · 我参与的讨论列表 |
+| 讨论 | GET | `/api/discussions/student/mine/<id>/` | 学生 · 讨论详情 |
+| 讨论 | GET | `/api/discussions/teacher/mine/` | 教师 · 自己相关的讨论列表 |
+| 讨论 | GET | `/api/discussions/teacher/mine/<id>/` | 教师 · 讨论详情 |
+| 讨论 | PATCH | `/api/discussions/teacher/mine/<id>/` | 教师 · 修改评价 |
+| 讨论 | GET | `/api/discussions/browse-history/` | 浏览历史列表 |
+
 ---
 
 ## 目录
@@ -13,6 +27,7 @@
    - [学生 · 讨论详情](#22-学生--讨论详情)
    - [教师 · 自己相关的讨论列表](#23-教师--自己相关的讨论列表)
    - [教师 · 讨论详情与修改评价](#24-教师--讨论详情与修改评价)
+   - [浏览历史列表](#25-浏览历史列表)
 3. [通用说明](#3-通用说明)
 
 ---
@@ -25,7 +40,7 @@
 |----------|------------------|------|
 | 获取 token | `POST /api/jwt/create/` | 请求体：`username`, `password`；返回 `access`, `refresh` |
 | 刷新 token | `POST /api/jwt/refresh/` | 请求体：`refresh`；返回新的 `access` |
-| 当前用户   | `GET /api/users/me/`     | 需在 Header 中带 `Authorization: JWT <access>` |
+| 当前用户   | `GET /api/users/me/`     | 需在 Header 中带 `Authorization: JWT <access>`；返回 `id`, `username`, `email`, `user_type`（`teacher`/`student`）, `display_name` 等 |
 
 **讨论相关接口**均要求已登录，并在请求头中携带：
 
@@ -84,6 +99,9 @@ Content-Type: application/json
       "id": "讨论UUID",
       "timestamp": "Unix 时间戳字符串",
       "subject": "讨论主题",
+      "group_id": "组别ID",
+      "school_class_id": "班级ID",
+      "school_class_name": "班级名称（如：一班）",
       "teacher_name": "教师姓名",
       "participant_count": 4,
       "total_utterances": 120,
@@ -95,6 +113,7 @@ Content-Type: application/json
           "id": 1,
           "student_id": "学号",
           "student_name": "姓名",
+          "speaker_name": "发言名",
           "teacher_evaluation": "",
           "teacher_suggestion": "",
           ...
@@ -136,8 +155,11 @@ Content-Type: application/json
   },
   "discussion": {
     "id": "讨论UUID",
-    "timestamp": "...",
+    "timestamp": "Unix 时间戳字符串",
     "subject": "讨论主题",
+    "group_id": "组别ID",
+    "school_class_id": "班级ID",
+    "school_class_name": "班级名称（如：一班）",
     "teacher_name": "教师姓名",
     "participant_count": 4,
     "total_utterances": 120,
@@ -149,6 +171,7 @@ Content-Type: application/json
         "id": 1,
         "student_id": "学号",
         "student_name": "姓名",
+        "speaker_name": "发言名",
         "teacher_evaluation": "教师评价",
         "teacher_suggestion": "教师建议",
         ...
@@ -189,10 +212,28 @@ Content-Type: application/json
   "results": [
     {
       "id": "讨论UUID",
+      "timestamp": "Unix 时间戳字符串",
       "subject": "讨论主题",
+      "group_id": "组别ID",
+      "school_class_id": "班级ID",
+      "school_class_name": "班级名称（如：一班）",
       "teacher_name": "教师姓名",
+      "participant_count": 4,
+      "total_utterances": 120,
       "teacher_group_evaluation": "",
-      "participants": [...],
+      "ai_group_evaluation": "",
+      "utterances": [...],
+      "participants": [
+        {
+          "id": 1,
+          "student_id": "学号",
+          "student_name": "姓名",
+          "speaker_name": "发言名",
+          "teacher_evaluation": "",
+          "teacher_suggestion": "",
+          ...
+        }
+      ],
       ...
     }
   ]
@@ -277,12 +318,63 @@ Content-Type: application/json
 
 ---
 
+### 2.5 浏览历史列表
+
+获取当前登录用户的**浏览记录**列表，按浏览时间倒序。学生与教师均可访问。
+
+| 项目     | 说明 |
+|----------|------|
+| **方法** | `GET` |
+| **路径** | `/api/discussions/browse-history/` |
+| **权限** | 已登录用户 |
+| **筛选** | Query 参数 `limit`（可选）：限制条数，1–100，默认 20 |
+
+**响应示例**（200）：
+
+```json
+{
+  "results": [
+    {
+      "browsed_at": "2026-02-28T21:39:28.123456+08:00",
+      "username": "T20240001",
+      "user_type": "teacher",
+      "discussion": {
+        "id": "讨论UUID",
+        "subject": "讨论主题",
+        "timestamp": "Unix 时间戳字符串",
+        "group_id": "组别ID",
+        "school_class_name": "班级名称（如：一班）",
+        "teacher_name": "教师姓名",
+        "participant_count": 3,
+        "total_utterances": 615,
+        "participants": [
+          {
+            "id": 1,
+            "student_id": "学号",
+            "student_name": "姓名",
+            "speaker_name": "发言名",
+            "teacher_evaluation": "",
+            "teacher_suggestion": "",
+            ...
+          }
+        ]
+      }
+    }
+  ]
+}
+```
+
+**说明**：同一用户对同一讨论只保留一条记录（最近一次浏览时间）。访问讨论详情时会自动写入/更新浏览记录。
+
+---
+
 ## 3. 通用说明
 
 - **数据格式**：请求与响应均为 JSON，请求头需带 `Content-Type: application/json`。
-- **分页**：列表接口使用 `PageNumberPagination`，每页条数由配置决定（如 12），可通过 `page` 请求下一页。
+- **分页**：列表接口（学生/教师讨论列表）使用 `PageNumberPagination`，每页条数由配置决定（如 12），可通过 `page` 请求下一页。
 - **错误响应**：常见为 `401`（未认证）、`403`（无权限）、`404`（资源不存在），响应体通常含 `detail` 字段说明原因。
-- **讨论与参与者字段**：讨论对象包含小组指标、AI/教师小组评价、发言列表、参与者列表等；参与者对象包含个人指标、学号/姓名、AI/教师评价与建议等，具体以实际返回为准。
+- **讨论对象字段**：包含 `id`, `timestamp`, `subject`, `group_id`, `school_class_id`, `school_class_name`, `teacher_name`, `participant_count`, `total_utterances`，小组指标（`group_CDI`, `group_IDI` 等），`ai_group_evaluation`, `teacher_group_evaluation`，`utterances`（发言列表），`participants`（参与者列表）。
+- **参与者对象字段**：包含 `id`, `student_id`, `student_name`, `speaker_name`，个人指标（`Ts`, `CDI`, `IDI` 等），`ai_evaluation`, `ai_suggestion`, `teacher_evaluation`, `teacher_suggestion` 等，具体以实际返回为准。
 
 ---
 

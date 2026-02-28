@@ -38,7 +38,9 @@ PARTICIPANT_FIELDS = (
 )
 
 def _apply_time_filter(qs, request):
-    """按请求参数 days/weeks/months/limit 筛选讨论。days/weeks/months 取第一个有效值；limit 可选。"""
+    """按请求参数筛选讨论。
+    支持：days/weeks/months（预设，取第一个有效值）；timestamp_after、timestamp_before（自定义时间上下界，Unix 秒）；limit（最多条数）。
+    """
     cutoff_ts = None
     days = request.query_params.get('days')
     weeks = request.query_params.get('weeks')
@@ -64,8 +66,23 @@ def _apply_time_filter(qs, request):
                 cutoff_ts = int((timezone.now() - timedelta(days=n * 30)).timestamp())
         except (ValueError, TypeError):
             pass
-    if cutoff_ts is not None:
-        qs = qs.annotate(ts_int=Cast('timestamp', IntegerField())).filter(ts_int__gte=cutoff_ts)
+    timestamp_after = request.query_params.get('timestamp_after')
+    timestamp_before = request.query_params.get('timestamp_before')
+    need_ts_filter = cutoff_ts is not None or timestamp_after is not None or timestamp_before is not None
+    if need_ts_filter:
+        qs = qs.annotate(ts_int=Cast('timestamp', IntegerField()))
+        if cutoff_ts is not None:
+            qs = qs.filter(ts_int__gte=cutoff_ts)
+        if timestamp_after is not None:
+            try:
+                qs = qs.filter(ts_int__gte=int(timestamp_after))
+            except (ValueError, TypeError):
+                pass
+        if timestamp_before is not None:
+            try:
+                qs = qs.filter(ts_int__lte=int(timestamp_before))
+            except (ValueError, TypeError):
+                pass
     limit = request.query_params.get('limit')
     if limit is not None:
         try:

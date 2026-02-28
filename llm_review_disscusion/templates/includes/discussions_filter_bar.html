@@ -14,17 +14,16 @@
     </select>
     <div id="filterCustomWrap" class="filter-custom-wrap" style="display: none;">
         <label class="filter-custom-row">
-            <span class="filter-custom-text">时间</span>
-            <input type="number" id="filterCustomTimeNum" class="filter-custom-num" min="1" placeholder="数" aria-label="时间数值">
-            <select id="filterCustomTimeUnit" class="filter-custom-unit" aria-label="时间单位">
-                <option value="days">天</option>
-                <option value="weeks">周</option>
-                <option value="months">月</option>
-            </select>
+            <span class="filter-custom-text">开始时间</span>
+            <input type="datetime-local" id="filterCustomTimeStart" class="filter-custom-datetime" step="1" aria-label="开始时间">
         </label>
         <label class="filter-custom-row">
-            <span class="filter-custom-text">次数</span>
-            <input type="number" id="filterCustomLimit" class="filter-custom-num" min="1" placeholder="条" aria-label="最近几条">
+            <span class="filter-custom-text">结束时间</span>
+            <input type="datetime-local" id="filterCustomTimeEnd" class="filter-custom-datetime" step="1" aria-label="结束时间">
+        </label>
+        <label class="filter-custom-row">
+            <span class="filter-custom-text">最多条数</span>
+            <input type="number" id="filterCustomLimit" class="filter-custom-num" min="1" placeholder="不填不限" aria-label="最多条数">
         </label>
         <button type="button" id="filterCustomApply" class="filter-custom-apply">应用</button>
     </div>
