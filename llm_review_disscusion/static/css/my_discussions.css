@@ -498,6 +498,13 @@ body.page-my-discussions .site-footer {
     color: #6c757d;
 }
 
+.discussion-participants {
+    width: 100%;
+    font-size: 13px;
+    color: #53565b;
+    margin-top: 6px;
+}
+
 /* 列表页简单卡片：只陈列 + 查看详情按钮 */
 .discussion-card-simple .discussion-action {
     padding: 12px 16px;

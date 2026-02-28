@@ -7,6 +7,7 @@ urlpatterns = [
     path("logout/", views.LogoutAPIView.as_view(), name="logout"),
     path("docs/", views.ReferenceDocsPageView.as_view(), name="reference-docs"),
     path("profile/", views.ProfilePageView.as_view(), name="profile"),
+    path("browse-history/", views.BrowseHistoryPageView.as_view(), name="browse-history"),
     path("discussions/student/mine/", views.MyDiscussionsPageView.as_view(), name="my-discussions-page"),
     path("discussions/student/mine/<str:discussion_id>/", views.DiscussionDetailPageView.as_view(), name="discussion-detail-page"),
     path("discussions/teacher/mine/", views.TeacherMyDiscussionsPageView.as_view(), name="teacher-my-discussions"),

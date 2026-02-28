@@ -117,6 +117,7 @@ class StudentMyDiscussionsAPIView(APIView):
         qs = (
             Discussion.objects
             .filter(id__in=discussion_ids)
+            .select_related('teacher', 'school_class')
             .prefetch_related(
                 Prefetch('utterance_set', queryset=Utterance.objects.order_by('sequence')),
                 Prefetch('participant_set', queryset=Participant.objects.select_related('student').order_by('group_inner_id'))
@@ -165,6 +166,7 @@ def _discussion_to_dict(d, teacher_map=None):
     """将一条 Discussion 转为 API 返回的字典（含 utterances、teacher_name、participants 个人表现）。
     teacher_map 可选；若未传且 d 已 select_related('teacher')，则从 d.teacher 取教师名。"""
     row = {f: getattr(d, f) for f in DISCUSSION_FIELDS}
+    row['school_class_name'] = getattr(getattr(d, 'school_class', None), 'class_name', None)
     if teacher_map is not None:
         row['teacher_name'] = teacher_map.get(getattr(d, 'teacher_id', None))
     else:
@@ -223,11 +225,14 @@ class StudentDiscussionDetailAPIView(APIView):
         if teacher_ids:
             for t in Teacher.objects.filter(teacher_id__in=teacher_ids).values('teacher_id', 'teacher_name'):
                 teacher_map[t['teacher_id']] = t['teacher_name']
-        BrowseHistory.objects.create(
+        BrowseHistory.objects.update_or_create(
             user=request.user,
             discussion=d,
-            username=request.user.username,
-            user_type=getattr(request.user, 'user_type', 'student'),
+            defaults={
+                'username': request.user.username,
+                'user_type': getattr(request.user, 'user_type', 'student'),
+                'browsed_at': timezone.now(),
+            },
         )
         return Response({
             "student": student_segment,
@@ -347,11 +352,14 @@ class TeacherDiscussionDetailAPIView(APIView):
         if teacher is None:
             return d_or_resp
         d = d_or_resp
-        BrowseHistory.objects.create(
+        BrowseHistory.objects.update_or_create(
             user=request.user,
             discussion=d,
-            username=request.user.username,
-            user_type=getattr(request.user, 'user_type', 'student'),
+            defaults={
+                'username': request.user.username,
+                'user_type': getattr(request.user, 'user_type', 'student'),
+                'browsed_at': timezone.now(),
+            },
         )
         return Response({
             "teacher": {"teacher_id": teacher.teacher_id, "teacher_name": getattr(teacher, "teacher_name", None)},
@@ -416,13 +424,21 @@ class BrowseHistoryListAPIView(APIView):
         qs = (
             BrowseHistory.objects
             .filter(user=request.user)
-            .select_related('discussion', 'discussion__teacher')
+            .select_related('discussion', 'discussion__teacher', 'discussion__school_class')
+            .prefetch_related(
+                Prefetch(
+                    'discussion__participant_set',
+                    queryset=Participant.objects.select_related('student').order_by('group_inner_id')
+                )
+            )
             .order_by('-browsed_at')[:limit]
         )
         results = []
         for h in qs:
             d = h.discussion
             teacher_name = getattr(d.teacher, 'teacher_name', None) if d.teacher_id else None
+            school_class_name = getattr(getattr(d, 'school_class', None), 'class_name', None)
+            participants = [_participant_to_dict(p) for p in d.participant_set.all()]
             results.append({
                 "browsed_at": h.browsed_at.isoformat() if h.browsed_at else None,
                 "username": h.username or getattr(h.user, 'username', ''),
@@ -431,9 +447,12 @@ class BrowseHistoryListAPIView(APIView):
                     "id": d.id,
                     "subject": d.subject,
                     "timestamp": d.timestamp,
+                    "group_id": getattr(d, 'group_id', None),
+                    "school_class_name": school_class_name,
                     "teacher_name": teacher_name,
                     "participant_count": d.participant_count,
                     "total_utterances": d.total_utterances,
+                    "participants": participants,
                 },
             })
         return Response({"results": results})

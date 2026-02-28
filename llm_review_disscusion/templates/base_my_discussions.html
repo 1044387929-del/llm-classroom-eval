@@ -182,11 +182,27 @@
             var teacher = escapeHtml(d.teacher_name || '');
             var participants = d.participant_count != null ? d.participant_count : '';
             var totalUtterances = d.total_utterances != null ? d.total_utterances : '';
+            var classNm = escapeHtml(d.school_class_name || d.school_class_id || '');
+            var groupId = escapeHtml(d.group_id || '');
+            var participantNames = (d.participants || []).map(function (p) {
+                return escapeHtml(p.student_name || p.student_id || p.speaker_name || '');
+            }).filter(Boolean).join('、');
+            if (participantNames && participantNames.length > 40) participantNames = participantNames.slice(0, 38) + '…';
             var detailUrl = detailPathPrefix.replace(/\/$/, '') + '/' + encodeURIComponent(d.id) + '/';
+            var metaParts = [];
+            if (time) metaParts.push(time);
+            if (classNm) metaParts.push((/班$/.test(classNm) ? classNm : classNm + '班'));
+            if (groupId) metaParts.push('第' + groupId + '组');
+            if (teacher) metaParts.push('教师：' + teacher);
+            if (participants !== '') metaParts.push(participants + ' 人');
+            if (totalUtterances !== '') metaParts.push(totalUtterances + ' 条发言');
+            var meta = metaParts.join(' · ');
+            var extraLine = participantNames ? '<span class="discussion-participants">参与学生：' + participantNames + '</span>' : '';
             li.innerHTML =
                 '<div class="discussion-head">' +
                     '<span class="discussion-subject">' + subject + '</span>' +
-                    '<span class="discussion-meta">' + (time ? time + ' · ' : '') + (teacher ? '教师：' + teacher : '') + (participants !== '' ? ' · ' + participants + ' 人' : '') + (totalUtterances !== '' ? ' · ' + totalUtterances + ' 条发言' : '') + '</span>' +
+                    '<span class="discussion-meta">' + meta + '</span>' +
+                    (extraLine ? extraLine : '') +
                 '</div>' +
                 '<div class="discussion-action">' +
                     '<a href="' + escapeHtml(detailUrl) + '" class="btn-detail" target="_blank" rel="noopener noreferrer">查看详情</a>' +

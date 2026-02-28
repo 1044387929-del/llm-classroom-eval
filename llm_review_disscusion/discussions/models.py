@@ -195,6 +195,12 @@ class BrowseHistory(models.Model):
         indexes = [
             models.Index(fields=['user', '-browsed_at']),
         ]
+        constraints = [
+            models.UniqueConstraint(
+                fields=['user', 'discussion'],
+                name='unique_user_discussion_browse',
+            ),
+        ]
 
     def __str__(self):
         return f"{self.user.username} @ {self.discussion_id} ({self.browsed_at})"

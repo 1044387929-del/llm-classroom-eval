@@ -104,3 +104,12 @@ class TeacherAllDiscussionsPageView(APIView):
     def get(self, request):
         html = render_to_string("teacher_all_discussions.html", {})
         return HttpResponse(html, content_type="text/html; charset=utf-8")
+
+
+class BrowseHistoryPageView(APIView):
+    """GET 返回浏览历史独立页面，页面内用 JWT 请求 /api/discussions/browse-history/ 展示列表。"""
+    permission_classes = [AllowAny]
+
+    def get(self, request):
+        html = render_to_string("browse_history.html", {})
+        return HttpResponse(html, content_type="text/html; charset=utf-8")

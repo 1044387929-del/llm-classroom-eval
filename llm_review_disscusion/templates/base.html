@@ -85,6 +85,7 @@
                         var name = data.display_name || '';
                         var idOrUser = data.username || '用户';
                         headerUser.textContent = (name ? name + ' ' : '') + idOrUser + (typeLabel ? '（' + typeLabel + '）' : '');
+                        window.CURRENT_USER_TYPE = data.user_type || 'student';
                     }
                 }).catch(function () { if (headerUser) headerUser.textContent = '用户'; });
             } else if (headerUser) headerUser.textContent = '';

@@ -1,0 +1,215 @@
+{% extends "base.html" %}
+{% load static %}
+
+{% block title %}浏览历史{% endblock %}
+{% block body_class %}page-home{% endblock %}
+
+{% block extra_css %}
+<link rel="stylesheet" href="{% static 'css/home.css' %}">
+<style>
+/* 浏览历史列表页：复用 home 卡片风格 */
+.browse-history-wrapper {
+    max-width: 720px;
+    margin: 80px auto 0;
+    padding: 40px;
+    background-color: #fff;
+    box-shadow: 0px 2px 13px 0px rgba(173, 173, 173, 0.31);
+    border-radius: 8px;
+}
+.browse-history-wrapper h1 {
+    font-size: 22px;
+    font-weight: 700;
+    color: #182235;
+    margin-bottom: 24px;
+}
+.browse-history-wrapper .back-link {
+    display: inline-block;
+    color: #0d6efd;
+    text-decoration: none;
+    font-size: 14px;
+    margin-bottom: 20px;
+}
+.browse-history-wrapper .back-link:hover { text-decoration: underline; }
+.browse-history-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+}
+.browse-history-item {
+    padding: 16px;
+    margin-bottom: 12px;
+    background: #f8fafc;
+    border-radius: 8px;
+    border: 1px solid #e2e8f0;
+    transition: box-shadow 0.2s, background 0.2s;
+}
+.browse-history-item:hover {
+    background: #fff;
+    box-shadow: 0 2px 12px rgba(0, 0, 0, 0.08);
+}
+.browse-history-item a {
+    text-decoration: none;
+    color: inherit;
+}
+.browse-history-item .bh-subject {
+    font-size: 16px;
+    font-weight: 600;
+    color: #182235;
+    margin-bottom: 8px;
+    display: block;
+}
+.browse-history-item .bh-meta {
+    font-size: 14px;
+    color: #53565b;
+}
+.browse-history-item .bh-participants {
+    display: block;
+    font-size: 13px;
+    color: #53565b;
+    margin-top: 6px;
+}
+.browse-history-item .bh-action {
+    margin-top: 10px;
+}
+.browse-history-item .btn-detail {
+    display: inline-block;
+    padding: 6px 16px;
+    background: #0d6efd;
+    color: #fff !important;
+    font-size: 14px;
+    border-radius: 6px;
+    text-decoration: none;
+    transition: background 0.2s;
+}
+.browse-history-item .btn-detail:hover {
+    background: #0b5ed7;
+    color: #fff !important;
+}
+.browse-history-empty {
+    text-align: center;
+    color: #67788d;
+    font-size: 15px;
+    padding: 40px 20px;
+}
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="browse-history-wrapper">
+    <a href="/" class="back-link">← 返回首页</a>
+    <h1>浏览历史</h1>
+    <p id="browseHistoryStatus" class="browse-history-empty">加载中…</p>
+    <ul class="browse-history-list" id="browseHistoryList" style="display: none;"></ul>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+(function () {
+    var accessToken = localStorage.getItem('accessToken');
+    var statusEl = document.getElementById('browseHistoryStatus');
+    var listEl = document.getElementById('browseHistoryList');
+
+    if (!accessToken) {
+        window.location.href = '/login/';
+        return;
+    }
+
+    var userType = window.CURRENT_USER_TYPE || 'student';
+    fetch('/api/users/me/', {
+        method: 'GET',
+        headers: { 'Authorization': 'JWT ' + accessToken, 'Content-Type': 'application/json' },
+        credentials: 'same-origin'
+    })
+    .then(function (r) {
+        if (r.status === 401) {
+            localStorage.removeItem('accessToken');
+            localStorage.removeItem('refreshToken');
+            window.location.href = '/login/';
+            return Promise.reject();
+        }
+        return r.json();
+    })
+    .then(function (u) { if (u && u.user_type) userType = u.user_type; })
+    .then(function () {
+        return fetch('/api/discussions/browse-history/?limit=50', {
+        method: 'GET',
+        headers: { 'Authorization': 'JWT ' + accessToken, 'Content-Type': 'application/json' },
+        credentials: 'same-origin'
+    })
+    .then(function (r) {
+        if (r.status === 401) {
+            localStorage.removeItem('accessToken');
+            localStorage.removeItem('refreshToken');
+            window.location.href = '/login/';
+            return Promise.reject();
+        }
+        return r.json();
+    });
+    })
+    .then(function (data) {
+        if (!data) return;
+        var results = (data && data.results) ? data.results : [];
+        if (results.length === 0) {
+            statusEl.textContent = '暂无浏览记录。';
+            statusEl.style.display = 'block';
+            listEl.style.display = 'none';
+            return;
+        }
+        statusEl.style.display = 'none';
+        listEl.style.display = 'block';
+        var pathPrefix = userType === 'teacher' ? '/discussions/teacher/mine/' : '/discussions/student/mine/';
+
+        function escapeHtml(s) {
+            if (s == null || s === undefined) return '';
+            var div = document.createElement('div');
+            div.textContent = s;
+            return div.innerHTML;
+        }
+        results.forEach(function (h) {
+            var d = h.discussion || {};
+            var id = d.id || '';
+            var subject = escapeHtml(d.subject || '（无主题）');
+            var browsedAt = h.browsed_at || '';
+            var browsedLabel = browsedAt ? new Date(browsedAt).toLocaleString('zh-CN') : '';
+            var teacherName = escapeHtml(d.teacher_name || '');
+            var classNm = escapeHtml(d.school_class_name || d.school_class_id || '');
+            var groupId = escapeHtml(d.group_id || '');
+            var pc = d.participant_count != null ? d.participant_count : '';
+            var tu = d.total_utterances != null ? d.total_utterances : '';
+            var participantNames = (d.participants || []).map(function (p) {
+                return escapeHtml(p.student_name || p.student_id || p.speaker_name || '');
+            }).filter(Boolean).join('、');
+            if (participantNames && participantNames.length > 40) participantNames = participantNames.slice(0, 38) + '…';
+            var detailUrl = pathPrefix.replace(/\/$/, '') + '/' + encodeURIComponent(id) + '/';
+
+            var metaParts = [];
+            if (browsedLabel) metaParts.push('浏览时间：' + browsedLabel);
+            if (classNm) metaParts.push((/班$/.test(classNm) ? classNm : classNm + '班'));
+            if (groupId) metaParts.push('第' + groupId + '组');
+            if (teacherName) metaParts.push('教师：' + teacherName);
+            if (pc !== '') metaParts.push(pc + ' 人');
+            if (tu !== '') metaParts.push(tu + ' 条发言');
+            var meta = metaParts.join(' · ');
+            var extraLine = participantNames ? '<span class="bh-participants">参与学生：' + participantNames + '</span>' : '';
+
+            var li = document.createElement('li');
+            li.className = 'browse-history-item';
+            li.innerHTML =
+                '<a href="' + detailUrl + '">' +
+                '<span class="bh-subject">' + subject + '</span>' +
+                '<span class="bh-meta">' + meta + '</span>' +
+                (extraLine ? extraLine : '') +
+                '<div class="bh-action"><span class="btn-detail">查看详情</span></div>' +
+                '</a>';
+            listEl.appendChild(li);
+        });
+    })
+    .catch(function () {
+        if (statusEl && statusEl.textContent === '加载中…') {
+            statusEl.textContent = '加载失败，请重试。';
+        }
+    });
+})();
+</script>
+{% endblock %}
