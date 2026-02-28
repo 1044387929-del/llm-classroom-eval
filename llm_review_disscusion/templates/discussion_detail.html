@@ -596,8 +596,23 @@
                     type: 'bar',
                     data: { labels: barLabels, datasets: [{ label: '数值', data: barValues, backgroundColor: CHART_COLORS.slice(0, 7), borderWidth: 1 }] },
                     options: {
-                        responsive: true, maintainAspectRatio: true,
-                        plugins: { legend: { display: false }, tooltip: { callbacks: { label: function (ctx) { var v = ctx.parsed.y; if (v != null && v >= 0 && v <= 1 && ctx.dataIndex < 6) return ctx.label + ': ' + (v * 100).toFixed(1) + '%'; return ctx.label + ': ' + (Number(v) === v && v % 1 !== 0 ? v.toFixed(2) : v); } } } },
+                        responsive: true,
+                        maintainAspectRatio: true,
+                        interaction: { mode: 'index', intersect: false },
+                        plugins: {
+                            legend: { display: false },
+                            tooltip: {
+                                enabled: true,
+                                callbacks: {
+                                    label: function (ctx) {
+                                        var v = ctx.parsed && ctx.parsed.y != null ? ctx.parsed.y : (ctx.raw != null ? Number(ctx.raw) : null);
+                                        if (v == null) return ctx.label + ': -';
+                                        if (v >= 0 && v <= 1 && ctx.dataIndex < 6) return ctx.label + ': ' + (v * 100).toFixed(1) + '%';
+                                        return ctx.label + ': ' + (Number(v) === v && v % 1 !== 0 ? v.toFixed(2) : v);
+                                    }
+                                }
+                            }
+                        },
                         scales: { y: { beginAtZero: true, grid: { color: 'rgba(0,0,0,0.06)' } }, x: { grid: { display: false } } }
                     }
                 });
@@ -658,8 +673,23 @@
                 type: 'bar',
                 data: { labels: ['CDI', 'IDI', 'MDI', 'KCI', 'CCI', 'BE', '熵H'], datasets: [{ label: '数值', data: barValues, backgroundColor: CHART_COLORS.slice(0, 7), borderWidth: 1 }] },
                 options: {
-                    responsive: true, maintainAspectRatio: false,
-                    plugins: { legend: { display: false }, tooltip: { callbacks: { label: function (ctx) { var v = ctx.parsed.y; if (v != null && v >= 0 && v <= 1 && ctx.dataIndex < 6) return ctx.label + ': ' + (v * 100).toFixed(1) + '%'; return ctx.label + ': ' + (Number(v) === v && v % 1 !== 0 ? v.toFixed(2) : v); } } } },
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    interaction: { mode: 'index', intersect: false },
+                    plugins: {
+                        legend: { display: false },
+                        tooltip: {
+                            enabled: true,
+                            callbacks: {
+                                label: function (ctx) {
+                                    var v = ctx.parsed && ctx.parsed.y != null ? ctx.parsed.y : (ctx.raw != null ? Number(ctx.raw) : null);
+                                    if (v == null) return ctx.label + ': -';
+                                    if (v >= 0 && v <= 1 && ctx.dataIndex < 6) return ctx.label + ': ' + (v * 100).toFixed(1) + '%';
+                                    return ctx.label + ': ' + (Number(v) === v && v % 1 !== 0 ? v.toFixed(2) : v);
+                                }
+                            }
+                        }
+                    },
                     scales: { y: { beginAtZero: true, grid: { color: 'rgba(0,0,0,0.06)' } }, x: { grid: { display: false } } }
                 }
             });
@@ -679,14 +709,17 @@
                 options: {
                     responsive: true,
                     maintainAspectRatio: false,
+                    interaction: { mode: 'index', intersect: false },
                     plugins: {
                         legend: { display: true, position: 'top' },
                         tooltip: {
+                            enabled: true,
                             callbacks: {
                                 label: function (ctx) {
-                                    var v = ctx.parsed.y;
+                                    var v = ctx.parsed && ctx.parsed.y != null ? ctx.parsed.y : (ctx.raw != null ? Number(ctx.raw) : null);
                                     var label = ctx.dataset.label + ' - ' + ctx.label;
-                                    if (v != null && v >= 0 && v <= 1 && ctx.dataIndex < 6) return label + ': ' + (v * 100).toFixed(1) + '%';
+                                    if (v == null) return label + ': -';
+                                    if (v >= 0 && v <= 1 && ctx.dataIndex < 6) return label + ': ' + (v * 100).toFixed(1) + '%';
                                     return label + ': ' + (Number(v) === v && v % 1 !== 0 ? v.toFixed(2) : v);
                                 }
                             }
