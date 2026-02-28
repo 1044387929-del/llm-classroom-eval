@@ -159,6 +159,15 @@
     <template id="tpl-utterances-box">
         <div class="utterances-box">
             <div class="utterances-title"></div>
+            <div class="utterances-time-range-wrap">
+                <div class="utterances-time-range-label">
+                    <span class="utterances-time-range-value" data-range-text="">时间轴筛选：<span class="range-start">0:00</span> ~ <span class="range-end">0:00</span></span>
+                </div>
+                <div class="utterances-time-range-track">
+                    <input type="range" class="utterances-range utterances-range-start" min="0" max="100" value="0" step="0.1" aria-label="开始时间">
+                    <input type="range" class="utterances-range utterances-range-end" min="0" max="100" value="100" step="0.1" aria-label="结束时间">
+                </div>
+            </div>
             <div class="utterances"></div>
         </div>
     </template>
@@ -206,12 +215,20 @@
         if (el) el.textContent = text == null ? '' : String(text);
     }
 
+    /** 设置 HTML 内容 */
     function setHtml(el, html) {
+        // 参数包括 el 和 html，el 是元素，html 是字符串
+        // 如果 el 为空，则返回
+        // 如果 html 为空，则返回
+        // 如果 html 不为空，则设置 el 的 innerHTML 为 html
         if (el) el.innerHTML = html == null ? '' : html;
     }
 
+    /** 将 Unix 时间戳格式化为 年-月-日 时:分:秒 */
     function formatUnixTimestamp(ts) {
+        // 参数包括 ts，ts 是 Unix 时间戳
         if (ts == null || ts === '') return '';
+        // 
         var n = Number(ts);
         if (isNaN(n)) return String(ts);
         var date = new Date(n * 1000);
@@ -552,10 +569,15 @@
     function renderUtterance(u) {
         var root = cloneTemplate('tpl-utterance');
         if (!root) return null;
+        var startSec = parseTimeToSec(u.time_start);
+        var endSec = parseTimeToSec(u.time_end) || startSec;
+        root.setAttribute('data-start-sec', String(startSec));
+        root.setAttribute('data-end-sec', String(endSec));
         var seq = u.sequence != null ? u.sequence : '';
         var who = escapeHtml(u.speaker_name || '');
         var text = escapeHtml(u.text || '');
-        var tag = u.tag_code ? ' <span class="tag">' + escapeHtml(u.tag_code) + '</span>' : '';
+        var tagColor = colorForBehaviorLabel('f' + (u.tag_code || ''));
+        var tag = u.tag_code ? ' <span class="tag tag-behavior" style="color:' + tagColor + '">' + escapeHtml(u.tag_code) + '</span>' : '';
         var timeStart = escapeHtml(u.time_start || '');
         var timeEnd = escapeHtml(u.time_end || '');
         var timeStr = (timeStart || timeEnd) ? (' <span class="utterance-time">' + timeStart + (timeEnd ? ' ~ ' + timeEnd : '') + '</span>') : '';
@@ -569,16 +591,69 @@
         return root;
     }
 
+    /** 将秒数格式化为 分:秒 或 时:分:秒（用于时间轴显示） */
+    function formatSecToMMSS(sec) {
+        sec = Number(sec) || 0;
+        var h = Math.floor(sec / 3600);
+        var m = Math.floor((sec % 3600) / 60);
+        var s = Math.floor(sec % 60);
+        function pad2(n) { n = Math.max(0, Math.floor(n)); return n < 10 ? '0' + n : '' + n; }
+        if (h > 0) return pad2(h) + ':' + pad2(m) + ':' + pad2(s);
+        return pad2(m) + ':' + pad2(s);
+    }
+
+    /** 渲染发言记录框 */
     function renderUtterancesBox(utterances) {
         if (!utterances || !utterances.length) return null;
         var root = cloneTemplate('tpl-utterances-box');
         if (!root) return null;
-        setText(root.querySelector('.utterances-title'), '发言记录（共 ' + utterances.length + ' 条，框内可滚动查看）');
         var list = root.querySelector('.utterances');
+        var totalSec = 0;
+        utterances.forEach(function (u) {
+            var endSec = parseTimeToSec(u.time_end) || parseTimeToSec(u.time_start);
+            if (endSec > totalSec) totalSec = endSec;
+        });
+        if (totalSec <= 0) totalSec = 1;
+        var rangeStartEl = root.querySelector('.utterances-range-start');
+        var rangeEndEl = root.querySelector('.utterances-range-end');
+        var rangeStartLabel = root.querySelector('.range-start');
+        var rangeEndLabel = root.querySelector('.range-end');
+        rangeStartEl.min = 0;
+        rangeStartEl.max = totalSec;
+        rangeStartEl.value = 0;
+        rangeStartEl.step = 0.1;
+        rangeEndEl.min = 0;
+        rangeEndEl.max = totalSec;
+        rangeEndEl.value = totalSec;
+        rangeEndEl.step = 0.1;
+        rangeStartLabel.textContent = formatSecToMMSS(0);
+        rangeEndLabel.textContent = formatSecToMMSS(totalSec);
+        setText(root.querySelector('.utterances-title'), '发言记录（共 ' + utterances.length + ' 条，框内可滚动查看）');
         utterances.forEach(function (u) {
             var item = renderUtterance(u);
             if (item && list) list.appendChild(item);
         });
+        function applyTimeFilter() {
+            var start = parseFloat(rangeStartEl.value, 10) || 0;
+            var end = parseFloat(rangeEndEl.value, 10) || totalSec;
+            if (start > end) { start = end; rangeStartEl.value = start; }
+            if (end < start) { end = start; rangeEndEl.value = end; }
+            rangeStartLabel.textContent = formatSecToMMSS(start);
+            rangeEndLabel.textContent = formatSecToMMSS(end);
+            var items = list.querySelectorAll('.utterance');
+            items.forEach(function (item) {
+                var uStart = parseFloat(item.getAttribute('data-start-sec'), 10) || 0;
+                var uEnd = parseFloat(item.getAttribute('data-end-sec'), 10) || uStart;
+                var visible = uStart < end && uEnd > start;
+                item.style.display = visible ? '' : 'none';
+            });
+            list.scrollTop = 0;
+        }
+        rangeStartEl.addEventListener('input', applyTimeFilter);
+        rangeStartEl.addEventListener('change', applyTimeFilter);
+        rangeEndEl.addEventListener('input', applyTimeFilter);
+        rangeEndEl.addEventListener('change', applyTimeFilter);
+        applyTimeFilter();
         return root;
     }
 

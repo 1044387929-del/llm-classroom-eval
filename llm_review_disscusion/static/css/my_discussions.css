@@ -857,6 +857,84 @@ body.page-my-discussions .site-footer {
     border-bottom: 1px solid #dee2e6;
 }
 
+/* 时间轴横向拖动筛选 */
+.discussion-detail-page .utterances-box .utterances-time-range-wrap {
+    padding: 12px 18px;
+    background: #f0f2f5;
+    border-bottom: 1px solid #dee2e6;
+}
+.discussion-detail-page .utterances-box .utterances-time-range-label {
+    font-size: 13px;
+    color: #495057;
+    margin-bottom: 8px;
+}
+.discussion-detail-page .utterances-box .utterances-time-range-value .range-start,
+.discussion-detail-page .utterances-box .utterances-time-range-value .range-end {
+    font-weight: 600;
+    color: #0d6efd;
+}
+.discussion-detail-page .utterances-box .utterances-time-range-track {
+    position: relative;
+    height: 28px;
+    display: flex;
+    align-items: center;
+}
+.discussion-detail-page .utterances-box .utterances-time-range-track .utterances-range {
+    position: absolute;
+    left: 0;
+    width: 100%;
+    height: 20px;
+    margin: 0;
+    -webkit-appearance: none;
+    appearance: none;
+    background: transparent;
+    pointer-events: none;
+}
+.discussion-detail-page .utterances-box .utterances-time-range-track .utterances-range-start {
+    z-index: 2;
+    pointer-events: auto;
+}
+.discussion-detail-page .utterances-box .utterances-time-range-track .utterances-range-end {
+    z-index: 1;
+    pointer-events: auto;
+}
+.discussion-detail-page .utterances-box .utterances-time-range-track .utterances-range::-webkit-slider-runnable-track {
+    height: 6px;
+    background: #dee2e6;
+    border-radius: 3px;
+}
+.discussion-detail-page .utterances-box .utterances-time-range-track .utterances-range::-moz-range-track {
+    height: 6px;
+    background: #dee2e6;
+    border-radius: 3px;
+}
+.discussion-detail-page .utterances-box .utterances-time-range-track .utterances-range::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 18px;
+    height: 18px;
+    border-radius: 50%;
+    background: #0d6efd;
+    border: 2px solid #fff;
+    box-shadow: 0 1px 3px rgba(0,0,0,0.2);
+    cursor: grab;
+    pointer-events: auto;
+    margin-top: -6px;
+}
+.discussion-detail-page .utterances-box .utterances-time-range-track .utterances-range::-moz-range-thumb {
+    width: 18px;
+    height: 18px;
+    border-radius: 50%;
+    background: #0d6efd;
+    border: 2px solid #fff;
+    box-shadow: 0 1px 3px rgba(0,0,0,0.2);
+    cursor: grab;
+    pointer-events: auto;
+}
+.discussion-detail-page .utterances-box .utterances-time-range-track .utterances-range:active {
+    cursor: grabbing;
+}
+
 .discussion-detail-page .utterances-box .utterances {
     max-height: 55vh;
     overflow-y: auto;
@@ -899,6 +977,11 @@ body.page-my-discussions .site-footer {
     font-size: 14px;
     color: #6c757d;
     margin-right: 4px;
+}
+
+.utterance .tag.tag-behavior {
+    font-weight: 600;
+    /* 颜色由 inline style 根据行为类型分布图颜色设置 */
 }
 
 .utterance .utterance-time {
