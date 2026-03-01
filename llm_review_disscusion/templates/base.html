@@ -40,6 +40,7 @@
         var drawer = document.getElementById('docsDrawer');
         var bodyEl = document.getElementById('docsDrawerBody');
         var closeBtn = document.getElementById('docsDrawerClose');
+        var STORAGE_KEY = 'floatDocsBtnPos';
         function openDocs() {
             if (overlay) { overlay.classList.add('docs-drawer-open'); overlay.setAttribute('aria-hidden', 'false'); }
             if (drawer) { drawer.classList.add('docs-drawer-open'); drawer.setAttribute('aria-hidden', 'false'); }
@@ -51,7 +52,84 @@
             if (drawer) { drawer.classList.remove('docs-drawer-open'); drawer.setAttribute('aria-hidden', 'true'); }
             document.body.classList.remove('docs-drawer-body-open');
         }
-        if (btn) btn.addEventListener('click', function (e) { e.preventDefault(); openDocs(); });
+        function applySavedPosition() {
+            if (!btn) return;
+            try {
+                var s = localStorage.getItem(STORAGE_KEY);
+                if (s) {
+                    var pos = JSON.parse(s);
+                    if (typeof pos.left === 'number' && typeof pos.top === 'number') {
+                        btn.style.left = pos.left + 'px';
+                        btn.style.top = pos.top + 'px';
+                        btn.style.right = 'auto';
+                        btn.style.bottom = 'auto';
+                    }
+                }
+            } catch (e) {}
+        }
+        function makeDraggable() {
+            if (!btn) return;
+            var startX, startY, startLeft, startTop, dragged;
+            function getPos(e) {
+                return e.touches ? { x: e.touches[0].clientX, y: e.touches[0].clientY } : { x: e.clientX, y: e.clientY };
+            }
+            function onStart(e) {
+                e.preventDefault();
+                var r = btn.getBoundingClientRect();
+                startLeft = r.left;
+                startTop = r.top;
+                startX = getPos(e).x;
+                startY = getPos(e).y;
+                dragged = false;
+            }
+            function onMove(e) {
+                e.preventDefault();
+                var p = getPos(e);
+                var dx = p.x - startX, dy = p.y - startY;
+                if (Math.abs(dx) > 4 || Math.abs(dy) > 4) dragged = true;
+                var w = btn.offsetWidth, h = btn.offsetHeight;
+                var left = Math.max(0, Math.min(window.innerWidth - w, startLeft + dx));
+                var top = Math.max(0, Math.min(window.innerHeight - h, startTop + dy));
+                btn.style.left = left + 'px';
+                btn.style.top = top + 'px';
+                btn.style.right = 'auto';
+                btn.style.bottom = 'auto';
+                startLeft = left;
+                startTop = top;
+                startX = p.x;
+                startY = p.y;
+            }
+            function onEnd() {
+                if (dragged) {
+                    try {
+                        var left = parseInt(btn.style.left, 10), top = parseInt(btn.style.top, 10);
+                        if (!isNaN(left) && !isNaN(top)) localStorage.setItem(STORAGE_KEY, JSON.stringify({ left: left, top: top }));
+                    } catch (e) {}
+                }
+                document.removeEventListener('mousemove', onMove);
+                document.removeEventListener('mouseup', onEnd);
+                document.removeEventListener('touchmove', onMove, { passive: false });
+                document.removeEventListener('touchend', onEnd);
+            }
+            btn.addEventListener('mousedown', function (e) {
+                if (e.button !== 0) return;
+                onStart(e);
+                document.addEventListener('mousemove', onMove);
+                document.addEventListener('mouseup', onEnd);
+            });
+            btn.addEventListener('touchstart', function (e) {
+                onStart(e);
+                document.addEventListener('touchmove', onMove, { passive: false });
+                document.addEventListener('touchend', onEnd);
+            }, { passive: false });
+            btn.addEventListener('click', function (e) {
+                e.preventDefault();
+                if (dragged) { e.stopPropagation(); return; }
+                openDocs();
+            });
+        }
+        applySavedPosition();
+        makeDraggable();
         if (closeBtn) closeBtn.addEventListener('click', closeDocs);
         if (overlay) overlay.addEventListener('click', closeDocs);
         document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && drawer && drawer.classList.contains('docs-drawer-open')) closeDocs(); });

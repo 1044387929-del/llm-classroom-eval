@@ -94,12 +94,14 @@ body {
     color: #67788d;
 }
 
-/* 悬浮圆形发光按钮：点击后从右侧弹出参考文档卡片 */
+/* 悬浮圆形发光按钮：点击后从右侧弹出参考文档卡片，置于最高层且可拖动 */
 .float-docs-btn {
     position: fixed;
     right: 28px;
     bottom: 28px;
-    z-index: 999;
+    z-index: 9999;
+    user-select: none;
+    -webkit-user-select: none;
     width: 56px;
     height: 56px;
     display: flex;
@@ -139,11 +141,11 @@ body {
     text-shadow: 0 1px 2px rgba(0, 0, 0, 0.15);
 }
 
-/* 右侧遮罩：点击关闭 */
+/* 右侧遮罩：点击关闭（z-index 高于浮标以便覆盖） */
 .docs-drawer-overlay {
     position: fixed;
     inset: 0;
-    z-index: 2000;
+    z-index: 10000;
     background: rgba(0, 0, 0, 0.4);
     opacity: 0;
     visibility: hidden;
@@ -165,7 +167,7 @@ body.docs-drawer-body-open {
     top: 0;
     right: 0;
     bottom: 0;
-    z-index: 2001;
+    z-index: 10001;
     width: 100%;
     max-width: 520px;
     background: #fff;
