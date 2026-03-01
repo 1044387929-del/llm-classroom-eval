@@ -31,7 +31,7 @@ class CustomUserCreateSerializer(DjoserUserCreateSerializer):
 
 
 class UserSerializer(DjoserUserSerializer):
-    """当前用户：含 user_type、display_name；学生时跨表返回班级、组号、组内号及任课教师"""
+    """当前用户：含 user_type、display_name；学生时跨表返回班级、组号、组内号及任课教师；教师时跨表返回任教班级及科目"""
     user_type = serializers.CharField(read_only=True)
     display_name = serializers.SerializerMethodField(read_only=True)
     student_class_id = serializers.SerializerMethodField(read_only=True)
@@ -39,12 +39,14 @@ class UserSerializer(DjoserUserSerializer):
     group_id = serializers.SerializerMethodField(read_only=True)
     group_inner_id = serializers.SerializerMethodField(read_only=True)
     teachers = serializers.SerializerMethodField(read_only=True)
+    teaching_classes_subjects = serializers.SerializerMethodField(read_only=True)
 
     class Meta(DjoserUserSerializer.Meta):
         model = User
         fields = (
             'id', 'username', 'email', 'user_type', 'display_name',
             'student_class_id', 'student_class_name', 'group_id', 'group_inner_id', 'teachers',
+            'teaching_classes_subjects',
             'is_staff', 'is_active', 'date_joined'
         )
 
@@ -100,12 +102,31 @@ class UserSerializer(DjoserUserSerializer):
         try:
             # 按班级的 class_id 字段匹配，避免 db_column 与主键混用导致查不到
             class_id: str = s.school_class.class_id
-            # print(class_id)
             qs = ClassTeacher.objects.filter(school_class__class_id=class_id).select_related('teacher')
-            # print(qs)
             return [
                 {'teacher_id': ct.teacher.teacher_id, 'teacher_name': ct.teacher.teacher_name,
                 'subject': ct.subject}
+                for ct in qs
+            ]
+        except Exception:
+            return []
+
+    def get_teaching_classes_subjects(self, obj):
+        """
+        获取教师任教班级及科目列表（ClassTeacher 表通过 teacher_id 关联 Teacher）
+        """
+        if not obj or getattr(obj, 'user_type', None) != 'teacher':
+            return []
+        try:
+            qs = ClassTeacher.objects.filter(
+                teacher__teacher_id=obj.username
+            ).select_related('school_class').order_by('school_class__class_id')
+            return [
+                {
+                    'class_id': ct.school_class.class_id,
+                    'class_name': ct.school_class.class_name,
+                    'subject': ct.subject,
+                }
                 for ct in qs
             ]
         except Exception:

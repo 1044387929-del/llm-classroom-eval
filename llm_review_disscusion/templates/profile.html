@@ -25,6 +25,12 @@
                 <ul class="profile-teachers" id="profileTeachersList"></ul>
             </span>
         </li>
+        <li id="profileRowTeaching">
+            <span class="label">任教班级及科目</span>
+            <span class="value">
+                <ul class="profile-teaching" id="profileTeachingList"></ul>
+            </span>
+        </li>
         <li><span class="label">邮箱</span><span class="value" id="profileEmail">—</span></li>
         <li><span class="label">加入时间</span><span class="value" id="profileDate">—</span></li>
     </ul>
@@ -91,14 +97,17 @@
                 document.getElementById('profileUsername').textContent = data.username || '—';
                 document.getElementById('profileType').textContent = data.user_type === 'teacher' ? '教师' : data.user_type === 'student' ? '学生' : (data.user_type || '—');
                 var isStudent = data.user_type === 'student';
+                var isTeacher = data.user_type === 'teacher';
                 var rowClass = document.getElementById('profileRowClass');
                 var rowGroup = document.getElementById('profileRowGroup');
                 var rowInner = document.getElementById('profileRowInner');
                 var rowTeachers = document.getElementById('profileRowTeachers');
+                var rowTeaching = document.getElementById('profileRowTeaching');
                 if (rowClass) rowClass.style.display = isStudent && (data.student_class_name != null || data.student_class_id != null) ? 'flex' : 'none';
                 if (rowGroup) rowGroup.style.display = isStudent && data.group_id != null ? 'flex' : 'none';
                 if (rowInner) rowInner.style.display = isStudent && data.group_inner_id != null ? 'flex' : 'none';
                 if (rowTeachers) rowTeachers.style.display = isStudent && data.teachers && data.teachers.length > 0 ? 'flex' : 'none';
+                if (rowTeaching) rowTeaching.style.display = isTeacher && data.teaching_classes_subjects && data.teaching_classes_subjects.length > 0 ? 'flex' : 'none';
 
                 document.getElementById('profileClass').textContent = (data.student_class_name || data.student_class_id || '—') + (data.student_class_id && data.student_class_name ? '（' + data.student_class_id + '）' : '');
                 document.getElementById('profileGroupId').textContent = data.group_id != null ? String(data.group_id) : '—';
@@ -113,6 +122,16 @@
                             '<span class="t-id">' + (t.teacher_id || '') + '</span>' +
                             '<span class="t-subject">' + (t.subject || '') + '</span>';
                         listTeachers.appendChild(li);
+                    });
+                }
+                var listTeaching = document.getElementById('profileTeachingList');
+                if (listTeaching && isTeacher && data.teaching_classes_subjects && data.teaching_classes_subjects.length > 0) {
+                    listTeaching.innerHTML = '';
+                    data.teaching_classes_subjects.forEach(function (item) {
+                        var li = document.createElement('li');
+                        var txt = (item.class_name || item.class_id || '—') + (item.class_id ? '（' + item.class_id + '）' : '') + ' · ' + (item.subject || '—');
+                        li.textContent = txt;
+                        listTeaching.appendChild(li);
                     });
                 }
                 document.getElementById('profileEmail').textContent = data.email || '—';
