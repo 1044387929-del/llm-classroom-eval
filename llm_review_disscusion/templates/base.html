@@ -23,9 +23,9 @@
         {% include 'includes/footer.html' %}
     </footer>
     <!-- 隐私保护协议按钮（绿色） -->
-    <a href="javascript:void(0)" class="float-docs-btn float-privacy-btn" id="floatPrivacyBtn" title="隐私保护协议" style="background: linear-gradient(145deg, #10b981 0%, #059669 100%); box-shadow: 0 0 0 0 rgba(16,185,129,0.5), 0 0 20px 4px rgba(16,185,129,0.35), 0 4px 14px rgba(16,185,129,0.4);"><span class="float-docs-btn-icon">隐</span></a>
+    <a href="javascript:void(0)" class="float-docs-btn float-privacy-btn" id="floatPrivacyBtn" title="隐私保护协议" style="background: linear-gradient(145deg, #10b981 0%, #059669 100%); box-shadow: 0 0 0 0 rgba(16,185,129,0.5), 0 0 20px 4px rgba(16,185,129,0.35), 0 4px 14px rgba(16,185,129,0.4);"><span class="float-docs-btn-icon">隐私</span></a>
     <!-- 参考文档按钮 -->
-    <a href="javascript:void(0)" class="float-docs-btn" id="floatDocsBtn" title="参考文档"><span class="float-docs-btn-icon">文</span></a>
+    <a href="javascript:void(0)" class="float-docs-btn" id="floatDocsBtn" title="参考文档"><span class="float-docs-btn-icon">文档</span></a>
     <!-- 隐私保护协议遮罩 -->
     <div class="docs-drawer-overlay privacy-drawer-overlay" id="privacyDrawerOverlay" aria-hidden="true"></div>
     <div class="docs-drawer privacy-drawer" id="privacyDrawer" aria-hidden="true">
@@ -274,7 +274,17 @@
                         var typeLabel = data.user_type === 'teacher' ? '教师' : data.user_type === 'student' ? '学生' : '';
                         var name = data.display_name || '';
                         var idOrUser = data.username || '用户';
-                        headerUser.textContent = (name ? name + ' ' : '') + idOrUser + (typeLabel ? '（' + typeLabel + '）' : '');
+                        headerUser.innerHTML = '';
+                        if (data.avatar_url) {
+                            var img = document.createElement('img');
+                            img.src = data.avatar_url;
+                            img.alt = '';
+                            img.className = 'header-user-avatar';
+                            headerUser.appendChild(img);
+                        }
+                        var span = document.createElement('span');
+                        span.textContent = (name ? name + ' ' : '') + idOrUser + (typeLabel ? '（' + typeLabel + '）' : '');
+                        headerUser.appendChild(span);
                         window.CURRENT_USER_TYPE = data.user_type || 'student';
                     }
                 }).catch(function () { if (headerUser) headerUser.textContent = '用户'; });

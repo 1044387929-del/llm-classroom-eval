@@ -760,6 +760,33 @@ body.page-my-discussions .site-footer {
     color: #495057;
 }
 
+/* 筛选区头像卡片：严禁超出 */
+.collapsible-participants-list .filter-participant-avatar-card {
+    display: inline-flex !important;
+    width: 32px !important;
+    height: 32px !important;
+    min-width: 32px;
+    max-width: 32px;
+    border: 1px solid #dee2e6;
+    border-radius: 8px;
+    overflow: hidden !important;
+    box-sizing: border-box !important;
+    flex-shrink: 0 !important;
+}
+
+.collapsible-participants-list .filter-participant-avatar-card .filter-participant-avatar {
+    width: 32px !important;
+    height: 32px !important;
+    max-width: 32px !important;
+    max-height: 32px !important;
+    min-width: 0 !important;
+    min-height: 0 !important;
+    display: block !important;
+    object-fit: cover !important;
+    border-radius: 0;
+    margin: 0 !important;
+}
+
 .collapsible-participants-list .participants-filter-checkbox {
     display: inline-flex;
     align-items: center;
@@ -816,6 +843,36 @@ body.page-my-discussions .site-footer {
     font-size: 15px;
     color: #6c757d;
     margin: 0 0 14px 0;
+}
+
+/* 教师头像卡片：固定小尺寸，严禁超出（!important 覆盖缓存/全局样式） */
+.discussion-detail-page .detail-teacher-avatar-card {
+    display: inline-block !important;
+    width: 48px !important;
+    height: 48px !important;
+    min-width: 48px;
+    max-width: 48px;
+    padding: 0 !important;
+    border: 1px solid #dee2e6;
+    border-radius: 12px;
+    overflow: hidden !important;
+    box-sizing: border-box !important;
+    vertical-align: middle;
+    margin-right: 10px;
+}
+
+.discussion-detail-page .detail-teacher-avatar-card .detail-meta-teacher-avatar,
+.my-discussions-wrapper.discussion-detail-page .detail-meta-teacher-avatar {
+    width: 48px !important;
+    height: 48px !important;
+    max-width: 48px !important;
+    max-height: 48px !important;
+    min-width: 0 !important;
+    min-height: 0 !important;
+    display: block !important;
+    object-fit: cover !important;
+    border-radius: 0;
+    margin: 0 !important;
 }
 
 .discussion-detail-page .detail-basic .basic-info,
@@ -1116,7 +1173,36 @@ body.page-my-discussions .site-footer {
 }
 
 .utterance-main {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
     margin-bottom: 4px;
+}
+
+/* 发言记录行内头像：小卡片限制尺寸 */
+.utterance-avatar-card {
+    display: inline-flex !important;
+    width: 28px !important;
+    height: 28px !important;
+    min-width: 28px;
+    max-width: 28px;
+    flex-shrink: 0;
+    border: 1px solid #dee2e6;
+    border-radius: 8px;
+    overflow: hidden !important;
+    box-sizing: border-box !important;
+}
+
+.utterance-avatar-card .utterance-avatar,
+.utterance-main .utterance-avatar-card img {
+    width: 28px !important;
+    height: 28px !important;
+    max-width: 28px !important;
+    max-height: 28px !important;
+    min-width: 0 !important;
+    min-height: 0 !important;
+    display: block !important;
+    object-fit: cover !important;
 }
 
 .utterance .utterance-seq {
@@ -1234,10 +1320,43 @@ body.page-my-discussions .site-footer {
 }
 
 .discussion-detail-page .participant-head {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px 8px;
     font-size: 17px;
     font-weight: 600;
     color: #182235;
     margin-bottom: 10px;
+}
+
+/* 个人表现卡片内头像：用卡片限制尺寸，严禁超出（!important 覆盖缓存/全局样式） */
+.discussion-detail-page .participant-avatar-card,
+.my-discussions-wrapper.discussion-detail-page .participant-avatar-card {
+    display: inline-flex !important;
+    width: 48px !important;
+    height: 48px !important;
+    min-width: 48px;
+    max-width: 48px;
+    border: 1px solid #dee2e6;
+    border-radius: 12px;
+    overflow: hidden !important;
+    box-sizing: border-box !important;
+    flex-shrink: 0 !important;
+}
+
+.discussion-detail-page .participant-avatar-card .participant-avatar,
+.my-discussions-wrapper.discussion-detail-page .participant-avatar-card .participant-avatar,
+.my-discussions-wrapper.discussion-detail-page .participant-head img.participant-avatar {
+    width: 48px !important;
+    height: 48px !important;
+    max-width: 48px !important;
+    max-height: 48px !important;
+    min-width: 0 !important;
+    min-height: 0 !important;
+    display: block !important;
+    object-fit: cover !important;
+    border-radius: 0;
 }
 
 .discussion-detail-page .participant-inner-id {
@@ -1398,4 +1517,26 @@ body.page-my-discussions .site-footer {
 
 .discussion-detail-page .participant-speech-rates-chart canvas {
     max-width: 100%;
+}
+
+/* 详情页头像兜底：任何情况下图片不得超出卡片（防缓存/全局 img 样式干扰） */
+.discussion-detail-page .detail-teacher-avatar-card img,
+.discussion-detail-page .participant-avatar-card img,
+.my-discussions-wrapper.discussion-detail-page .participant-head .participant-avatar-card img {
+    width: 48px !important;
+    height: 48px !important;
+    max-width: 48px !important;
+    max-height: 48px !important;
+    min-width: 0 !important;
+    min-height: 0 !important;
+    object-fit: cover !important;
+}
+.collapsible-participants-list .filter-participant-avatar-card img {
+    width: 32px !important;
+    height: 32px !important;
+    max-width: 32px !important;
+    max-height: 32px !important;
+    min-width: 0 !important;
+    min-height: 0 !important;
+    object-fit: cover !important;
 }

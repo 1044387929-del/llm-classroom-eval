@@ -7,7 +7,7 @@
 
 <!-- 引入讨论详情页的样式 -->
 {% block extra_css %}
-<link rel="stylesheet" href="{% static 'css/my_discussions.css' %}">
+<link rel="stylesheet" href="{% static 'css/my_discussions.css' %}?v=3">
 {% endblock %}
 
 <!-- 讨论详情页的内容 -->
@@ -110,6 +110,7 @@
         <div class="participant-card collapsible-section" data-collapsed="false" data-student-id="">
             <!-- 个人表现卡片头部 -->
             <div class="participant-head collapsible-header">
+                <span class="participant-avatar-card"><img src="" alt="" class="participant-avatar"></span>
                 <!-- 姓名、学号、性别 -->
                 <span class="participant-name"></span>
                 <span class="participant-inner-id-el"></span>
@@ -302,7 +303,8 @@
         if (d.teacher_name) metaParts.push('教师：' + d.teacher_name);
         if (d.participant_count != null && d.participant_count !== '') metaParts.push(d.participant_count + ' 人');
         if (d.total_utterances != null && d.total_utterances !== '') metaParts.push(d.total_utterances + ' 条发言');
-        setText(metaEl, metaParts.join(' · '));
+        var metaHtml = (d.teacher_avatar_url ? '<span class="detail-teacher-avatar-card"><img src="' + escapeHtml(d.teacher_avatar_url) + '" alt="" class="detail-meta-teacher-avatar"></span> ' : '') + escapeHtml(metaParts.join(' · '));
+        setHtml(metaEl, metaHtml);
         var rowTpl = document.getElementById('tpl-basic-info-row');
         if (rowTpl && rowTpl.content && dlEl) {
             BASIC_INFO_KEYS.forEach(function (item) {
@@ -424,6 +426,12 @@
         var gender = p.gender || '';
         root.setAttribute('data-student-id', sid);
         root.setAttribute('data-participant-index', String(idx));
+        var avatarCard = root.querySelector('.participant-avatar-card');
+        var avatarImg = root.querySelector('.participant-avatar');
+        if (avatarCard && avatarImg) {
+            if (p.avatar_url) { avatarImg.src = p.avatar_url; avatarImg.alt = name; avatarCard.style.display = ''; }
+            else avatarCard.style.display = 'none';
+        }
         setText(root.querySelector('.participant-name'), name);
         var innerIdEl = root.querySelector('.participant-inner-id-el');
         if (innerIdEl) {
@@ -551,9 +559,10 @@
                 participants.forEach(function (p, idx) {
                     var name = escapeHtml(p.student_name || p.speaker_name || '未命名');
                     var sid = p.student_id || '';
+                    var avatarPart = (p.avatar_url ? '<span class="filter-participant-avatar-card"><img src="' + escapeHtml(p.avatar_url) + '" alt="" class="filter-participant-avatar"></span> ' : '');
                     var label = document.createElement('label');
                     label.className = 'participants-filter-checkbox';
-                    label.innerHTML = '<input type="checkbox" class="filter-participant-cb" data-student-id="' + escapeHtml(String(sid)) + '" data-participant-index="' + idx + '" checked /> ' + name + (sid ? ' ' + escapeHtml(String(sid)) : '');
+                    label.innerHTML = '<input type="checkbox" class="filter-participant-cb" data-student-id="' + escapeHtml(String(sid)) + '" data-participant-index="' + idx + '" checked /> ' + avatarPart + name + (sid ? ' ' + escapeHtml(String(sid)) : '');
                     filterArea.appendChild(label);
                 });
             } else {
@@ -567,24 +576,44 @@
         return root;
     }
 
-    function renderUtterance(u) {
+    function renderUtterance(u, speakerToAvatar) {
+        // 该函数用于渲染发言记录框中的单条发言记录
+        // root是发言记录框的模板
         var root = cloneTemplate('tpl-utterance');
         if (!root) return null;
+        // 获取发言记录的开始时间和结束时间
         var startSec = parseTimeToSec(u.time_start);
+        // 如果结束时间不存在，则使用开始时间
         var endSec = parseTimeToSec(u.time_end) || startSec;
+        // 设置发言记录的开始时间和结束时间
         root.setAttribute('data-start-sec', String(startSec));
         root.setAttribute('data-end-sec', String(endSec));
+        // 获取发言记录的序号
         var seq = u.sequence != null ? u.sequence : '';
+        // 获取发言记录的发言人姓名
         var who = escapeHtml(u.speaker_name || '');
+        // 获取发言记录的文本
         var text = escapeHtml(u.text || '');
+        // 获取发言记录的标签颜色
         var tagColor = colorForBehaviorLabel('f' + (u.tag_code || ''));
+        // 获取发言记录的标签
         var tag = u.tag_code ? ' <span class="tag tag-behavior" style="color:' + tagColor + '">' + escapeHtml(u.tag_code) + '</span>' : '';
+        // 获取发言记录的开始时间和结束时间
         var timeStart = escapeHtml(u.time_start || '');
+        // 获取发言记录的结束时间
         var timeEnd = escapeHtml(u.time_end || '');
+        // 获取发言记录的开始时间和结束时间的时间字符串
         var timeStr = (timeStart || timeEnd) ? (' <span class="utterance-time">' + timeStart + (timeEnd ? ' ~ ' + timeEnd : '') + '</span>') : '';
-        var mainHtml = (seq !== '' ? '<span class="utterance-seq">' + seq + '</span> ' : '') + '<span class="speaker">' + who + '</span>' + tag + timeStr + ': ' + text;
+        // 获取发言记录的发言人头像URL
+        var avatarUrl = (speakerToAvatar && u.speaker_name && speakerToAvatar[u.speaker_name]) ? speakerToAvatar[u.speaker_name] : null;
+        // 获取发言记录的发言人头像部分
+        var avatarPart = avatarUrl ? '<span class="utterance-avatar-card"><img src="' + escapeHtml(avatarUrl) + '" alt="" class="utterance-avatar"></span> ' : '';
+        // 获取发言记录的主要HTML
+        var mainHtml = avatarPart + (seq !== '' ? '<span class="utterance-seq">' + seq + '</span> ' : '') + '<span class="speaker">' + who + '</span>' + tag + timeStr + ': ' + text;
         setHtml(root.querySelector('.utterance-main'), mainHtml);
+        // 获取发言记录的备注原因
         var reasonEl = root.querySelector('.annotation-reason');
+        // 如果备注原因存在，则设置备注原因
         if (reasonEl) {
             if (u.annotation_reason != null && u.annotation_reason !== '') { setText(reasonEl, u.annotation_reason); reasonEl.style.display = ''; reasonEl.classList.add('annotation-reason'); }
             else reasonEl.style.display = 'none';
@@ -603,12 +632,28 @@
         return pad2(m) + ':' + pad2(s);
     }
 
+    /** 根据参与者列表生成 发言人姓名 -> 头像 URL 的映射 */
+    function buildSpeakerToAvatar(participants) {
+        var map = {};
+        // 如果参与者列表不存在，则返回空映射
+        if (!participants || !participants.length) return map;
+        // 遍历参与者列表
+        participants.forEach(function (p) {
+            // 获取参与者姓名
+            var name = (p.speaker_name || p.student_name || '').trim();
+            // 如果参与者姓名存在，且参与者头像URL存在，则将参与者姓名和头像URL添加到映射中
+            if (name && p.avatar_url) map[name] = p.avatar_url;
+        });
+        return map;
+    }
+
     /** 渲染发言记录框 */
-    function renderUtterancesBox(utterances) {
+    function renderUtterancesBox(utterances, participants) {
         if (!utterances || !utterances.length) return null;
         var root = cloneTemplate('tpl-utterances-box');
         if (!root) return null;
         var list = root.querySelector('.utterances');
+        var speakerToAvatar = buildSpeakerToAvatar(participants || []);
         var totalSec = 0;
         utterances.forEach(function (u) {
             var endSec = parseTimeToSec(u.time_end) || parseTimeToSec(u.time_start);
@@ -631,7 +676,7 @@
         rangeEndLabel.textContent = formatSecToMMSS(totalSec);
         setText(root.querySelector('.utterances-title'), '发言记录（共 ' + utterances.length + ' 条，框内可滚动查看）');
         utterances.forEach(function (u) {
-            var item = renderUtterance(u);
+            var item = renderUtterance(u, speakerToAvatar);
             if (item && list) list.appendChild(item);
         });
         function applyTimeFilter() {
@@ -659,6 +704,9 @@
     }
 
     function renderParticipantCharts(participants) {
+        // 该函数用于渲染参与者图表
+        // participants是参与者列表
+        // 如果参与者列表不存在，则返回
         if (typeof Chart === 'undefined' || !participants || !participants.length) return;
         var barLabels = ['CDI', 'IDI', 'MDI', 'KCI', 'CCI', 'BE', '熵H'];
         var pieLabels = ['fR', 'fCH', 'fB', 'fCA', 'fIRE', 'fIB', 'fRD', 'fC', 'fE', 'fG'];
@@ -708,6 +756,7 @@
     }
 
     function renderSpeechRatesCharts(participants) {
+        // 该函数用于渲染参与者语速图表
         if (typeof Chart === 'undefined' || !participants || !participants.length) return;
         participants.forEach(function (p, idx) {
             var sr = p.speech_rates;
@@ -968,7 +1017,7 @@
         if (groupSection) { groupSection.setAttribute('data-detail-section', 'group'); contentEl.appendChild(groupSection); }
         var participantsList = renderParticipantsList(d.participants || []);
         if (participantsList) { participantsList.setAttribute('data-detail-section', 'participants'); contentEl.appendChild(participantsList); }
-        var utterancesBox = renderUtterancesBox(utterances);
+        var utterancesBox = renderUtterancesBox(utterances, d.participants);
         if (utterancesBox) { utterancesBox.setAttribute('data-detail-section', 'utterances'); contentEl.appendChild(utterancesBox); }
 
         var tocListEl = document.getElementById('detailTocList');

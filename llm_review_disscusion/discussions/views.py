@@ -13,6 +13,7 @@ from datetime import timedelta
 
 from .models import Discussion, Utterance, Participant, BrowseHistory
 from school.models import Student, Teacher, ClassTeacher
+from accounts.models import User
 
 # Discussion 表字段（用于序列化）；教师、对话记录、参与者通过关联模型带出
 DISCUSSION_FIELDS = [
@@ -182,6 +183,27 @@ class StudentMyDiscussionsAPIView(APIView):
         })
 
 
+def _get_avatar_url(request, username):
+    """根据学号/工号返回对应用户头像的完整 URL，无则返回默认头像 URL。"""
+    if not username:
+        default_path = getattr(settings, 'AVATAR_DEFAULT_PATH', 'avatars/dog_head.png')
+        url = (getattr(settings, 'MEDIA_URL', '/media/') or '/media/').rstrip('/') + '/' + default_path.lstrip('/')
+        return request.build_absolute_uri(url) if request else url
+    user = User.objects.filter(username=username).first()
+    if user and getattr(user, 'avatar', None) and user.avatar:
+        return request.build_absolute_uri(user.avatar.url) if request else user.avatar.url
+    default_path = getattr(settings, 'AVATAR_DEFAULT_PATH', 'avatars/dog_head.png')
+    url = (getattr(settings, 'MEDIA_URL', '/media/') or '/media/').rstrip('/') + '/' + default_path.lstrip('/')
+    return request.build_absolute_uri(url) if request else url
+
+
+def _discussion_detail_add_avatar_urls(request, discussion_dict):
+    """为讨论详情中的教师与每位参与者补充头像 URL（原地修改 discussion_dict）。"""
+    discussion_dict['teacher_avatar_url'] = _get_avatar_url(request, discussion_dict.get('teacher_id'))
+    for p in discussion_dict.get('participants') or []:
+        p['avatar_url'] = _get_avatar_url(request, p.get('student_id'))
+
+
 def _participant_to_dict(p):
     """将 Participant 转为字典：id（用于教师 PATCH 更新评价/建议）+ 个人表现指标 + 关联 Student 的学号、姓名、性别。"""
     out = {f: getattr(p, f) for f in PARTICIPANT_FIELDS}
@@ -270,9 +292,11 @@ class StudentDiscussionDetailAPIView(APIView):
                 'browsed_at': timezone.now(),
             },
         )
+        disc = _discussion_to_dict(d, teacher_map)
+        _discussion_detail_add_avatar_urls(request, disc)
         return Response({
             "student": student_segment,
-            "discussion": _discussion_to_dict(d, teacher_map),
+            "discussion": disc,
         })
 
 
@@ -507,9 +531,11 @@ class TeacherDiscussionDetailAPIView(APIView):
                 'browsed_at': timezone.now(),
             },
         )
+        disc = _discussion_to_dict(d, teacher_map=None)
+        _discussion_detail_add_avatar_urls(request, disc)
         return Response({
             "teacher": {"teacher_id": teacher.teacher_id, "teacher_name": getattr(teacher, "teacher_name", None)},
-            "discussion": _discussion_to_dict(d, teacher_map=None),
+            "discussion": disc,
         })
 
     def patch(self, request, discussion_id):
@@ -546,9 +572,11 @@ class TeacherDiscussionDetailAPIView(APIView):
                 if 'teacher_suggestion' in item:
                     part.teacher_suggestion = item.get('teacher_suggestion') or ''
                 part.save(update_fields=['teacher_evaluation', 'teacher_suggestion'])
+        disc = _discussion_to_dict(d, teacher_map=None)
+        _discussion_detail_add_avatar_urls(request, disc)
         return Response({
             "teacher": {"teacher_id": teacher.teacher_id, "teacher_name": getattr(teacher, "teacher_name", None)},
-            "discussion": _discussion_to_dict(d, teacher_map=None),
+            "discussion": disc,
         })
 
 
