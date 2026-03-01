@@ -27,3 +27,5 @@ csv_to_accounts.py
 export_table_to_csv.py
 
 StudentManagement/
+
+fake.ipynb

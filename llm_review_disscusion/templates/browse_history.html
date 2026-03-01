@@ -52,42 +52,48 @@
     color: inherit;
 }
 .browse-history-item .bh-subject {
-    font-size: 16px;
+    font-size: 14px;
     font-weight: 600;
     color: #182235;
     margin-bottom: 10px;
 }
 .browse-history-item .bh-meta-grid {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
-    gap: 8px 20px;
-    font-size: 13px;
+    grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
+    gap: 10px 24px;
+    font-size: 14px;
 }
 .browse-history-item .bh-meta-grid .meta-item {
     display: flex;
+    align-items: baseline;
     gap: 6px;
 }
 .browse-history-item .bh-meta-grid .meta-label {
-    color: #868e96;
+    font-size: 14px;
+    color: #6b7280;
     flex-shrink: 0;
 }
 .browse-history-item .bh-meta-grid .meta-value {
-    color: #495057;
+    font-size: 14px;
+    color: #374151;
 }
 .browse-history-item .bh-participants-row {
     display: flex;
     gap: 8px;
-    font-size: 13px;
-    padding-top: 10px;
+    font-size: 14px;
+    padding-top: 12px;
     margin-top: 4px;
-    border-top: 1px solid #e9ecef;
+    border-top: 1px solid #e5e7eb;
 }
 .browse-history-item .bh-participants-row .meta-label {
-    color: #868e96;
+    font-size: 14px;
+    color: #6b7280;
     flex-shrink: 0;
 }
 .browse-history-item .bh-participants-row .meta-value {
-    color: #495057;
+    font-size: 14px;
+    color: #374151;
+    line-height: 1.6;
 }
 .browse-history-item .bh-action {
     margin-top: 12px;
@@ -196,14 +202,21 @@
             var browsedAt = h.browsed_at || '';
             var browsedLabel = browsedAt ? new Date(browsedAt).toLocaleString('zh-CN') : '';
             var teacherName = escapeHtml(d.teacher_name || '');
+            var teacherId = escapeHtml(d.teacher_id || '');
+            var teacherDisplay = teacherName ? (teacherId ? teacherName + '（' + teacherId + '）' : teacherName) : (teacherId ? '（' + teacherId + '）' : '');
             var classNm = escapeHtml(d.school_class_name || d.school_class_id || '');
             var groupId = escapeHtml(d.group_id || '');
             var pc = d.participant_count != null ? d.participant_count : '';
             var tu = d.total_utterances != null ? d.total_utterances : '';
-            var participantNames = (d.participants || []).map(function (p) {
-                return escapeHtml(p.student_name || p.student_id || p.speaker_name || '');
+            var participantList = (d.participants || []).map(function (p) {
+                var name = p.student_name || p.speaker_name || '';
+                var sid = p.student_id || '';
+                if (name && sid) return escapeHtml(name) + '（' + escapeHtml(sid) + '）';
+                if (name) return escapeHtml(name);
+                if (sid) return escapeHtml(sid);
+                return '';
             }).filter(Boolean).join('、');
-            if (participantNames && participantNames.length > 40) participantNames = participantNames.slice(0, 38) + '…';
+            if (participantList && participantList.length > 80) participantList = participantList.slice(0, 78) + '…';
             var detailUrl = pathPrefix.replace(/\/$/, '') + '/' + encodeURIComponent(id) + '/';
 
             var classDisplay = classNm ? (/班$/.test(classNm) ? classNm : classNm + '班') : '';
@@ -211,11 +224,11 @@
             if (browsedLabel) metaItems.push('<span class="meta-item"><span class="meta-label">浏览时间</span><span class="meta-value">' + browsedLabel + '</span></span>');
             if (classDisplay) metaItems.push('<span class="meta-item"><span class="meta-label">班级</span><span class="meta-value">' + classDisplay + '</span></span>');
             if (groupId) metaItems.push('<span class="meta-item"><span class="meta-label">组别</span><span class="meta-value">第' + groupId + '组</span></span>');
-            if (teacherName) metaItems.push('<span class="meta-item"><span class="meta-label">教师</span><span class="meta-value">' + teacherName + '</span></span>');
+            if (teacherDisplay) metaItems.push('<span class="meta-item"><span class="meta-label">教师</span><span class="meta-value">' + teacherDisplay + '</span></span>');
             if (pc !== '') metaItems.push('<span class="meta-item"><span class="meta-label">参与人数</span><span class="meta-value">' + pc + ' 人</span></span>');
             if (tu !== '') metaItems.push('<span class="meta-item"><span class="meta-label">发言条数</span><span class="meta-value">' + tu + ' 条</span></span>');
             var metaHtml = '<div class="bh-meta-grid">' + metaItems.join('') + '</div>';
-            var participantsHtml = participantNames ? '<div class="bh-participants-row"><span class="meta-label">参与学生</span><span class="meta-value">' + participantNames + '</span></div>' : '';
+            var participantsHtml = participantList ? '<div class="bh-participants-row"><span class="meta-label">参与学生</span><span class="meta-value">' + participantList + '</span></div>' : '';
 
             var li = document.createElement('li');
             li.className = 'browse-history-item';

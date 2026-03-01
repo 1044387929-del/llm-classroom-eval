@@ -65,14 +65,24 @@
 
     function buildApiUrl(page) {
         var qs = [];
-        if (currentFilter) qs.push(currentFilter);
+        var filterStr = currentFilter || '';
+        var nameVal = filterPresetEl && filterPresetEl.value === '__custom__' && filterCustomName && filterCustomName.value.trim();
+        if (nameVal && filterStr.indexOf('name=') === -1) {
+            filterStr = filterStr ? filterStr + '&name=' + encodeURIComponent(nameVal) : 'name=' + encodeURIComponent(nameVal);
+        }
+        if (filterStr) qs.push(filterStr);
         if (page > 1) qs.push('page=' + page);
         return apiBase + (qs.length ? '?' + qs.join('&') : '');
     }
 
     function buildPageUrl(page) {
         var qs = [];
-        if (currentFilter) qs.push(currentFilter);
+        var filterStr = currentFilter || '';
+        var nameVal = filterPresetEl && filterPresetEl.value === '__custom__' && filterCustomName && filterCustomName.value.trim();
+        if (nameVal && filterStr.indexOf('name=') === -1) {
+            filterStr = filterStr ? filterStr + '&name=' + encodeURIComponent(nameVal) : 'name=' + encodeURIComponent(nameVal);
+        }
+        if (filterStr) qs.push(filterStr);
         if (page > 1) qs.push('page=' + page);
         return pageBase + (qs.length ? '?' + qs.join('&') : '');
     }
@@ -82,6 +92,7 @@
     var filterCustomTimeStart = document.getElementById('filterCustomTimeStart');
     var filterCustomTimeEnd = document.getElementById('filterCustomTimeEnd');
     var filterCustomLimit = document.getElementById('filterCustomLimit');
+    var filterCustomName = document.getElementById('filterCustomName');
     var filterCustomApply = document.getElementById('filterCustomApply');
 
     function pad2(n) { return (n < 10 ? '0' : '') + n; }
@@ -101,7 +112,7 @@
 
     function fillCustomFromFilter(dataFilter) {
         var def = getDefaultTimeRange();
-        var tsAfter = '', tsBefore = '', limit = '';
+        var tsAfter = '', tsBefore = '', limit = '', nameVal = '';
         if (dataFilter) {
             dataFilter.split('&').forEach(function (pair) {
                 var kv = pair.split('=');
@@ -111,6 +122,7 @@
                     if (key === 'timestamp_after' && /^\d+$/.test(val)) tsAfter = val;
                     else if (key === 'timestamp_before' && /^\d+$/.test(val)) tsBefore = val;
                     else if (key === 'limit' && /^\d+$/.test(val) && parseInt(val, 10) > 0) limit = val;
+                    else if (key === 'name') nameVal = decodeURIComponent(val);
                     else if (key === 'days' || key === 'weeks' || key === 'months') {
                         if (!tsAfter && !tsBefore) {
                             var n = parseInt(val, 10);
@@ -136,6 +148,7 @@
             filterCustomTimeEnd.value = tsBefore ? formatDateForInput(new Date(parseInt(tsBefore, 10) * 1000)) : def.end;
         }
         if (filterCustomLimit) filterCustomLimit.value = limit;
+        if (filterCustomName) filterCustomName.value = nameVal;
     }
 
     function buildCustomFilterFromInputs() {
@@ -151,6 +164,8 @@
             var m = parseInt(limitVal, 10);
             if (!isNaN(m) && m > 0) parts.push('limit=' + m);
         }
+        var nameVal = filterCustomName && filterCustomName.value.trim();
+        if (nameVal) parts.push('name=' + encodeURIComponent(nameVal));
         return parts.join('&');
     }
 
@@ -213,26 +228,33 @@
             var subject = escapeHtml(d.subject || '（无主题）');
             var timeStr = formatUnixTimestamp(d.timestamp);
             var time = timeStr ? escapeHtml(timeStr) : '';
-            var teacher = escapeHtml(d.teacher_name || '');
+            var teacherName = escapeHtml(d.teacher_name || '');
+            var teacherId = escapeHtml(d.teacher_id || '');
+            var teacherDisplay = teacherName ? (teacherId ? teacherName + '（' + teacherId + '）' : teacherName) : (teacherId ? '（' + teacherId + '）' : '');
             var participants = d.participant_count != null ? d.participant_count : '';
             var totalUtterances = d.total_utterances != null ? d.total_utterances : '';
             var classNm = escapeHtml(d.school_class_name || d.school_class_id || '');
             var groupId = escapeHtml(d.group_id || '');
-            var participantNames = (d.participants || []).map(function (p) {
-                return escapeHtml(p.student_name || p.student_id || p.speaker_name || '');
+            var participantList = (d.participants || []).map(function (p) {
+                var name = p.student_name || p.speaker_name || '';
+                var sid = p.student_id || '';
+                if (name && sid) return escapeHtml(name) + '（' + escapeHtml(sid) + '）';
+                if (name) return escapeHtml(name);
+                if (sid) return escapeHtml(sid);
+                return '';
             }).filter(Boolean).join('、');
-            if (participantNames && participantNames.length > 40) participantNames = participantNames.slice(0, 38) + '…';
+            if (participantList && participantList.length > 80) participantList = participantList.slice(0, 78) + '…';
             var detailUrl = detailPathPrefix.replace(/\/$/, '') + '/' + encodeURIComponent(d.id) + '/';
             var classDisplay = classNm ? (/班$/.test(classNm) ? classNm : classNm + '班') : '';
             var metaItems = [];
             if (time) metaItems.push('<span class="meta-item"><span class="meta-label">时间</span><span class="meta-value">' + time + '</span></span>');
             if (classDisplay) metaItems.push('<span class="meta-item"><span class="meta-label">班级</span><span class="meta-value">' + classDisplay + '</span></span>');
             if (groupId) metaItems.push('<span class="meta-item"><span class="meta-label">组别</span><span class="meta-value">第' + groupId + '组</span></span>');
-            if (teacher) metaItems.push('<span class="meta-item"><span class="meta-label">教师</span><span class="meta-value">' + teacher + '</span></span>');
+            if (teacherDisplay) metaItems.push('<span class="meta-item"><span class="meta-label">教师</span><span class="meta-value">' + teacherDisplay + '</span></span>');
             if (participants !== '') metaItems.push('<span class="meta-item"><span class="meta-label">参与人数</span><span class="meta-value">' + participants + ' 人</span></span>');
             if (totalUtterances !== '') metaItems.push('<span class="meta-item"><span class="meta-label">发言条数</span><span class="meta-value">' + totalUtterances + ' 条</span></span>');
             var metaHtml = '<div class="discussion-meta-grid">' + metaItems.join('') + '</div>';
-            var participantsHtml = participantNames ? '<div class="discussion-participants-row"><span class="meta-label">参与学生</span><span class="meta-value">' + participantNames + '</span></div>' : '';
+            var participantsHtml = participantList ? '<div class="discussion-participants-row"><span class="meta-label">参与学生</span><span class="meta-value">' + participantList + '</span></div>' : '';
             li.innerHTML =
                 '<div class="discussion-head">' +
                     '<div class="discussion-subject">' + subject + '</div>' +
@@ -398,18 +420,30 @@
     if (filterCustomLimit) {
         filterCustomLimit.addEventListener('keydown', function (e) { if (e.key === 'Enter') filterCustomApply && filterCustomApply.click(); });
     }
+    if (filterCustomName) {
+        filterCustomName.addEventListener('keydown', function (e) {
+            if (e.key === 'Enter' && filterPresetEl && filterPresetEl.value === '__custom__') {
+                var baseFilter = buildCustomFilterFromInputs();
+                if (!baseFilter) return;
+                currentFilter = baseFilter;
+                loadPage(buildApiUrl(1));
+                history.pushState({ page: 1, filter: currentFilter }, '', buildPageUrl(1));
+            }
+        });
+    }
 
     function buildFilterFromQuery(q) {
+        var namePart = q.name ? 'name=' + encodeURIComponent(q.name) : '';
+        var base = '';
         if (q.timestamp_after && q.timestamp_before) {
-            var s = 'timestamp_after=' + q.timestamp_after + '&timestamp_before=' + q.timestamp_before;
-            if (q.limit) s += '&limit=' + q.limit;
-            return s;
-        }
-        if (q.days) return 'days=' + q.days;
-        if (q.weeks) return 'weeks=' + q.weeks;
-        if (q.months) return 'months=' + q.months;
-        if (q.limit) return 'limit=' + q.limit;
-        return '';
+            base = 'timestamp_after=' + q.timestamp_after + '&timestamp_before=' + q.timestamp_before;
+            if (q.limit) base += '&limit=' + q.limit;
+        } else if (q.days) base = 'days=' + q.days;
+        else if (q.weeks) base = 'weeks=' + q.weeks;
+        else if (q.months) base = 'months=' + q.months;
+        else if (q.limit) base = 'limit=' + q.limit;
+        if (namePart) base = base ? base + '&' + namePart : namePart;
+        return base;
     }
 
     window.addEventListener('popstate', function (e) {

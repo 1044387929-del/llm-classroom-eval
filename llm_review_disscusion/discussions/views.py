@@ -5,7 +5,7 @@ from rest_framework import status
 from rest_framework.pagination import PageNumberPagination
 
 from django.conf import settings
-from django.db.models import Prefetch
+from django.db.models import Prefetch, Q
 from django.db.models.functions import Cast
 from django.db.models import IntegerField
 from django.utils import timezone
@@ -93,6 +93,22 @@ def _apply_time_filter(qs, request):
             pass
     return qs
 
+
+def _apply_participant_filter(qs, request):
+    """按参与人姓名或学号筛选讨论。
+    支持 query 参数：name（参与人姓名、学号或发言名，模糊匹配）。
+    """
+    name = (request.query_params.get('name') or '').strip()
+    if not name:
+        return qs
+    qs = qs.filter(
+        Q(participant__student__student_name__icontains=name)
+        | Q(participant__student__student_id__icontains=name)
+        | Q(participant__speaker_name__icontains=name)
+    ).distinct()
+    return qs
+
+
 class StudentMyDiscussionsAPIView(APIView):
     """学生登录后，先查参与的讨论 id，再用 id 在 Discussion 模型里查完整信息返回。
     GET /api/discussions/student/mine/
@@ -141,6 +157,7 @@ class StudentMyDiscussionsAPIView(APIView):
             )
             .order_by('-timestamp')
         )
+        qs = _apply_participant_filter(qs, request)
         qs = _apply_time_filter(qs, request)
         paginator = PageNumberPagination()
         paginator.page_size = getattr(settings, 'REST_FRAMEWORK', {}).get('PAGE_SIZE', 12)
@@ -304,6 +321,7 @@ class TeacherMyDiscussionsAPIView(APIView):
             )
             .order_by('-timestamp')
         )
+        qs = _apply_participant_filter(qs, request)
         qs = _apply_time_filter(qs, request)
         paginator = PageNumberPagination()
         paginator.page_size = getattr(settings, 'REST_FRAMEWORK', {}).get('PAGE_SIZE', 12)
@@ -387,6 +405,7 @@ class TeacherAllDiscussionsAPIView(APIView):
             )
             .order_by('-timestamp')
         )
+        qs = _apply_participant_filter(qs, request)
         qs = _apply_time_filter(qs, request)
         paginator = PageNumberPagination()
         paginator.page_size = (getattr(settings, 'REST_FRAMEWORK', None) or {}).get('PAGE_SIZE', 12)
@@ -573,7 +592,9 @@ class BrowseHistoryListAPIView(APIView):
                     "subject": d.subject,
                     "timestamp": d.timestamp,
                     "group_id": getattr(d, 'group_id', None),
+                    "school_class_id": getattr(getattr(d, 'school_class', None), 'class_id', None),
                     "school_class_name": school_class_name,
+                    "teacher_id": getattr(d, 'teacher_id', None),
                     "teacher_name": teacher_name,
                     "participant_count": d.participant_count,
                     "total_utterances": d.total_utterances,

@@ -386,6 +386,31 @@ body.page-my-discussions .site-footer {
     color: #adb5bd;
 }
 
+.my-discussions-wrapper .discussions-filter-bar .filter-custom-input {
+    padding: 5px 8px;
+    font-size: 13px;
+    border: 1px solid #dee2e6;
+    border-radius: 6px;
+    color: #495057;
+    min-width: 120px;
+}
+
+.my-discussions-wrapper .discussions-filter-bar .filter-custom-input:focus {
+    border-color: #0d6efd;
+    outline: none;
+}
+
+.my-discussions-wrapper .discussions-filter-bar .filter-custom-input::placeholder {
+    color: #adb5bd;
+}
+
+.my-discussions-wrapper .discussions-filter-bar .filter-name-row {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    margin-right: 12px;
+}
+
 .my-discussions-wrapper .discussions-filter-bar .filter-custom-datetime {
     padding: 5px 8px;
     font-size: 13px;

@@ -1,5 +1,5 @@
 <div class="discussions-filter-bar">
-    <span class="filter-label">筛选：</span>
+    <span class="filter-label">筛选</span>
     <select id="filterPreset" class="filter-preset-select" aria-label="筛选预设">
         <option value="">全部</option>
         <option value="days=7">最近7天</option>
@@ -24,6 +24,10 @@
         <label class="filter-custom-row">
             <span class="filter-custom-text">最多条数</span>
             <input type="number" id="filterCustomLimit" class="filter-custom-num" min="1" placeholder="不填不限" aria-label="最多条数">
+        </label>
+        <label class="filter-custom-row">
+            <span class="filter-custom-text">姓名/学号</span>
+            <input type="text" id="filterCustomName" class="filter-custom-input" placeholder="参与人姓名或学号" aria-label="姓名或学号">
         </label>
         <button type="button" id="filterCustomApply" class="filter-custom-apply">应用</button>
     </div>
