@@ -3,6 +3,8 @@ from rest_framework.validators import UniqueValidator
 from djoser.serializers import UserCreateSerializer as DjoserUserCreateSerializer
 from djoser.serializers import UserSerializer as DjoserUserSerializer
 
+from django.conf import settings
+
 from accounts.models import User
 from school.models import Student, Teacher, ClassTeacher
 
@@ -31,9 +33,10 @@ class CustomUserCreateSerializer(DjoserUserCreateSerializer):
 
 
 class UserSerializer(DjoserUserSerializer):
-    """当前用户：含 user_type、display_name；学生时跨表返回班级、组号、组内号及任课教师；教师时跨表返回任教班级及科目"""
+    """当前用户：含 user_type、display_name、avatar_url；学生时跨表返回班级、组号、组内号及任课教师；教师时跨表返回任教班级及科目"""
     user_type = serializers.CharField(read_only=True)
     display_name = serializers.SerializerMethodField(read_only=True)
+    avatar_url = serializers.SerializerMethodField(read_only=True)
     student_class_id = serializers.SerializerMethodField(read_only=True)
     student_class_name = serializers.SerializerMethodField(read_only=True)
     group_id = serializers.SerializerMethodField(read_only=True)
@@ -44,11 +47,23 @@ class UserSerializer(DjoserUserSerializer):
     class Meta(DjoserUserSerializer.Meta):
         model = User
         fields = (
-            'id', 'username', 'email', 'user_type', 'display_name',
+            'id', 'username', 'email', 'user_type', 'display_name', 'avatar_url',
             'student_class_id', 'student_class_name', 'group_id', 'group_inner_id', 'teachers',
             'teaching_classes_subjects',
             'is_staff', 'is_active', 'date_joined'
         )
+
+    def get_avatar_url(self, obj):
+        """有头像返回其 URL，否则返回默认头像 URL（avatars/dog_head.png）。"""
+        request = self.context.get('request')
+        if obj and getattr(obj, 'avatar', None) and obj.avatar:
+            url = obj.avatar.url
+        else:
+            default_path = getattr(settings, 'AVATAR_DEFAULT_PATH', 'avatars/dog_head.png')
+            url = (settings.MEDIA_URL or '/media/').rstrip('/') + '/' + default_path.lstrip('/')
+        if request:
+            return request.build_absolute_uri(url)
+        return url
 
     def get_display_name(self, obj):
         if not obj or not obj.username:

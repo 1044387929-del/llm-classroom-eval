@@ -1,7 +1,10 @@
+from django.core.files.storage import default_storage
 from django.http import HttpResponse
 from django.template.loader import render_to_string
 from rest_framework.views import APIView
-from rest_framework.permissions import AllowAny
+from rest_framework.permissions import AllowAny, IsAuthenticated
+from rest_framework.response import Response
+from rest_framework import status
 
 
 class LoginAPIView(APIView):
@@ -125,3 +128,28 @@ class BrowseHistoryPageView(APIView):
     def get(self, request):
         html = render_to_string("browse_history.html", {})
         return HttpResponse(html, content_type="text/html; charset=utf-8")
+
+
+class AvatarUploadAPIView(APIView):
+    """POST 上传头像，需 JWT。文件自动按学号/工号命名并写入数据库。"""
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request):
+        avatar_file = request.FILES.get('avatar')
+        if not avatar_file:
+            return Response({'error': '请选择要上传的图片'}, status=status.HTTP_400_BAD_REQUEST)
+        allowed_types = ('image/jpeg', 'image/png', 'image/gif', 'image/webp')
+        if avatar_file.content_type and avatar_file.content_type not in allowed_types:
+            return Response({'error': '仅支持 JPG、PNG、GIF、WebP 格式'}, status=status.HTTP_400_BAD_REQUEST)
+        user = request.user
+        if user.avatar:
+            try:
+                default_storage.delete(user.avatar.name)
+            except Exception:
+                pass
+        user.avatar = avatar_file
+        user.save()
+        url = user.avatar.url
+        if request:
+            url = request.build_absolute_uri(url)
+        return Response({'avatar_url': url}, status=status.HTTP_200_OK)

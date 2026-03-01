@@ -135,6 +135,12 @@ STATIC_URL = 'static/'
 
 STATICFILES_DIRS = [BASE_DIR / 'static']
 
+# 用户上传文件（头像等）：存于项目 media 目录，数据库只存路径
+MEDIA_ROOT = BASE_DIR / 'media'
+MEDIA_URL = '/media/'
+# 未上传头像时使用的默认头像（相对于 MEDIA_ROOT 的路径）
+AVATAR_DEFAULT_PATH = 'avatars/dog_head.png'
+
 # REST Framework：与 drf_movie(完整版) 一致，JWT + 分页
 REST_FRAMEWORK = {
     'DEFAULT_AUTHENTICATION_CLASSES': (
