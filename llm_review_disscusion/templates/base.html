@@ -5,6 +5,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>{% block title %}LLM 讨论{% endblock %}</title>
+    <link rel="icon" type="image/svg+xml" href="{% static 'images/logo.png' %}">
     <link rel="stylesheet" href="{% static 'css/base.css' %}">
     <link rel="stylesheet" href="{% static 'css/layout.css' %}">
     <link rel="stylesheet" href="{% static 'css/toast.css' %}">
@@ -21,7 +22,21 @@
     <footer class="site-footer">
         {% include 'includes/footer.html' %}
     </footer>
+    <!-- 隐私保护协议按钮（绿色） -->
+    <a href="javascript:void(0)" class="float-docs-btn float-privacy-btn" id="floatPrivacyBtn" title="隐私保护协议" style="background: linear-gradient(145deg, #10b981 0%, #059669 100%); box-shadow: 0 0 0 0 rgba(16,185,129,0.5), 0 0 20px 4px rgba(16,185,129,0.35), 0 4px 14px rgba(16,185,129,0.4);"><span class="float-docs-btn-icon">隐</span></a>
+    <!-- 参考文档按钮 -->
     <a href="javascript:void(0)" class="float-docs-btn" id="floatDocsBtn" title="参考文档"><span class="float-docs-btn-icon">文</span></a>
+    <!-- 隐私保护协议遮罩 -->
+    <div class="docs-drawer-overlay privacy-drawer-overlay" id="privacyDrawerOverlay" aria-hidden="true"></div>
+    <div class="docs-drawer privacy-drawer" id="privacyDrawer" aria-hidden="true">
+        <div class="docs-drawer-header">
+            <span class="docs-drawer-title">隐私保护协议</span>
+            <button type="button" class="docs-drawer-close" id="privacyDrawerClose" aria-label="关闭">×</button>
+        </div>
+        <div class="docs-drawer-body" id="privacyDrawerBody">
+            {% include 'includes/privacy_policy_content.html' %}
+        </div>
+    </div>
     <div class="docs-drawer-overlay" id="docsDrawerOverlay" aria-hidden="true"></div>
     <div class="docs-drawer" id="docsDrawer" aria-hidden="true">
         <div class="docs-drawer-header">
@@ -133,6 +148,103 @@
         if (closeBtn) closeBtn.addEventListener('click', closeDocs);
         if (overlay) overlay.addEventListener('click', closeDocs);
         document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && drawer && drawer.classList.contains('docs-drawer-open')) closeDocs(); });
+
+        var privacyBtn = document.getElementById('floatPrivacyBtn');
+        var privacyOverlay = document.getElementById('privacyDrawerOverlay');
+        var privacyDrawer = document.getElementById('privacyDrawer');
+        var privacyCloseBtn = document.getElementById('privacyDrawerClose');
+        var PRIVACY_STORAGE_KEY = 'floatPrivacyBtnPos';
+        function openPrivacy() {
+            if (privacyOverlay) { privacyOverlay.classList.add('docs-drawer-open'); privacyOverlay.setAttribute('aria-hidden', 'false'); }
+            if (privacyDrawer) { privacyDrawer.classList.add('docs-drawer-open'); privacyDrawer.setAttribute('aria-hidden', 'false'); }
+            document.body.classList.add('docs-drawer-body-open');
+        }
+        function closePrivacy() {
+            if (privacyOverlay) { privacyOverlay.classList.remove('docs-drawer-open'); privacyOverlay.setAttribute('aria-hidden', 'true'); }
+            if (privacyDrawer) { privacyDrawer.classList.remove('docs-drawer-open'); privacyDrawer.setAttribute('aria-hidden', 'true'); }
+            document.body.classList.remove('docs-drawer-body-open');
+        }
+        function applySavedPositionPrivacy() {
+            if (!privacyBtn) return;
+            try {
+                var s = localStorage.getItem(PRIVACY_STORAGE_KEY);
+                if (s) {
+                    var pos = JSON.parse(s);
+                    if (typeof pos.left === 'number' && typeof pos.top === 'number') {
+                        privacyBtn.style.left = pos.left + 'px';
+                        privacyBtn.style.top = pos.top + 'px';
+                        privacyBtn.style.right = 'auto';
+                        privacyBtn.style.bottom = 'auto';
+                    }
+                }
+            } catch (e) {}
+        }
+        function makeDraggablePrivacy() {
+            if (!privacyBtn) return;
+            var startX, startY, startLeft, startTop, dragged;
+            function getPos(e) {
+                return e.touches ? { x: e.touches[0].clientX, y: e.touches[0].clientY } : { x: e.clientX, y: e.clientY };
+            }
+            function onStart(e) {
+                e.preventDefault();
+                var r = privacyBtn.getBoundingClientRect();
+                startLeft = r.left;
+                startTop = r.top;
+                startX = getPos(e).x;
+                startY = getPos(e).y;
+                dragged = false;
+            }
+            function onMove(e) {
+                e.preventDefault();
+                var p = getPos(e);
+                var dx = p.x - startX, dy = p.y - startY;
+                if (Math.abs(dx) > 4 || Math.abs(dy) > 4) dragged = true;
+                var w = privacyBtn.offsetWidth, h = privacyBtn.offsetHeight;
+                var left = Math.max(0, Math.min(window.innerWidth - w, startLeft + dx));
+                var top = Math.max(0, Math.min(window.innerHeight - h, startTop + dy));
+                privacyBtn.style.left = left + 'px';
+                privacyBtn.style.top = top + 'px';
+                privacyBtn.style.right = 'auto';
+                privacyBtn.style.bottom = 'auto';
+                startLeft = left;
+                startTop = top;
+                startX = p.x;
+                startY = p.y;
+            }
+            function onEnd() {
+                if (dragged) {
+                    try {
+                        var left = parseInt(privacyBtn.style.left, 10), top = parseInt(privacyBtn.style.top, 10);
+                        if (!isNaN(left) && !isNaN(top)) localStorage.setItem(PRIVACY_STORAGE_KEY, JSON.stringify({ left: left, top: top }));
+                    } catch (e) {}
+                }
+                document.removeEventListener('mousemove', onMove);
+                document.removeEventListener('mouseup', onEnd);
+                document.removeEventListener('touchmove', onMove, { passive: false });
+                document.removeEventListener('touchend', onEnd);
+            }
+            privacyBtn.addEventListener('mousedown', function (e) {
+                if (e.button !== 0) return;
+                onStart(e);
+                document.addEventListener('mousemove', onMove);
+                document.addEventListener('mouseup', onEnd);
+            });
+            privacyBtn.addEventListener('touchstart', function (e) {
+                onStart(e);
+                document.addEventListener('touchmove', onMove, { passive: false });
+                document.addEventListener('touchend', onEnd);
+            }, { passive: false });
+            privacyBtn.addEventListener('click', function (e) {
+                e.preventDefault();
+                if (dragged) { e.stopPropagation(); return; }
+                openPrivacy();
+            });
+        }
+        applySavedPositionPrivacy();
+        makeDraggablePrivacy();
+        if (privacyCloseBtn) privacyCloseBtn.addEventListener('click', closePrivacy);
+        if (privacyOverlay) privacyOverlay.addEventListener('click', closePrivacy);
+        document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && privacyDrawer && privacyDrawer.classList.contains('docs-drawer-open')) closePrivacy(); });
     })();
     </script>
     {% block extra_js %}{% endblock %}

@@ -134,6 +134,29 @@ body {
     transform: scale(0.98);
 }
 
+/* 隐私按钮：绿色，位于参考文档按钮上方 */
+.float-privacy-btn {
+    bottom: 96px;
+    right: 28px;
+    background: linear-gradient(145deg, #10b981 0%, #059669 100%) !important;
+    box-shadow:
+        0 0 0 0 rgba(16, 185, 129, 0.5),
+        0 0 20px 4px rgba(16, 185, 129, 0.35),
+        0 4px 14px rgba(16, 185, 129, 0.4) !important;
+}
+
+.float-privacy-btn:hover {
+    background: linear-gradient(145deg, #059669 0%, #047857 100%) !important;
+    box-shadow:
+        0 0 0 6px rgba(16, 185, 129, 0.25),
+        0 0 28px 8px rgba(16, 185, 129, 0.45),
+        0 6px 20px rgba(16, 185, 129, 0.5) !important;
+}
+
+.float-privacy-btn:active {
+    background: linear-gradient(145deg, #059669 0%, #047857 100%) !important;
+}
+
 .float-docs-btn-icon {
     font-size: 22px;
     font-weight: 700;
