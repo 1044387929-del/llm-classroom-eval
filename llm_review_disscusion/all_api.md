@@ -79,7 +79,7 @@ Content-Type: application/json
 | `weeks`  | int  | 只保留最近 N 周内的讨论 |
 | `months` | int  | 只保留最近 N 个月内的讨论（按 30 天/月） |
 | `limit`  | int  | 最多返回条数（在时间筛选之后再截断） |
-| `name`   | str  | 按参与人姓名或学号模糊筛选（匹配 student_name、student_id、speaker_name） |
+| `name`   | str  | 按参与人/教师姓名、学号或工号模糊筛选（匹配 student_name、student_id、speaker_name、teacher_name、teacher_id） |
 
 **响应示例**（200）：
 

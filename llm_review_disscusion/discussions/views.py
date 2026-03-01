@@ -95,8 +95,8 @@ def _apply_time_filter(qs, request):
 
 
 def _apply_participant_filter(qs, request):
-    """按参与人姓名或学号筛选讨论。
-    支持 query 参数：name（参与人姓名、学号或发言名，模糊匹配）。
+    """按参与人姓名/学号、教师姓名/工号筛选讨论。
+    支持 query 参数：name（参与人姓名、学号、发言名，或教师姓名、工号，模糊匹配）。
     """
     name = (request.query_params.get('name') or '').strip()
     if not name:
@@ -105,6 +105,8 @@ def _apply_participant_filter(qs, request):
         Q(participant__student__student_name__icontains=name)
         | Q(participant__student__student_id__icontains=name)
         | Q(participant__speaker_name__icontains=name)
+        | Q(teacher__teacher_name__icontains=name)
+        | Q(teacher__teacher_id__icontains=name)
     ).distinct()
     return qs
 
