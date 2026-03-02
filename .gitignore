@@ -33,3 +33,7 @@ fake.ipynb
 media/avatars/
 
 test/
+
+pyannote_test/
+
+text_annotation/
