@@ -9,12 +9,15 @@
 |------|------|------|------|
 | 认证 | POST | `/api/jwt/create/` | 获取 JWT token |
 | 认证 | POST | `/api/jwt/refresh/` | 刷新 token |
-| 认证 | GET | `/api/users/me/` | 当前用户信息 |
+| 认证 | GET | `/api/users/me/` | 当前用户信息（含 avatar_url、任教班级等） |
+| 认证 | POST | `/api/users/me/avatar/` | 上传头像 |
 | 讨论 | GET | `/api/discussions/student/mine/` | 学生 · 我参与的讨论列表 |
 | 讨论 | GET | `/api/discussions/student/mine/<id>/` | 学生 · 讨论详情 |
 | 讨论 | GET | `/api/discussions/teacher/mine/` | 教师 · 自己相关的讨论列表 |
 | 讨论 | GET | `/api/discussions/teacher/mine/<id>/` | 教师 · 讨论详情 |
 | 讨论 | PATCH | `/api/discussions/teacher/mine/<id>/` | 教师 · 修改评价 |
+| 讨论 | GET | `/api/discussions/teacher/all/` | 教师 · 所有其他教师相关的讨论列表 |
+| 讨论 | GET | `/api/discussions/teacher/all/<id>/` | 教师 · 所有其他教师相关讨论详情（只读） |
 | 讨论 | GET | `/api/discussions/browse-history/` | 浏览历史列表 |
 
 ---
@@ -22,12 +25,16 @@
 ## 目录
 
 1. [认证方式](#1-认证方式)
+   - [JWT 登录与刷新](#11-jwt-登录与刷新)
+   - [当前用户信息](#12-当前用户信息)
+   - [头像上传](#13-头像上传)
 2. [讨论相关 API](#2-讨论相关-api)
    - [学生 · 我参与的讨论列表](#21-学生--我参与的讨论列表)
    - [学生 · 讨论详情](#22-学生--讨论详情)
    - [教师 · 自己相关的讨论列表](#23-教师--自己相关的讨论列表)
    - [教师 · 讨论详情与修改评价](#24-教师--讨论详情与修改评价)
-   - [浏览历史列表](#25-浏览历史列表)
+   - [教师 · 所有其他教师相关的讨论](#25-教师--所有其他教师相关的讨论)
+   - [浏览历史列表](#26-浏览历史列表)
 3. [通用说明](#3-通用说明)
 
 ---
@@ -36,11 +43,86 @@
 
 接口使用 **JWT** 认证（项目集成 Djoser），前端需先调用登录接口获取 token，再在请求头中携带。
 
+### 1.1 JWT 登录与刷新
+
 | 用途     | 路径（示例）     | 说明 |
 |----------|------------------|------|
 | 获取 token | `POST /api/jwt/create/` | 请求体：`username`, `password`；返回 `access`, `refresh` |
 | 刷新 token | `POST /api/jwt/refresh/` | 请求体：`refresh`；返回新的 `access` |
-| 当前用户   | `GET /api/users/me/`     | 需在 Header 中带 `Authorization: JWT <access>`；返回 `id`, `username`, `email`, `user_type`（`teacher`/`student`）, `display_name` 等 |
+
+### 1.2 当前用户信息
+
+| 项目 | 说明 |
+|------|------|
+| **方法** | `GET` |
+| **路径** | `/api/users/me/` |
+| **权限** | 需在 Header 中带 `Authorization: JWT <access>` |
+
+**响应字段**（200）：
+
+| 字段 | 类型 | 说明 |
+|------|------|------|
+| `id` | int | 用户主键 |
+| `username` | str | 用户名（学号或工号） |
+| `email` | str | 邮箱 |
+| `user_type` | str | 用户类型：`teacher` / `student` |
+| `display_name` | str | 显示名（学生为姓名，教师为姓名） |
+| `avatar_url` | str | 头像完整 URL；无头像时返回默认头像 URL（如 `avatars/dog_head.png`） |
+| `date_joined` | str | 注册时间（ISO 格式） |
+| `is_staff`, `is_active` | bool | 状态字段 |
+
+**学生**额外返回：
+
+| 字段 | 说明 |
+|------|------|
+| `student_class_id` | 所属班级 ID |
+| `student_class_name` | 所属班级名称 |
+| `group_id` | 组号 |
+| `group_inner_id` | 组内号 |
+| `teachers` | 任课教师列表：`[{ "teacher_id", "teacher_name", "subject" }]` |
+
+**教师**额外返回：
+
+| 字段 | 说明 |
+|------|------|
+| `teaching_classes_subjects` | 任教班级及科目：`[{ "class_id", "class_name", "subject" }]` |
+
+### 1.3 头像上传
+
+上传当前用户头像，需 JWT 认证。文件按学号/工号命名并更新数据库。
+
+| 项目 | 说明 |
+|------|------|
+| **方法** | `POST` |
+| **路径** | `/api/users/me/avatar/` |
+| **权限** | 已登录用户 |
+| **Content-Type** | `multipart/form-data` |
+| **请求体** | 表单字段 `avatar`（图片文件） |
+| **支持格式** | `image/jpeg`, `image/png`, `image/gif`, `image/webp` |
+
+**成功响应**（200）：
+
+```json
+{
+  "avatar_url": "https://your-domain.com/media/avatars/学号或工号_xxx.jpg"
+}
+```
+
+**失败响应**（400）：
+
+```json
+{
+  "error": "请选择要上传的图片"
+}
+```
+或
+```json
+{
+  "error": "仅支持 JPG、PNG、GIF、WebP 格式"
+}
+```
+
+---
 
 **讨论相关接口**均要求已登录，并在请求头中携带：
 
@@ -70,7 +152,7 @@ Content-Type: application/json
 | **权限** | 仅**学生**（按学号识别）；非学生返回 `403` |
 | **筛选** | Query 参数（可选）：见下方「列表通用筛选」 |
 
-**列表通用筛选**（学生列表与教师列表均支持）：
+**列表通用筛选**（学生列表与教师 mine/all 列表均支持）：
 
 | 参数     | 类型 | 说明 |
 |----------|------|------|
@@ -78,6 +160,8 @@ Content-Type: application/json
 | `days`   | int  | 只保留最近 N 天内的讨论（与 weeks/months 三选一） |
 | `weeks`  | int  | 只保留最近 N 周内的讨论 |
 | `months` | int  | 只保留最近 N 个月内的讨论（按 30 天/月） |
+| `timestamp_after` | int | 自定义时间下界（Unix 秒），只保留 timestamp ≥ 此值的讨论 |
+| `timestamp_before` | int | 自定义时间上界（Unix 秒），只保留 timestamp ≤ 此值的讨论 |
 | `limit`  | int  | 最多返回条数（在时间筛选之后再截断） |
 | `name`   | str  | 按参与人/教师姓名、学号或工号模糊筛选（匹配 student_name、student_id、speaker_name、teacher_name、teacher_id） |
 
@@ -162,6 +246,7 @@ Content-Type: application/json
     "school_class_id": "班级ID",
     "school_class_name": "班级名称（如：一班）",
     "teacher_name": "教师姓名",
+    "teacher_avatar_url": "教师头像完整 URL",
     "participant_count": 4,
     "total_utterances": 120,
     "teacher_group_evaluation": "教师小组评价内容",
@@ -173,6 +258,7 @@ Content-Type: application/json
         "student_id": "学号",
         "student_name": "姓名",
         "speaker_name": "发言名",
+        "avatar_url": "参与者头像完整 URL",
         "teacher_evaluation": "教师评价",
         "teacher_suggestion": "教师建议",
         ...
@@ -182,6 +268,8 @@ Content-Type: application/json
   }
 }
 ```
+
+**说明**：讨论详情中的 `discussion.teacher_avatar_url`、`participants[].avatar_url` 为完整 URL，无头像时返回默认头像 URL。
 
 ---
 
@@ -194,7 +282,7 @@ Content-Type: application/json
 | **方法** | `GET` |
 | **路径** | `/api/discussions/teacher/mine/` |
 | **权限** | 仅**教师**（按工号识别）；非教师返回 `403` |
-| **筛选** | Query 参数（可选）：与「列表通用筛选」一致（`page`, `days`, `weeks`, `months`, `limit`） |
+| **筛选** | Query 参数（可选）：与「列表通用筛选」完全一致（`page`, `days`, `weeks`, `months`, `timestamp_after`, `timestamp_before`, `limit`, `name`） |
 
 **响应示例**（200）：
 
@@ -263,7 +351,7 @@ Content-Type: application/json
 
 #### GET — 获取详情
 
-响应格式与「学生 · 讨论详情」类似，顶层为 `teacher` 与 `discussion`：
+响应格式与「学生 · 讨论详情」类似，顶层为 `teacher` 与 `discussion`；`discussion` 含 `teacher_avatar_url`，`participants[]` 含 `avatar_url`：
 
 ```json
 {
@@ -271,7 +359,13 @@ Content-Type: application/json
     "teacher_id": "工号",
     "teacher_name": "姓名"
   },
-  "discussion": { ... }
+  "discussion": {
+    "teacher_avatar_url": "教师头像完整 URL",
+    "participants": [
+      { "avatar_url": "参与者头像完整 URL", ... }
+    ],
+    ...
+  }
 }
 ```
 
@@ -319,7 +413,88 @@ Content-Type: application/json
 
 ---
 
-### 2.5 浏览历史列表
+### 2.5 教师 · 所有其他教师相关的讨论
+
+获取当前登录教师**非自己所教班级**下的讨论列表与详情，用于浏览其他教师的讨论（只读，不可修改）。
+
+#### 列表
+
+| 项目     | 说明 |
+|----------|------|
+| **方法** | `GET` |
+| **路径** | `/api/discussions/teacher/all/` |
+| **权限** | 仅**教师**；非教师返回 `403` |
+| **筛选** | Query 参数（可选）：与「列表通用筛选」完全一致 |
+
+**响应示例**（200）：
+
+```json
+{
+  "teacher": {
+    "teacher_id": "工号",
+    "teacher_name": "姓名"
+  },
+  "count": 30,
+  "total_pages": 3,
+  "current_page": 1,
+  "page_size": 12,
+  "next": "http://...",
+  "previous": null,
+  "results": [
+    {
+      "id": "讨论UUID",
+      "timestamp": "Unix 时间戳字符串",
+      "subject": "讨论主题",
+      "group_id": "组别ID",
+      "school_class_id": "班级ID",
+      "school_class_name": "班级名称（如：一班）",
+      "teacher_name": "教师姓名",
+      "participant_count": 4,
+      "total_utterances": 120,
+      "teacher_group_evaluation": "",
+      "ai_group_evaluation": "",
+      "utterances": [...],
+      "participants": [...],
+      ...
+    }
+  ]
+}
+```
+
+#### 详情（只读）
+
+| 项目     | 说明 |
+|----------|------|
+| **方法** | `GET` |
+| **路径** | `/api/discussions/teacher/all/<discussion_id>/` |
+| **权限** | 仅**教师**，且仅能查看**非自己所教班级**下的讨论；讨论属于自己所教班级或不存在时返回 `404` |
+| **说明** | 只读，**不支持 PATCH**。访问详情时会写入浏览记录。 |
+
+**路径参数**：`discussion_id` — 讨论主键（UUID 字符串）
+
+**响应示例**（200）：
+
+```json
+{
+  "teacher": {
+    "teacher_id": "工号",
+    "teacher_name": "姓名"
+  },
+  "discussion": {
+    "id": "讨论UUID",
+    "teacher_name": "教师姓名",
+    "teacher_avatar_url": "教师头像完整 URL",
+    "participants": [
+      { "avatar_url": "参与者头像完整 URL", ... }
+    ],
+    ...
+  }
+}
+```
+
+---
+
+### 2.6 浏览历史列表
 
 获取当前登录用户的**浏览记录**列表，按浏览时间倒序。学生与教师均可访问。
 
@@ -374,8 +549,8 @@ Content-Type: application/json
 - **数据格式**：请求与响应均为 JSON，请求头需带 `Content-Type: application/json`。
 - **分页**：列表接口（学生/教师讨论列表）使用 `PageNumberPagination`，每页条数由配置决定（如 12），可通过 `page` 请求下一页。
 - **错误响应**：常见为 `401`（未认证）、`403`（无权限）、`404`（资源不存在），响应体通常含 `detail` 字段说明原因。
-- **讨论对象字段**：包含 `id`, `timestamp`, `subject`, `group_id`, `school_class_id`, `school_class_name`, `teacher_name`, `participant_count`, `total_utterances`，小组指标（`group_CDI`, `group_IDI` 等），`ai_group_evaluation`, `teacher_group_evaluation`，`utterances`（发言列表），`participants`（参与者列表）。
-- **参与者对象字段**：包含 `id`, `student_id`, `student_name`, `speaker_name`，个人指标（`Ts`, `CDI`, `IDI` 等），`ai_evaluation`, `ai_suggestion`, `teacher_evaluation`, `teacher_suggestion` 等，具体以实际返回为准。
+- **讨论对象字段**：包含 `id`, `timestamp`, `subject`, `group_id`, `school_class_id`, `school_class_name`, `teacher_name`, `teacher_id`，`teacher_avatar_url`（详情接口中教师头像完整 URL，列表接口可能不包含），`participant_count`, `total_utterances`，小组指标（`group_CDI`, `group_IDI` 等），`ai_group_evaluation`, `teacher_group_evaluation`，`utterances`（发言列表），`participants`（参与者列表）。
+- **参与者对象字段**：包含 `id`, `student_id`, `student_name`, `speaker_name`，`avatar_url`（详情接口中参与者头像完整 URL，列表接口可能不包含），个人指标（`Ts`, `CDI`, `IDI` 等），`ai_evaluation`, `ai_suggestion`, `teacher_evaluation`, `teacher_suggestion` 等，具体以实际返回为准。
 
 ---
 

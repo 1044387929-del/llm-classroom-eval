@@ -504,9 +504,11 @@ class TeacherAllDiscussionDetailAPIView(APIView):
                 'browsed_at': timezone.now(),
             },
         )
+        disc = _discussion_to_dict(d, teacher_map=None)
+        _discussion_detail_add_avatar_urls(request, disc)
         return Response({
             "teacher": {"teacher_id": teacher.teacher_id, "teacher_name": getattr(teacher, "teacher_name", None)},
-            "discussion": _discussion_to_dict(d, teacher_map=None),
+            "discussion": disc,
         })
 
 
