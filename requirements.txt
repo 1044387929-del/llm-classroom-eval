@@ -1,0 +1,9 @@
+fastapi==0.135.1
+langchain_core==1.2.16
+langchain_openai==1.1.10
+pydantic==2.12.5
+python-dotenv==1.2.2
+Django==6.0.2
+djangorestframework==3.16.1
+djoser==2.3.3
+pymysql==1.1.2
