@@ -145,3 +145,6 @@ python manage.py runserver
 <p align="center">
   <sub>Built with Django · T-SEDA · Chart.js</sub>
 </p>
+
+
+<>
