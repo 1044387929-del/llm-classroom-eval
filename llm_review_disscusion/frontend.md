@@ -30,7 +30,7 @@
 | 教师 | /discussions/teacher/mine/（自己相关的讨论）、/discussions/teacher/all/（所有其他教师相关的讨论） | /discussions/teacher/mine/&lt;id&gt;/、/discussions/teacher/all/&lt;id&gt;/ |
 
 <!-- 图X-1：建议插入「系统页面结构总览」示意图（如树状图：登录→首页→各子页面） -->
-![图X-1 系统页面结构总览](figures/fig-x-1-page-structure.png)
+![图X-1 系统页面结构总览](assets/fronted_tree.png)
 
 ---
 
