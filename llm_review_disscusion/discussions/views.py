@@ -582,21 +582,80 @@ class TeacherDiscussionDetailAPIView(APIView):
         })
 
 
+def _apply_browse_history_time_filter(qs, request):
+    """按浏览时间筛选 BrowseHistory。支持 days/weeks/months 或 timestamp_after、timestamp_before（Unix 秒）。"""
+    cutoff = None
+    days = request.query_params.get('days')
+    weeks = request.query_params.get('weeks')
+    months = request.query_params.get('months')
+    if days is not None:
+        try:
+            n = int(days)
+            if n > 0:
+                cutoff = timezone.now() - timedelta(days=n)
+        except (ValueError, TypeError):
+            pass
+    if cutoff is None and weeks is not None:
+        try:
+            n = int(weeks)
+            if n > 0:
+                cutoff = timezone.now() - timedelta(weeks=n)
+        except (ValueError, TypeError):
+            pass
+    if cutoff is None and months is not None:
+        try:
+            n = int(months)
+            if n > 0:
+                cutoff = timezone.now() - timedelta(days=n * 30)
+        except (ValueError, TypeError):
+            pass
+    if cutoff is not None:
+        qs = qs.filter(browsed_at__gte=cutoff)
+    ts_after = request.query_params.get('timestamp_after')
+    ts_before = request.query_params.get('timestamp_before')
+    if ts_after is not None:
+        try:
+            from datetime import datetime
+            dt = datetime.utcfromtimestamp(int(ts_after))
+            dt_aware = timezone.make_aware(dt, timezone.utc)
+            qs = qs.filter(browsed_at__gte=dt_aware)
+        except (ValueError, TypeError):
+            pass
+    if ts_before is not None:
+        try:
+            from datetime import datetime
+            dt = datetime.utcfromtimestamp(int(ts_before))
+            dt_aware = timezone.make_aware(dt, timezone.utc)
+            qs = qs.filter(browsed_at__lte=dt_aware)
+        except (ValueError, TypeError):
+            pass
+    return qs
+
+
+def _apply_browse_history_name_filter(qs, request):
+    """按讨论主题、教师姓名/工号、参与人姓名/学号/发言名模糊筛选浏览记录。"""
+    name = (request.query_params.get('name') or '').strip()
+    if not name:
+        return qs
+    qs = qs.filter(
+        Q(discussion__subject__icontains=name)
+        | Q(discussion__teacher__teacher_name__icontains=name)
+        | Q(discussion__teacher__teacher_id__icontains=name)
+        | Q(discussion__participant__student__student_name__icontains=name)
+        | Q(discussion__participant__student__student_id__icontains=name)
+        | Q(discussion__participant__speaker_name__icontains=name)
+    ).distinct()
+    return qs
+
+
 class BrowseHistoryListAPIView(APIView):
     """当前用户的浏览记录列表，按浏览时间倒序。
     GET /api/discussions/browse-history/
-    支持 ?limit= 限制条数，默认 20。
+    支持分页：page、page_size（与列表一致）；筛选：days/weeks/months 或 timestamp_after、timestamp_before（按浏览时间），name（讨论主题/教师/参与人模糊）。
     """
     permission_classes = [IsAuthenticated]
 
     def get(self, request):
-        limit = 20
-        try:
-            n = int(request.query_params.get('limit', limit))
-            if 1 <= n <= 100:
-                limit = n
-        except (ValueError, TypeError):
-            pass
         qs = (
             BrowseHistory.objects
             .filter(user=request.user)
@@ -607,10 +666,23 @@ class BrowseHistoryListAPIView(APIView):
                     queryset=Participant.objects.select_related('student').order_by('group_inner_id')
                 )
             )
-            .order_by('-browsed_at')[:limit]
+            .order_by('-browsed_at')
         )
+        qs = _apply_browse_history_time_filter(qs, request)
+        qs = _apply_browse_history_name_filter(qs, request)
+        paginator = PageNumberPagination()
+        default_size = (getattr(settings, 'REST_FRAMEWORK', None) or {}).get('PAGE_SIZE', 12)
+        try:
+            n = int(request.query_params.get('limit', default_size))
+            if 1 <= n <= 100:
+                paginator.page_size = n
+            else:
+                paginator.page_size = default_size
+        except (ValueError, TypeError):
+            paginator.page_size = default_size
+        page_qs = paginator.paginate_queryset(qs, request)
         results = []
-        for h in qs:
+        for h in page_qs:
             d = h.discussion
             teacher_name = getattr(d.teacher, 'teacher_name', None) if d.teacher_id else None
             school_class_name = getattr(getattr(d, 'school_class', None), 'class_name', None)
@@ -633,4 +705,12 @@ class BrowseHistoryListAPIView(APIView):
                     "participants": participants,
                 },
             })
-        return Response({"results": results})
+        return Response({
+            "count": paginator.page.paginator.count,
+            "total_pages": paginator.page.paginator.num_pages,
+            "current_page": paginator.page.number,
+            "page_size": paginator.page_size,
+            "next": paginator.get_next_link(),
+            "previous": paginator.get_previous_link(),
+            "results": results,
+        })

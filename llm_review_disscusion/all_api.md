@@ -503,12 +503,21 @@ Content-Type: application/json
 | **方法** | `GET` |
 | **路径** | `/api/discussions/browse-history/` |
 | **权限** | 已登录用户 |
-| **筛选** | Query 参数 `limit`（可选）：限制条数，1–100，默认 20 |
+| **分页** | `page`（页码，从 1 开始）、`limit`（可选，每页条数 1–100，不传则使用配置的 PAGE_SIZE） |
+| **筛选** | 与列表通用筛选一致：`days` / `weeks` / `months`（按**浏览时间**）；`timestamp_after`、`timestamp_before`（Unix 秒，按浏览时间）；`name`（讨论主题、教师姓名/工号、参与人姓名/学号/发言名模糊） |
+
+**响应**：与其它列表接口一致，包含 `count`、`total_pages`、`current_page`、`page_size`、`next`、`previous`、`results`。
 
 **响应示例**（200）：
 
 ```json
 {
+  "count": 30,
+  "total_pages": 3,
+  "current_page": 1,
+  "page_size": 12,
+  "next": "http://...",
+  "previous": null,
   "results": [
     {
       "browsed_at": "2026-02-28T21:39:28.123456+08:00",

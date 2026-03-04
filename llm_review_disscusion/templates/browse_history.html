@@ -2,200 +2,210 @@
 {% load static %}
 
 {% block title %}浏览历史{% endblock %}
-{% block body_class %}page-home{% endblock %}
+{% block body_class %}page-my-discussions{% endblock %}
 
 {% block extra_css %}
-<link rel="stylesheet" href="{% static 'css/home.css' %}">
-<style>
-/* 浏览历史列表页：复用 home 卡片风格 */
-.browse-history-wrapper {
-    max-width: 720px;
-    margin: 80px auto 0;
-    padding: 40px;
-    background-color: #fff;
-    box-shadow: 0px 2px 13px 0px rgba(173, 173, 173, 0.31);
-    border-radius: 8px;
-}
-.browse-history-wrapper h1 {
-    font-size: 22px;
-    font-weight: 700;
-    color: #182235;
-    margin-bottom: 24px;
-}
-.browse-history-wrapper .back-link {
-    display: inline-block;
-    color: #0d6efd;
-    text-decoration: none;
-    font-size: 14px;
-    margin-bottom: 20px;
-}
-.browse-history-wrapper .back-link:hover { text-decoration: underline; }
-.browse-history-list {
-    list-style: none;
-    margin: 0;
-    padding: 0;
-}
-.browse-history-item {
-    padding: 16px;
-    margin-bottom: 12px;
-    background: #f8fafc;
-    border-radius: 8px;
-    border: 1px solid #e2e8f0;
-    transition: box-shadow 0.2s, background 0.2s;
-}
-.browse-history-item:hover {
-    background: #fff;
-    box-shadow: 0 2px 12px rgba(0, 0, 0, 0.08);
-}
-.browse-history-item a {
-    text-decoration: none;
-    color: inherit;
-}
-.browse-history-item .bh-subject {
-    font-size: 14px;
-    font-weight: 600;
-    color: #182235;
-    margin-bottom: 10px;
-}
-.browse-history-item .bh-meta-grid {
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
-    gap: 10px 24px;
-    font-size: 14px;
-}
-.browse-history-item .bh-meta-grid .meta-item {
-    display: flex;
-    align-items: baseline;
-    gap: 6px;
-}
-.browse-history-item .bh-meta-grid .meta-label {
-    font-size: 14px;
-    color: #6b7280;
-    flex-shrink: 0;
-}
-.browse-history-item .bh-meta-grid .meta-value {
-    font-size: 14px;
-    color: #374151;
-}
-.browse-history-item .bh-participants-row {
-    display: flex;
-    gap: 8px;
-    font-size: 14px;
-    padding-top: 12px;
-    margin-top: 4px;
-    border-top: 1px solid #e5e7eb;
-}
-.browse-history-item .bh-participants-row .meta-label {
-    font-size: 14px;
-    color: #6b7280;
-    flex-shrink: 0;
-}
-.browse-history-item .bh-participants-row .meta-value {
-    font-size: 14px;
-    color: #374151;
-    line-height: 1.6;
-}
-.browse-history-item .bh-action {
-    margin-top: 12px;
-    padding-top: 10px;
-    border-top: 1px solid #e9ecef;
-}
-.browse-history-item .btn-detail {
-    display: inline-block;
-    padding: 6px 16px;
-    background: #0d6efd;
-    color: #fff !important;
-    font-size: 14px;
-    border-radius: 6px;
-    text-decoration: none;
-    transition: background 0.2s;
-}
-.browse-history-item .btn-detail:hover {
-    background: #0b5ed7;
-    color: #fff !important;
-}
-.browse-history-empty {
-    text-align: center;
-    color: #67788d;
-    font-size: 15px;
-    padding: 40px 20px;
-}
-</style>
+<link rel="stylesheet" href="{% static 'css/my_discussions.css' %}">
+<link rel="stylesheet" href="{% static 'css/browse_history.css' %}">
 {% endblock %}
 
 {% block content %}
-<div class="browse-history-wrapper">
-    <a href="/" class="back-link">← 返回首页</a>
-    <h1>浏览历史</h1>
-    <p id="browseHistoryStatus" class="browse-history-empty">加载中…</p>
+<div class="my-discussions-wrapper">
+    <div class="discussions-header">
+        <div class="discussions-header-left">
+            <p class="nav-links"><a href="/">返回首页</a></p>
+            <h1>浏览历史</h1>
+        </div>
+        {% include 'includes/discussions_filter_bar.html' %}
+    </div>
+    <p id="browseHistoryStatus" class="status-msg">加载中…</p>
     <ul class="browse-history-list" id="browseHistoryList" style="display: none;"></ul>
+    <div id="paginationWrap" class="pagination-wrap" style="display: none;">
+        <a href="javascript:void(0)" id="firstPage" class="pagination-btn pagination-nav">首页</a>
+        <a href="javascript:void(0)" id="prevPage" class="pagination-btn pagination-nav">上一页</a>
+        <span id="pageButtons" class="pagination-pages"></span>
+        <a href="javascript:void(0)" id="nextPage" class="pagination-btn pagination-nav">下一页</a>
+        <a href="javascript:void(0)" id="lastPage" class="pagination-btn pagination-nav">尾页</a>
+        <span id="pageInfo" class="page-info"></span>
+    </div>
 </div>
 {% endblock %}
 
 {% block extra_js %}
 <script>
 (function () {
+    var apiBase = '/api/discussions/browse-history/';
+    var pageBase = '/browse-history/';
+    var emptyMsg = '暂无浏览记录。';
     var accessToken = localStorage.getItem('accessToken');
+    var userType = window.CURRENT_USER_TYPE || 'student';
     var statusEl = document.getElementById('browseHistoryStatus');
     var listEl = document.getElementById('browseHistoryList');
+    var paginationWrap = document.getElementById('paginationWrap');
+    var firstPageBtn = document.getElementById('firstPage');
+    var prevPageBtn = document.getElementById('prevPage');
+    var pageButtonsEl = document.getElementById('pageButtons');
+    var nextPageBtn = document.getElementById('nextPage');
+    var lastPageBtn = document.getElementById('lastPage');
+    var pageInfoEl = document.getElementById('pageInfo');
+    var currentFilter = '';
 
     if (!accessToken) {
         window.location.href = '/login/';
         return;
     }
 
-    var userType = window.CURRENT_USER_TYPE || 'student';
-    fetch('/api/users/me/', {
-        method: 'GET',
-        headers: { 'Authorization': 'JWT ' + accessToken, 'Content-Type': 'application/json' },
-        credentials: 'same-origin'
-    })
-    .then(function (r) {
-        if (r.status === 401) {
-            localStorage.removeItem('accessToken');
-            localStorage.removeItem('refreshToken');
-            window.location.href = '/login/';
-            return Promise.reject();
+    function parseQueryParams() {
+        var s = (window.location.search || '').replace(/^\?/, '');
+        var params = {};
+        if (s) {
+            s.split('&').forEach(function (pair) {
+                var kv = pair.split('=');
+                if (kv.length >= 2) params[kv[0]] = decodeURIComponent(kv[1] || '');
+            });
         }
-        return r.json();
-    })
-    .then(function (u) { if (u && u.user_type) userType = u.user_type; })
-    .then(function () {
-        return fetch('/api/discussions/browse-history/?limit=50', {
-        method: 'GET',
-        headers: { 'Authorization': 'JWT ' + accessToken, 'Content-Type': 'application/json' },
-        credentials: 'same-origin'
-    })
-    .then(function (r) {
-        if (r.status === 401) {
-            localStorage.removeItem('accessToken');
-            localStorage.removeItem('refreshToken');
-            window.location.href = '/login/';
-            return Promise.reject();
-        }
-        return r.json();
-    });
-    })
-    .then(function (data) {
-        if (!data) return;
-        var results = (data && data.results) ? data.results : [];
-        if (results.length === 0) {
-            statusEl.textContent = '暂无浏览记录。';
-            statusEl.style.display = 'block';
-            listEl.style.display = 'none';
-            return;
-        }
-        statusEl.style.display = 'none';
-        listEl.style.display = 'block';
-        var pathPrefix = userType === 'teacher' ? '/discussions/teacher/mine/' : '/discussions/student/mine/';
+        return params;
+    }
 
-        function escapeHtml(s) {
-            if (s == null || s === undefined) return '';
-            var div = document.createElement('div');
-            div.textContent = s;
-            return div.innerHTML;
+    var filterPresetEl = document.getElementById('filterPreset');
+    var filterCustomWrap = document.getElementById('filterCustomWrap');
+    var filterCustomTimeStart = document.getElementById('filterCustomTimeStart');
+    var filterCustomTimeEnd = document.getElementById('filterCustomTimeEnd');
+    var filterCustomLimit = document.getElementById('filterCustomLimit');
+    var filterCustomName = document.getElementById('filterCustomName');
+    var filterCustomApply = document.getElementById('filterCustomApply');
+
+    function buildApiUrl(page) {
+        var qs = [];
+        var filterStr = currentFilter || '';
+        var nameVal = filterPresetEl && filterPresetEl.value === '__custom__' && filterCustomName && filterCustomName.value.trim();
+        if (nameVal && filterStr.indexOf('name=') === -1) {
+            filterStr = filterStr ? filterStr + '&name=' + encodeURIComponent(nameVal) : 'name=' + encodeURIComponent(nameVal);
         }
-        results.forEach(function (h) {
+        if (filterStr) qs.push(filterStr);
+        if (page > 1) qs.push('page=' + page);
+        return apiBase + (qs.length ? '?' + qs.join('&') : '');
+    }
+
+    function buildPageUrl(page) {
+        var qs = [];
+        var filterStr = currentFilter || '';
+        var nameVal = filterPresetEl && filterPresetEl.value === '__custom__' && filterCustomName && filterCustomName.value.trim();
+        if (nameVal && filterStr.indexOf('name=') === -1) {
+            filterStr = filterStr ? filterStr + '&name=' + encodeURIComponent(nameVal) : 'name=' + encodeURIComponent(nameVal);
+        }
+        if (filterStr) qs.push(filterStr);
+        if (page > 1) qs.push('page=' + page);
+        return pageBase + (qs.length ? '?' + qs.join('&') : '');
+    }
+
+    function pad2(n) { return (n < 10 ? '0' : '') + n; }
+    function formatDateForInput(d) {
+        var y = d.getFullYear(), m = d.getMonth() + 1, day = d.getDate();
+        var h = d.getHours(), min = d.getMinutes(), sec = d.getSeconds();
+        return y + '-' + pad2(m) + '-' + pad2(day) + 'T' + pad2(h) + ':' + pad2(min) + ':' + pad2(sec);
+    }
+    function getDefaultTimeRange() {
+        var end = new Date();
+        end.setMilliseconds(0);
+        var start = new Date(end);
+        start.setDate(start.getDate() - 30);
+        start.setHours(0, 0, 0, 0);
+        return { start: formatDateForInput(start), end: formatDateForInput(end) };
+    }
+
+    function fillCustomFromFilter(dataFilter) {
+        var def = getDefaultTimeRange();
+        var tsAfter = '', tsBefore = '', limit = '', nameVal = '';
+        if (dataFilter) {
+            dataFilter.split('&').forEach(function (pair) {
+                var kv = pair.split('=');
+                if (kv.length >= 2) {
+                    var key = kv[0].trim().toLowerCase();
+                    var val = kv.slice(1).join('=').trim();
+                    if (key === 'timestamp_after' && /^\d+$/.test(val)) tsAfter = val;
+                    else if (key === 'timestamp_before' && /^\d+$/.test(val)) tsBefore = val;
+                    else if (key === 'limit' && /^\d+$/.test(val) && parseInt(val, 10) > 0) limit = val;
+                    else if (key === 'name') nameVal = decodeURIComponent(val);
+                    else if (key === 'days' || key === 'weeks' || key === 'months') {
+                        if (!tsAfter && !tsBefore) {
+                            var n = parseInt(val, 10);
+                            if (!isNaN(n) && n > 0) {
+                                var end = new Date(); end.setMilliseconds(0);
+                                var start = new Date(end);
+                                if (key === 'days') start.setDate(start.getDate() - n);
+                                else if (key === 'weeks') start.setDate(start.getDate() - n * 7);
+                                else start.setDate(start.getDate() - n * 30);
+                                start.setHours(0, 0, 0, 0);
+                                tsAfter = String(Math.floor(start.getTime() / 1000));
+                                tsBefore = String(Math.floor(end.getTime() / 1000));
+                            }
+                        }
+                    }
+                }
+            });
+        }
+        if (filterCustomTimeStart) filterCustomTimeStart.value = tsAfter ? formatDateForInput(new Date(parseInt(tsAfter, 10) * 1000)) : def.start;
+        if (filterCustomTimeEnd) filterCustomTimeEnd.value = tsBefore ? formatDateForInput(new Date(parseInt(tsBefore, 10) * 1000)) : def.end;
+        if (filterCustomLimit) filterCustomLimit.value = limit;
+        if (filterCustomName) filterCustomName.value = nameVal;
+    }
+
+    function buildCustomFilterFromInputs() {
+        var startVal = filterCustomTimeStart && filterCustomTimeStart.value.trim();
+        var endVal = filterCustomTimeEnd && filterCustomTimeEnd.value.trim();
+        if (!startVal || !endVal) return '';
+        var startTs = Math.floor(new Date(startVal).getTime() / 1000);
+        var endTs = Math.floor(new Date(endVal).getTime() / 1000);
+        if (isNaN(startTs) || isNaN(endTs) || startTs > endTs) return '';
+        var parts = ['timestamp_after=' + startTs, 'timestamp_before=' + endTs];
+        var limitVal = filterCustomLimit && filterCustomLimit.value.trim();
+        if (limitVal) {
+            var m = parseInt(limitVal, 10);
+            if (!isNaN(m) && m > 0) parts.push('limit=' + m);
+        }
+        var nameVal = filterCustomName && filterCustomName.value.trim();
+        if (nameVal) parts.push('name=' + encodeURIComponent(nameVal));
+        return parts.join('&');
+    }
+
+    function setFilterActive(dataFilter) {
+        if (!filterPresetEl) return;
+        var found = false;
+        for (var i = 0; i < filterPresetEl.options.length; i++) {
+            if (filterPresetEl.options[i].value === (dataFilter || '')) {
+                filterPresetEl.selectedIndex = i;
+                found = true;
+                break;
+            }
+        }
+        if (!found && (dataFilter || '')) {
+            filterPresetEl.value = '__custom__';
+            fillCustomFromFilter(dataFilter);
+            if (filterCustomWrap) filterCustomWrap.style.display = '';
+        } else if (!found) {
+            filterPresetEl.selectedIndex = 0;
+        }
+        if (filterCustomWrap) {
+            filterCustomWrap.style.display = (filterPresetEl.value === '__custom__') ? '' : 'none';
+        }
+    }
+
+    function escapeHtml(s) {
+        if (s == null || s === undefined) return '';
+        var div = document.createElement('div');
+        div.textContent = s;
+        return div.innerHTML;
+    }
+
+    function getDetailPathPrefix() {
+        return userType === 'teacher' ? '/discussions/teacher/mine/' : '/discussions/student/mine/';
+    }
+
+    function renderList(results) {
+        listEl.innerHTML = '';
+        var pathPrefix = getDetailPathPrefix();
+        (results || []).forEach(function (h) {
             var d = h.discussion || {};
             var id = d.id || '';
             var subject = escapeHtml(d.subject || '（无主题）');
@@ -218,7 +228,6 @@
             }).filter(Boolean).join('、');
             if (participantList && participantList.length > 80) participantList = participantList.slice(0, 78) + '…';
             var detailUrl = pathPrefix.replace(/\/$/, '') + '/' + encodeURIComponent(id) + '/';
-
             var classDisplay = classNm ? (/班$/.test(classNm) ? classNm : classNm + '班') : '';
             var metaItems = [];
             if (browsedLabel) metaItems.push('<span class="meta-item"><span class="meta-label">浏览时间</span><span class="meta-value">' + browsedLabel + '</span></span>');
@@ -229,7 +238,6 @@
             if (tu !== '') metaItems.push('<span class="meta-item"><span class="meta-label">发言条数</span><span class="meta-value">' + tu + ' 条</span></span>');
             var metaHtml = '<div class="bh-meta-grid">' + metaItems.join('') + '</div>';
             var participantsHtml = participantList ? '<div class="bh-participants-row"><span class="meta-label">参与学生</span><span class="meta-value">' + participantList + '</span></div>' : '';
-
             var li = document.createElement('li');
             li.className = 'browse-history-item';
             li.innerHTML =
@@ -241,12 +249,222 @@
                 '</a>';
             listEl.appendChild(li);
         });
-    })
-    .catch(function () {
-        if (statusEl && statusEl.textContent === '加载中…') {
-            statusEl.textContent = '加载失败，请重试。';
+    }
+
+    function updatePagination(data) {
+        var count = data.count != null ? data.count : 0;
+        var nextUrl = data.next || null;
+        var prevUrl = data.previous || null;
+        var results = data.results || [];
+        if (count === 0 || results.length === 0) {
+            paginationWrap.style.display = 'none';
+            return;
         }
+        paginationWrap.style.display = 'flex';
+        prevPageBtn.dataset.url = prevUrl || '';
+        nextPageBtn.dataset.url = nextUrl || '';
+        var currentPage = data.current_page != null ? data.current_page : (prevUrl ? (prevUrl.match(/page=(\d+)/) ? parseInt(prevUrl.match(/page=(\d+)/)[1], 10) + 1 : 1) : 1);
+        var totalPages = data.total_pages != null ? data.total_pages : (data.page_size ? Math.ceil(count / data.page_size) || 1 : 1);
+        var firstUrl = buildApiUrl(1);
+        var lastUrl = buildApiUrl(totalPages);
+        firstPageBtn.dataset.url = firstUrl;
+        lastPageBtn.dataset.url = lastUrl;
+        firstPageBtn.classList.toggle('disabled', currentPage <= 1);
+        prevPageBtn.classList.toggle('disabled', !prevUrl);
+        nextPageBtn.classList.toggle('disabled', !nextUrl);
+        lastPageBtn.classList.toggle('disabled', currentPage >= totalPages);
+        firstPageBtn.style.pointerEvents = currentPage <= 1 ? 'none' : '';
+        prevPageBtn.style.pointerEvents = prevUrl ? '' : 'none';
+        nextPageBtn.style.pointerEvents = nextUrl ? '' : 'none';
+        lastPageBtn.style.pointerEvents = currentPage >= totalPages ? 'none' : '';
+        var start = Math.max(1, currentPage - 2);
+        var end = Math.min(totalPages, currentPage + 2);
+        var html = [];
+        for (var p = start; p <= end; p++) {
+            var cls = 'pagination-num' + (p === currentPage ? ' active' : '');
+            html.push('<a href="javascript:void(0)" class="' + cls + '" data-page="' + p + '">' + p + '</a>');
+        }
+        pageButtonsEl.innerHTML = html.join('');
+        pageButtonsEl.querySelectorAll('.pagination-num').forEach(function (btn) {
+            btn.addEventListener('click', function () {
+                var p = parseInt(btn.dataset.page, 10);
+                loadPage(buildApiUrl(p));
+                history.pushState({ page: p, filter: currentFilter }, '', buildPageUrl(p));
+            });
+        });
+        pageInfoEl.textContent = '第 ' + currentPage + ' / ' + totalPages + ' 页，共 ' + count + ' 条记录';
+    }
+
+    function loadPage(url) {
+        statusEl.textContent = '加载中…';
+        statusEl.className = 'status-msg';
+        listEl.style.display = 'none';
+        fetch(url, {
+            method: 'GET',
+            headers: { 'Authorization': 'JWT ' + accessToken, 'Content-Type': 'application/json' },
+            credentials: 'same-origin'
+        })
+        .then(function (res) {
+            if (res.status === 401) {
+                localStorage.removeItem('accessToken');
+                localStorage.removeItem('refreshToken');
+                window.location.href = '/login/';
+                return Promise.reject();
+            }
+            return res.json().then(function (data) { return { status: res.status, data: data }; });
+        })
+        .then(function (result) {
+            if (!result) return;
+            var status = result.status;
+            var data = result.data;
+            if (status !== 200) {
+                statusEl.textContent = '加载失败。';
+                statusEl.className = 'status-msg status-error';
+                return;
+            }
+            var results = data.results || [];
+            var count = data.count != null ? data.count : 0;
+            if (count === 0 || !results.length) {
+                statusEl.textContent = emptyMsg;
+                statusEl.className = 'status-msg';
+                listEl.style.display = 'none';
+                paginationWrap.style.display = 'none';
+                return;
+            }
+            statusEl.textContent = '共 ' + count + ' 条浏览记录。';
+            statusEl.className = 'status-msg status-ok';
+            listEl.style.display = 'block';
+            renderList(results);
+            updatePagination(data);
+            var curPage = data.current_page != null ? data.current_page : 1;
+            var newUrl = buildPageUrl(curPage);
+            if (window.location.pathname + (window.location.search || '') !== newUrl) {
+                history.replaceState({ page: curPage, filter: currentFilter }, '', newUrl);
+            }
+        })
+        .catch(function () {
+            if (statusEl && statusEl.textContent === '加载中…') {
+                statusEl.textContent = '加载失败，请重试或重新登录。';
+                statusEl.className = 'status-msg status-error';
+            }
+        });
+    }
+
+    function goToPageByUrl(btn, url) {
+        if (!url) return;
+        loadPage(url);
+        var m = url.match(/page=(\d+)/);
+        var p = m ? parseInt(m[1], 10) : 1;
+        history.pushState({ page: p, filter: currentFilter }, '', buildPageUrl(p));
+    }
+    firstPageBtn.addEventListener('click', function () { goToPageByUrl(firstPageBtn, firstPageBtn.dataset.url); });
+    prevPageBtn.addEventListener('click', function () { goToPageByUrl(prevPageBtn, prevPageBtn.dataset.url); });
+    nextPageBtn.addEventListener('click', function () { goToPageByUrl(nextPageBtn, nextPageBtn.dataset.url); });
+    lastPageBtn.addEventListener('click', function () { goToPageByUrl(lastPageBtn, lastPageBtn.dataset.url); });
+
+    if (filterPresetEl) {
+        filterPresetEl.addEventListener('change', function () {
+            var val = filterPresetEl.value || '';
+            if (val === '__custom__') {
+                if (filterCustomWrap) filterCustomWrap.style.display = '';
+                if (!filterCustomTimeStart.value && !filterCustomTimeEnd.value) fillCustomFromFilter('');
+                if (filterCustomTimeStart) filterCustomTimeStart.focus();
+                return;
+            }
+            if (filterCustomWrap) filterCustomWrap.style.display = 'none';
+            currentFilter = val;
+            setFilterActive(currentFilter);
+            loadPage(buildApiUrl(1));
+            history.pushState({ page: 1, filter: currentFilter }, '', buildPageUrl(1));
+        });
+    }
+    if (filterCustomApply) {
+        filterCustomApply.addEventListener('click', function () {
+            var custom = buildCustomFilterFromInputs();
+            if (!custom) return;
+            currentFilter = custom;
+            setFilterActive(currentFilter);
+            loadPage(buildApiUrl(1));
+            history.pushState({ page: 1, filter: currentFilter }, '', buildPageUrl(1));
+        });
+    }
+    if (filterCustomTimeStart) {
+        filterCustomTimeStart.addEventListener('keydown', function (e) { if (e.key === 'Enter') filterCustomApply && filterCustomApply.click(); });
+    }
+    if (filterCustomTimeEnd) {
+        filterCustomTimeEnd.addEventListener('keydown', function (e) { if (e.key === 'Enter') filterCustomApply && filterCustomApply.click(); });
+    }
+    if (filterCustomLimit) {
+        filterCustomLimit.addEventListener('keydown', function (e) { if (e.key === 'Enter') filterCustomApply && filterCustomApply.click(); });
+    }
+    if (filterCustomName) {
+        filterCustomName.addEventListener('keydown', function (e) {
+            if (e.key === 'Enter' && filterPresetEl && filterPresetEl.value === '__custom__') {
+                var baseFilter = buildCustomFilterFromInputs();
+                if (!baseFilter) return;
+                currentFilter = baseFilter;
+                loadPage(buildApiUrl(1));
+                history.pushState({ page: 1, filter: currentFilter }, '', buildPageUrl(1));
+            }
+        });
+    }
+
+    function buildFilterFromQuery(q) {
+        var namePart = q.name ? 'name=' + encodeURIComponent(q.name) : '';
+        var base = '';
+        if (q.timestamp_after && q.timestamp_before) {
+            base = 'timestamp_after=' + q.timestamp_after + '&timestamp_before=' + q.timestamp_before;
+            if (q.limit) base += '&limit=' + q.limit;
+        } else if (q.days) base = 'days=' + q.days;
+        else if (q.weeks) base = 'weeks=' + q.weeks;
+        else if (q.months) base = 'months=' + q.months;
+        else if (q.limit) base = 'limit=' + q.limit;
+        if (namePart) base = base ? base + '&' + namePart : namePart;
+        return base;
+    }
+
+    window.addEventListener('popstate', function (e) {
+        var page = (e.state && e.state.page != null) ? e.state.page : (function () {
+            var match = window.location.search.match(/page=(\d+)/);
+            return match ? parseInt(match[1], 10) : 1;
+        })();
+        if (e.state && e.state.filter != null) currentFilter = e.state.filter;
+        else {
+            var q = parseQueryParams();
+            currentFilter = buildFilterFromQuery(q);
+        }
+        setFilterActive(currentFilter);
+        loadPage(buildApiUrl(page));
     });
+
+    (function init() {
+        fetch('/api/users/me/', {
+            method: 'GET',
+            headers: { 'Authorization': 'JWT ' + accessToken, 'Content-Type': 'application/json' },
+            credentials: 'same-origin'
+        })
+        .then(function (r) {
+            if (r.status === 401) {
+                localStorage.removeItem('accessToken');
+                localStorage.removeItem('refreshToken');
+                window.location.href = '/login/';
+                return Promise.reject();
+            }
+            return r.json();
+        })
+        .then(function (u) {
+            if (u && u.user_type) userType = u.user_type;
+        })
+        .then(function () {
+            var q = parseQueryParams();
+            var page = q.page ? parseInt(q.page, 10) : 1;
+            if (isNaN(page) || page < 1) page = 1;
+            currentFilter = buildFilterFromQuery(q);
+            setFilterActive(currentFilter);
+            loadPage(buildApiUrl(page));
+        })
+        .catch(function () {});
+    })();
 })();
 </script>
 {% endblock %}

@@ -1,0 +1,107 @@
+/* 浏览历史列表页：列表项样式（与讨论列表卡片风格一致） */
+
+.browse-history-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+}
+
+.browse-history-item {
+    padding: 16px;
+    margin-bottom: 12px;
+    background: #f8fafc;
+    border-radius: 8px;
+    border: 1px solid #e2e8f0;
+    transition: box-shadow 0.2s, background 0.2s;
+}
+
+.browse-history-item:hover {
+    background: #fff;
+    box-shadow: 0 2px 12px rgba(0, 0, 0, 0.08);
+}
+
+.browse-history-item a {
+    text-decoration: none;
+    color: inherit;
+}
+
+.browse-history-item .bh-subject {
+    font-size: 14px;
+    font-weight: 600;
+    color: #182235;
+    margin-bottom: 10px;
+}
+
+.browse-history-item .bh-meta-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
+    gap: 10px 24px;
+    font-size: 14px;
+}
+
+.browse-history-item .bh-meta-grid .meta-item {
+    display: flex;
+    align-items: baseline;
+    gap: 6px;
+}
+
+.browse-history-item .bh-meta-grid .meta-label {
+    font-size: 14px;
+    color: #6b7280;
+    flex-shrink: 0;
+}
+
+.browse-history-item .bh-meta-grid .meta-value {
+    font-size: 14px;
+    color: #374151;
+}
+
+.browse-history-item .bh-participants-row {
+    display: flex;
+    gap: 8px;
+    font-size: 14px;
+    padding-top: 12px;
+    margin-top: 4px;
+    border-top: 1px solid #e5e7eb;
+}
+
+.browse-history-item .bh-participants-row .meta-label {
+    font-size: 14px;
+    color: #6b7280;
+    flex-shrink: 0;
+}
+
+.browse-history-item .bh-participants-row .meta-value {
+    font-size: 14px;
+    color: #374151;
+    line-height: 1.6;
+}
+
+.browse-history-item .bh-action {
+    margin-top: 12px;
+    padding-top: 10px;
+    border-top: 1px solid #e9ecef;
+}
+
+.browse-history-item .btn-detail {
+    display: inline-block;
+    padding: 6px 16px;
+    background: #0d6efd;
+    color: #fff !important;
+    font-size: 14px;
+    border-radius: 6px;
+    text-decoration: none;
+    transition: background 0.2s;
+}
+
+.browse-history-item .btn-detail:hover {
+    background: #0b5ed7;
+    color: #fff !important;
+}
+
+.browse-history-empty {
+    text-align: center;
+    color: #67788d;
+    font-size: 15px;
+    padding: 40px 20px;
+}
