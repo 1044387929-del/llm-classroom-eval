@@ -1,0 +1,60 @@
+"""
+讨论接口 Redis 缓存：key 构建、TTL、失效。
+与 settings.CACHES 配合使用，需安装 django-redis：pip install django-redis
+"""
+import hashlib
+import json
+
+# TTL（秒）
+CACHE_LIST_TTL = 120          # 列表 2 分钟
+CACHE_DETAIL_TTL = 300        # 详情 5 分钟
+CACHE_UTTERANCES_TTL = 300    # 发言列表 5 分钟
+CACHE_BROWSE_TTL = 120        # 浏览历史 2 分钟
+
+
+def _query_hash(query_params):
+    """根据 query_params 生成短哈希，用于列表/浏览历史 cache key。"""
+    items = sorted(query_params.items()) if query_params else []
+    raw = json.dumps(items, sort_keys=True, ensure_ascii=False)
+    return hashlib.md5(raw.encode()).hexdigest()[:16]
+
+
+def cache_key_student_list(user_id, request):
+    return f"discussions:list:student:{user_id}:{request.GET.get('page', '1')}:{_query_hash(request.GET)}"
+
+
+def cache_key_teacher_mine_list(user_id, request):
+    return f"discussions:list:teacher_mine:{user_id}:{request.GET.get('page', '1')}:{_query_hash(request.GET)}"
+
+
+def cache_key_teacher_all_list(user_id, request):
+    return f"discussions:list:teacher_all:{user_id}:{request.GET.get('page', '1')}:{_query_hash(request.GET)}"
+
+
+def cache_key_detail_student(discussion_id):
+    return f"discussions:detail:student:{discussion_id}"
+
+
+def cache_key_detail_teacher_mine(discussion_id):
+    return f"discussions:detail:teacher_mine:{discussion_id}"
+
+
+def cache_key_detail_teacher_all(discussion_id):
+    return f"discussions:detail:teacher_all:{discussion_id}"
+
+
+def cache_key_utterances(discussion_id):
+    return f"discussions:utterances:{discussion_id}"
+
+
+def cache_key_browse_history(user_id, request):
+    return f"discussions:browse:{user_id}:{request.GET.get('page', '1')}:{_query_hash(request.GET)}"
+
+
+def invalidate_discussion(cache_backend, discussion_id):
+    """教师 PATCH 讨论后调用：删除该讨论的详情与发言缓存。"""
+    for key_fn in (cache_key_detail_student, cache_key_detail_teacher_mine, cache_key_detail_teacher_all, cache_key_utterances):
+        try:
+            cache_backend.delete(key_fn(discussion_id))
+        except Exception:
+            pass

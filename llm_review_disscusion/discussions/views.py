@@ -1,3 +1,4 @@
+import json
 import logging
 
 from rest_framework.views import APIView
@@ -7,9 +8,27 @@ from rest_framework import status
 from rest_framework.pagination import PageNumberPagination
 
 from django.conf import settings
+from django.core.cache import cache
 from django.db import DatabaseError
 from django.db.models import Prefetch
+from django.http import HttpResponse
 from django.utils import timezone
+
+from utils.cache_helpers import (
+    cache_key_student_list,
+    cache_key_teacher_mine_list,
+    cache_key_teacher_all_list,
+    cache_key_detail_student,
+    cache_key_detail_teacher_mine,
+    cache_key_detail_teacher_all,
+    cache_key_utterances,
+    cache_key_browse_history,
+    invalidate_discussion,
+    CACHE_LIST_TTL,
+    CACHE_DETAIL_TTL,
+    CACHE_UTTERANCES_TTL,
+    CACHE_BROWSE_TTL,
+)
 
 from discussions.models import Discussion, Utterance, Participant, BrowseHistory
 from discussions.serializers import (
@@ -42,6 +61,20 @@ from utils.errors import (
 logger = logging.getLogger(__name__)
 
 
+def _cache_get(key):
+    try:
+        return cache.get(key)
+    except Exception:
+        return None
+
+
+def _cache_set(key, value, timeout):
+    try:
+        cache.set(key, value, timeout)
+    except Exception:
+        pass
+
+
 class StudentMyDiscussionsAPIView(APIView):
     """学生登录后，先查参与的讨论 id，再用 id 在 Discussion 模型里查完整信息返回。
     GET /api/discussions/student/mine/
@@ -63,6 +96,10 @@ class StudentMyDiscussionsAPIView(APIView):
             "student_id": student.student_id,
             "student_name": getattr(student, "student_name", None),
         }
+        cache_key = cache_key_student_list(request.user.username, request)
+        cached = _cache_get(cache_key)
+        if cached is not None:
+            return HttpResponse(cached, content_type='application/json; charset=utf-8', status=200)
         try:
             discussion_ids = list(
                 Discussion.objects
@@ -78,7 +115,7 @@ class StudentMyDiscussionsAPIView(APIView):
                 detail_override="查询讨论列表失败，请稍后重试。",
             )
         if not discussion_ids:
-            return Response({
+            data = {
                 "student": student_segment,
                 "count": 0,
                 "total_pages": 0,
@@ -87,7 +124,9 @@ class StudentMyDiscussionsAPIView(APIView):
                 "next": None,
                 "previous": None,
                 "results": [],
-            })
+            }
+            _cache_set(cache_key, json.dumps(data, ensure_ascii=False, default=str), CACHE_LIST_TTL)
+            return HttpResponse(json.dumps(data, ensure_ascii=False, default=str), content_type='application/json; charset=utf-8', status=200)
         try:
             qs = (
                 Discussion.objects
@@ -121,7 +160,7 @@ class StudentMyDiscussionsAPIView(APIView):
                 status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
                 detail_override=f"服务器内部错误：{str(e)}",
             )
-        return Response({
+        data = {
             "student": student_segment,
             "count": paginator.page.paginator.count,
             "total_pages": paginator.page.paginator.num_pages,
@@ -130,7 +169,9 @@ class StudentMyDiscussionsAPIView(APIView):
             "next": paginator.get_next_link(),
             "previous": paginator.get_previous_link(),
             "results": results,
-        })
+        }
+        _cache_set(cache_key, json.dumps(data, ensure_ascii=False, default=str), CACHE_LIST_TTL)
+        return HttpResponse(json.dumps(data, ensure_ascii=False, default=str), content_type='application/json; charset=utf-8', status=200)
 
 
 class StudentDiscussionDetailAPIView(APIView):
@@ -179,6 +220,10 @@ class StudentDiscussionDetailAPIView(APIView):
             )
         if not d:
             return _err_code(*DiscussionError.DISCUSSION_NOT_FOUND, status_code=status.HTTP_404_NOT_FOUND)
+        cache_key = cache_key_detail_student(discussion_id)
+        cached = _cache_get(cache_key)
+        if cached is not None:
+            return HttpResponse(cached, content_type='application/json; charset=utf-8', status=200)
         try:
             BrowseHistory.objects.update_or_create(
                 user=request.user,
@@ -201,10 +246,9 @@ class StudentDiscussionDetailAPIView(APIView):
                 status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
                 detail_override=f"保存浏览记录或序列化失败：{str(e)}",
             )
-        return Response({
-            "student": student_segment,
-            "discussion": disc,
-        })
+        data = {"student": student_segment, "discussion": disc}
+        _cache_set(cache_key, json.dumps(data, ensure_ascii=False, default=str), CACHE_DETAIL_TTL)
+        return HttpResponse(json.dumps(data, ensure_ascii=False, default=str), content_type='application/json; charset=utf-8', status=200)
 
 
 class TeacherMyDiscussionsAPIView(APIView):
@@ -226,6 +270,10 @@ class TeacherMyDiscussionsAPIView(APIView):
             "teacher_id": teacher.teacher_id,
             "teacher_name": getattr(teacher, "teacher_name", None),
         }
+        cache_key = cache_key_teacher_mine_list(request.user.username, request)
+        cached = _cache_get(cache_key)
+        if cached is not None:
+            return HttpResponse(cached, content_type='application/json; charset=utf-8', status=200)
         try:
             class_ids = list(
                 ClassTeacher.objects
@@ -237,7 +285,7 @@ class TeacherMyDiscussionsAPIView(APIView):
             logger.exception("TeacherMyDiscussions: class_ids query failed")
             return _err_code(*TeacherError.TEACHER_CLASS_QUERY, status_code=status.HTTP_500_INTERNAL_SERVER_ERROR)
         if not class_ids:
-            return Response({
+            data = {
                 "teacher": teacher_segment,
                 "count": 0,
                 "total_pages": 0,
@@ -246,7 +294,9 @@ class TeacherMyDiscussionsAPIView(APIView):
                 "next": None,
                 "previous": None,
                 "results": [],
-            })
+            }
+            _cache_set(cache_key, json.dumps(data, ensure_ascii=False, default=str), CACHE_LIST_TTL)
+            return HttpResponse(json.dumps(data, ensure_ascii=False, default=str), content_type='application/json; charset=utf-8', status=200)
         try:
             qs = (
                 Discussion.objects
@@ -274,7 +324,7 @@ class TeacherMyDiscussionsAPIView(APIView):
                 status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
                 detail_override=f"加载讨论列表失败：{str(e)}",
             )
-        return Response({
+        data = {
             "teacher": teacher_segment,
             "count": paginator.page.paginator.count,
             "total_pages": paginator.page.paginator.num_pages,
@@ -283,7 +333,9 @@ class TeacherMyDiscussionsAPIView(APIView):
             "next": paginator.get_next_link(),
             "previous": paginator.get_previous_link(),
             "results": results,
-        })
+        }
+        _cache_set(cache_key, json.dumps(data, ensure_ascii=False, default=str), CACHE_LIST_TTL)
+        return HttpResponse(json.dumps(data, ensure_ascii=False, default=str), content_type='application/json; charset=utf-8', status=200)
 
 
 class TeacherAllDiscussionsAPIView(APIView):
@@ -305,6 +357,10 @@ class TeacherAllDiscussionsAPIView(APIView):
             "teacher_id": teacher.teacher_id,
             "teacher_name": getattr(teacher, "teacher_name", None),
         }
+        cache_key = cache_key_teacher_all_list(request.user.username, request)
+        cached = _cache_get(cache_key)
+        if cached is not None:
+            return HttpResponse(cached, content_type='application/json; charset=utf-8', status=200)
         try:
             class_ids = list(
                 ClassTeacher.objects
@@ -338,7 +394,7 @@ class TeacherAllDiscussionsAPIView(APIView):
                 status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
                 detail_override=f"加载讨论列表失败：{str(e)}",
             )
-        return Response({
+        data = {
             "teacher": teacher_segment,
             "count": paginator.page.paginator.count,
             "total_pages": paginator.page.paginator.num_pages,
@@ -347,7 +403,9 @@ class TeacherAllDiscussionsAPIView(APIView):
             "next": paginator.get_next_link(),
             "previous": paginator.get_previous_link(),
             "results": results,
-        })
+        }
+        _cache_set(cache_key, json.dumps(data, ensure_ascii=False, default=str), CACHE_LIST_TTL)
+        return HttpResponse(json.dumps(data, ensure_ascii=False, default=str), content_type='application/json; charset=utf-8', status=200)
 
 
 class TeacherAllDiscussionDetailAPIView(APIView):
@@ -361,6 +419,10 @@ class TeacherAllDiscussionDetailAPIView(APIView):
         if teacher is None:
             return d_or_resp
         d = d_or_resp
+        cache_key = cache_key_detail_teacher_all(discussion_id)
+        cached = _cache_get(cache_key)
+        if cached is not None:
+            return HttpResponse(cached, content_type='application/json; charset=utf-8', status=200)
         try:
             BrowseHistory.objects.update_or_create(
                 user=request.user,
@@ -383,10 +445,12 @@ class TeacherAllDiscussionDetailAPIView(APIView):
                 status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
                 detail_override=f"保存浏览记录或序列化失败：{str(e)}",
             )
-        return Response({
+        data = {
             "teacher": {"teacher_id": teacher.teacher_id, "teacher_name": getattr(teacher, "teacher_name", None)},
             "discussion": disc,
-        })
+        }
+        _cache_set(cache_key, json.dumps(data, ensure_ascii=False, default=str), CACHE_DETAIL_TTL)
+        return HttpResponse(json.dumps(data, ensure_ascii=False, default=str), content_type='application/json; charset=utf-8', status=200)
 
 
 class TeacherDiscussionDetailAPIView(APIView):
@@ -401,6 +465,10 @@ class TeacherDiscussionDetailAPIView(APIView):
         if teacher is None:
             return d_or_resp
         d = d_or_resp
+        cache_key = cache_key_detail_teacher_mine(discussion_id)
+        cached = _cache_get(cache_key)
+        if cached is not None:
+            return HttpResponse(cached, content_type='application/json; charset=utf-8', status=200)
         try:
             BrowseHistory.objects.update_or_create(
                 user=request.user,
@@ -423,10 +491,12 @@ class TeacherDiscussionDetailAPIView(APIView):
                 status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
                 detail_override=f"保存浏览记录或序列化失败：{str(e)}",
             )
-        return Response({
+        data = {
             "teacher": {"teacher_id": teacher.teacher_id, "teacher_name": getattr(teacher, "teacher_name", None)},
             "discussion": disc,
-        })
+        }
+        _cache_set(cache_key, json.dumps(data, ensure_ascii=False, default=str), CACHE_DETAIL_TTL)
+        return HttpResponse(json.dumps(data, ensure_ascii=False, default=str), content_type='application/json; charset=utf-8', status=200)
 
     def patch(self, request, discussion_id):
         teacher, d_or_resp = _get_teacher_discussion_or_403_404(request, discussion_id)
@@ -486,6 +556,7 @@ class TeacherDiscussionDetailAPIView(APIView):
                 status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
                 detail_override=f"更新失败：{str(e)}",
             )
+        invalidate_discussion(cache, d.id)
         return Response({
             "teacher": {"teacher_id": teacher.teacher_id, "teacher_name": getattr(teacher, "teacher_name", None)},
             "discussion": disc,
@@ -500,6 +571,10 @@ class BrowseHistoryListAPIView(APIView):
     permission_classes = [IsAuthenticated]
 
     def get(self, request):
+        cache_key = cache_key_browse_history(request.user.username, request)
+        cached = _cache_get(cache_key)
+        if cached is not None:
+            return HttpResponse(cached, content_type='application/json; charset=utf-8', status=200)
         try:
             qs = (
                 BrowseHistory.objects
@@ -563,7 +638,7 @@ class BrowseHistoryListAPIView(APIView):
                 status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
                 detail_override=f"加载浏览历史失败：{str(e)}",
             )
-        return Response({
+        data = {
             "count": paginator.page.paginator.count,
             "total_pages": paginator.page.paginator.num_pages,
             "current_page": paginator.page.number,
@@ -571,7 +646,9 @@ class BrowseHistoryListAPIView(APIView):
             "next": paginator.get_next_link(),
             "previous": paginator.get_previous_link(),
             "results": results,
-        })
+        }
+        _cache_set(cache_key, json.dumps(data, ensure_ascii=False, default=str), CACHE_BROWSE_TTL)
+        return HttpResponse(json.dumps(data, ensure_ascii=False, default=str), content_type='application/json; charset=utf-8', status=200)
 
 
 class StudentDiscussionUtterancesAPIView(APIView):
@@ -603,7 +680,13 @@ class StudentDiscussionUtterancesAPIView(APIView):
             return _err_code(*DiscussionError.DISCUSSION_QUERY, status_code=status.HTTP_500_INTERNAL_SERVER_ERROR)
         if not d:
             return _err_code(*DiscussionError.DISCUSSION_NOT_FOUND, status_code=status.HTTP_404_NOT_FOUND)
-        return Response({"utterances": serialize_discussion_utterances(d)})
+        cache_key = cache_key_utterances(discussion_id)
+        cached = _cache_get(cache_key)
+        if cached is not None:
+            return HttpResponse(cached, content_type='application/json; charset=utf-8', status=200)
+        data = {"utterances": serialize_discussion_utterances(d)}
+        _cache_set(cache_key, json.dumps(data, ensure_ascii=False, default=str), CACHE_UTTERANCES_TTL)
+        return HttpResponse(json.dumps(data, ensure_ascii=False, default=str), content_type='application/json; charset=utf-8', status=200)
 
 
 class TeacherDiscussionUtterancesAPIView(APIView):
@@ -615,7 +698,13 @@ class TeacherDiscussionUtterancesAPIView(APIView):
         if teacher is None:
             return d_or_resp
         d = d_or_resp
-        return Response({"utterances": serialize_discussion_utterances(d)})
+        cache_key = cache_key_utterances(discussion_id)
+        cached = _cache_get(cache_key)
+        if cached is not None:
+            return HttpResponse(cached, content_type='application/json; charset=utf-8', status=200)
+        data = {"utterances": serialize_discussion_utterances(d)}
+        _cache_set(cache_key, json.dumps(data, ensure_ascii=False, default=str), CACHE_UTTERANCES_TTL)
+        return HttpResponse(json.dumps(data, ensure_ascii=False, default=str), content_type='application/json; charset=utf-8', status=200)
 
 
 class TeacherAllDiscussionUtterancesAPIView(APIView):
@@ -627,4 +716,10 @@ class TeacherAllDiscussionUtterancesAPIView(APIView):
         if teacher is None:
             return d_or_resp
         d = d_or_resp
-        return Response({"utterances": serialize_discussion_utterances(d)})
+        cache_key = cache_key_utterances(discussion_id)
+        cached = _cache_get(cache_key)
+        if cached is not None:
+            return HttpResponse(cached, content_type='application/json; charset=utf-8', status=200)
+        data = {"utterances": serialize_discussion_utterances(d)}
+        _cache_set(cache_key, json.dumps(data, ensure_ascii=False, default=str), CACHE_UTTERANCES_TTL)
+        return HttpResponse(json.dumps(data, ensure_ascii=False, default=str), content_type='application/json; charset=utf-8', status=200)

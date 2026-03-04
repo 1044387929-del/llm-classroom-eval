@@ -179,6 +179,19 @@ DJOSER = {
     },
 }
 
+# Redis 缓存（讨论列表/详情/发言/浏览历史），需安装 django-redis 并启动 Redis
+REDIS_URL = os.environ.get('REDIS_URL', 'redis://127.0.0.1:6379/1')
+CACHES = {
+    'default': {
+        'BACKEND': 'django_redis.cache.RedisCache',
+        'LOCATION': REDIS_URL,
+        'OPTIONS': {
+            'CLIENT_CLASS': 'django_redis.client.DefaultClient',
+        },
+        'KEY_PREFIX': 'llm_review',
+    }
+}
+
 # 请求耗时中间件日志：输出到控制台
 LOGGING = {
     'version': 1,

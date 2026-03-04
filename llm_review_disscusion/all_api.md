@@ -23,6 +23,8 @@
 | 讨论 | GET | `/api/discussions/teacher/all/<id>/utterances/` | 教师 · 该场讨论的发言列表（懒加载） |
 | 讨论 | GET | `/api/discussions/browse-history/` | 浏览历史列表 |
 
+**缓存说明**：上述讨论相关的**列表、详情、发言、浏览历史**等 GET 接口均使用 **Redis** 缓存。请求时先查缓存，命中则直接返回；未命中则查询数据库并回写缓存。列表/浏览历史缓存 2 分钟，详情/发言缓存 5 分钟。教师 PATCH 某条讨论成功后，该讨论的详情与发言缓存会立即失效，下次 GET 将返回最新数据。
+
 ---
 
 ## 目录
@@ -39,6 +41,8 @@
    - [教师 · 所有其他教师相关的讨论](#25-教师--所有其他教师相关的讨论)
    - [浏览历史列表](#26-浏览历史列表)
 3. [通用说明](#3-通用说明)
+   - [关于懒加载](#关于懒加载)
+   - [关于 Redis 缓存](#关于-redis-缓存)
 
 ---
 
@@ -604,10 +608,38 @@ Content-Type: application/json
 
 ## 3. 通用说明
 
+### 关于懒加载
+
+**懒加载**（Lazy Loading）指的是：不在一开始就加载全部数据，而是**按需、分步**加载。
+
+在本项目中，讨论详情页包含大量发言记录（`utterances`），若在「讨论详情」接口里一次性返回完整数据，首屏请求体积大、耗时长，用户会明显感到卡顿。因此对发言数据采用懒加载：
+
+1. **首次请求**：前端只请求「讨论详情」接口，该接口**不返回**发言列表（`discussion.utterances` 恒为 `[]`），只返回基本信息、小组指标、参与者等。首屏可据此快速渲染，用户能尽快看到页面主体。
+2. **按需请求**：当需要展示发言内容时，前端再单独请求 `GET .../<discussion_id>/utterances/`，获取该场讨论的发言列表，与已有详情数据合并后渲染发言区域。
+
+这样首屏只需等待较小的详情响应，发言在后台另行加载，从而减轻首屏耗时、提升体验。文档中标注「懒加载」的接口即用于这类按需拉取发言数据的请求。
+
+### 关于 Redis 缓存
+
+为减轻数据库压力，以下**讨论相关**的 GET 接口使用 **Redis** 作为响应缓存（需部署 Redis 并配置 `settings.CACHES`，依赖 `django-redis`）：
+
+| 类型     | 接口示例 | 缓存 TTL |
+|----------|----------|----------|
+| 列表     | 学生/教师 mine/教师 all 讨论列表 | 2 分钟 |
+| 详情     | 学生/教师 mine/教师 all 讨论详情 | 5 分钟 |
+| 发言列表 | `.../<id>/utterances/`（三种角色） | 5 分钟 |
+| 浏览历史 | `/api/discussions/browse-history/` | 2 分钟 |
+
+**行为**：请求时先根据用户、分页与筛选参数计算 cache key，若 Redis 命中则直接返回缓存中的 JSON；未命中则查询 MySQL，将结果序列化后写入 Redis，再返回。认证、用户信息、头像等接口**不使用** Redis。
+
+**失效**：教师通过 **PATCH** 成功更新某条讨论（如评价、建议）后，该讨论对应的详情与发言缓存会被删除，下次 GET 该讨论或该讨论的 utterances 时会重新查库并回填缓存，保证数据一致。
+
+---
+
 - **数据格式**：请求与响应均为 JSON，请求头需带 `Content-Type: application/json`。
 - **分页**：列表接口（学生/教师讨论列表）使用 `PageNumberPagination`，每页条数由配置决定（如 12），可通过 `page` 请求下一页。
 - **错误响应**：常见为 `401`（未认证）、`403`（无权限）、`404`（资源不存在），响应体通常含 `detail` 字段说明原因。
-- **讨论详情懒加载**：所有讨论**详情**接口（学生 mine、教师 mine、教师 all）首包均**不包含发言**，`discussion.utterances` 恒为 `[]`。前端应先请求详情渲染首屏，再请求对应路径下的 `.../<discussion_id>/utterances/` 获取发言列表并合并展示。
+- **讨论详情懒加载**：所有讨论**详情**接口（学生 mine、教师 mine、教师 all）首包均**不包含发言**，`discussion.utterances` 恒为 `[]`。前端应先请求详情渲染首屏，再请求对应路径下的 `.../<discussion_id>/utterances/` 获取发言列表并合并展示（参见上文「关于懒加载」）。
 - **讨论对象字段**：包含 `id`, `timestamp`, `subject`, `group_id`, `school_class_id`, `school_class_name`, `teacher_name`, `teacher_id`，`teacher_avatar_url`（详情中教师头像完整 URL），`participant_count`, `total_utterances`，小组指标（`group_CDI`, `group_IDI` 等），`ai_group_evaluation`, `teacher_group_evaluation`。**列表**中每条讨论的 `utterances` 为 `[]`，`participants` 仅含简要字段；**详情**中 `utterances` 亦为 `[]`（发言由 `.../utterances/` 接口单独返回），`participants` 为完整列表。
 - **参与者对象字段**：详情中为完整字段（含 `avatar_url`、个人指标、评语等）；列表中仅为 `id`, `speaker_name`, `group_inner_id`, `student_id`, `student_name`, `avatar_url`。
 
