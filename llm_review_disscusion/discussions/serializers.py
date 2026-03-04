@@ -181,17 +181,25 @@ class DiscussionSerializer(serializers.ModelSerializer):
         return _get_avatar_url(request, tid, avatar_cache=cache) if tid else _get_default_avatar_url(request)
 
     def get_utterances(self, obj):
-        # 与原逻辑一致：按 sequence 排序，按 sequence 去重（保留首次出现）
-        qs = getattr(obj, 'utterance_set', None)
-        if qs is None:
+        # 懒加载：详情首次请求不包含 utterances，由前端再请求 /utterances/
+        if self.context.get('include_utterances') is False:
             return []
-        seen = set()
-        out = []
-        for u in qs.all():
-            if u.sequence not in seen:
-                seen.add(u.sequence)
-                out.append(UtteranceSerializer(u).data)
-        return out
+        # 与原逻辑一致：按 sequence 排序，按 sequence 去重（保留首次出现）
+        return serialize_discussion_utterances(obj)
+
+
+def serialize_discussion_utterances(discussion):
+    """将某场讨论的 utterance_set 序列化为列表（按 sequence 去重），供详情懒加载接口使用。"""
+    qs = getattr(discussion, 'utterance_set', None)
+    if qs is None:
+        return []
+    seen = set()
+    out = []
+    for u in qs.all():
+        if u.sequence not in seen:
+            seen.add(u.sequence)
+            out.append(UtteranceSerializer(u).data)
+    return out
 
 
 class DiscussionListSerializer(serializers.ModelSerializer):

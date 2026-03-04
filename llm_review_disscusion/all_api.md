@@ -12,12 +12,15 @@
 | 认证 | GET | `/api/users/me/` | 当前用户信息（含 avatar_url、任教班级等） |
 | 认证 | POST | `/api/users/me/avatar/` | 上传头像 |
 | 讨论 | GET | `/api/discussions/student/mine/` | 学生 · 我参与的讨论列表 |
-| 讨论 | GET | `/api/discussions/student/mine/<id>/` | 学生 · 讨论详情 |
+| 讨论 | GET | `/api/discussions/student/mine/<id>/` | 学生 · 讨论详情（不含发言，需再请求 utterances） |
+| 讨论 | GET | `/api/discussions/student/mine/<id>/utterances/` | 学生 · 该场讨论的发言列表（懒加载） |
 | 讨论 | GET | `/api/discussions/teacher/mine/` | 教师 · 自己相关的讨论列表 |
-| 讨论 | GET | `/api/discussions/teacher/mine/<id>/` | 教师 · 讨论详情 |
+| 讨论 | GET | `/api/discussions/teacher/mine/<id>/` | 教师 · 讨论详情（不含发言，需再请求 utterances） |
+| 讨论 | GET | `/api/discussions/teacher/mine/<id>/utterances/` | 教师 · 该场讨论的发言列表（懒加载） |
 | 讨论 | PATCH | `/api/discussions/teacher/mine/<id>/` | 教师 · 修改评价 |
 | 讨论 | GET | `/api/discussions/teacher/all/` | 教师 · 所有其他教师相关的讨论列表 |
-| 讨论 | GET | `/api/discussions/teacher/all/<id>/` | 教师 · 所有其他教师相关讨论详情（只读） |
+| 讨论 | GET | `/api/discussions/teacher/all/<id>/` | 教师 · 所有其他教师相关讨论详情（只读，不含发言） |
+| 讨论 | GET | `/api/discussions/teacher/all/<id>/utterances/` | 教师 · 该场讨论的发言列表（懒加载） |
 | 讨论 | GET | `/api/discussions/browse-history/` | 浏览历史列表 |
 
 ---
@@ -30,9 +33,9 @@
    - [头像上传](#13-头像上传)
 2. [讨论相关 API](#2-讨论相关-api)
    - [学生 · 我参与的讨论列表](#21-学生--我参与的讨论列表)
-   - [学生 · 讨论详情](#22-学生--讨论详情)
+   - [学生 · 讨论详情与发言懒加载](#22-学生--讨论详情与发言懒加载)
    - [教师 · 自己相关的讨论列表](#23-教师--自己相关的讨论列表)
-   - [教师 · 讨论详情与修改评价](#24-教师--讨论详情与修改评价)
+   - [教师 · 讨论详情与修改评价、发言懒加载](#24-教师--讨论详情与修改评价发言懒加载)
    - [教师 · 所有其他教师相关的讨论](#25-教师--所有其他教师相关的讨论)
    - [浏览历史列表](#26-浏览历史列表)
 3. [通用说明](#3-通用说明)
@@ -165,6 +168,8 @@ Content-Type: application/json
 | `limit`  | int  | 最多返回条数（在时间筛选之后再截断） |
 | `name`   | str  | 按参与人/教师姓名、学号或工号模糊筛选（匹配 student_name、student_id、speaker_name、teacher_name、teacher_id） |
 
+**响应说明**：列表项为**摘要**，每条讨论的 `utterances` 恒为 `[]`（不返回发言内容）；`participants` 仅含简要字段：`id`, `speaker_name`, `group_inner_id`, `student_id`, `student_name`, `avatar_url`。
+
 **响应示例**（200）：
 
 ```json
@@ -192,16 +197,15 @@ Content-Type: application/json
       "total_utterances": 120,
       "teacher_group_evaluation": "",
       "ai_group_evaluation": "",
-      "utterances": [...],
+      "utterances": [],
       "participants": [
         {
           "id": 1,
+          "speaker_name": "发言名",
+          "group_inner_id": 1,
           "student_id": "学号",
           "student_name": "姓名",
-          "speaker_name": "发言名",
-          "teacher_evaluation": "",
-          "teacher_suggestion": "",
-          ...
+          "avatar_url": "头像 URL"
         }
       ],
       ...
@@ -214,9 +218,11 @@ Content-Type: application/json
 
 ---
 
-### 2.2 学生 · 讨论详情
+### 2.2 学生 · 讨论详情与发言懒加载
 
-获取**某一场**讨论的完整详情（当前学生必须参与过该讨论）。
+获取**某一场**讨论的详情（当前学生必须参与过该讨论）。为减轻首屏负载，**详情接口不包含发言内容**，`discussion.utterances` 恒为 `[]`；发言需单独请求「发言列表」接口（懒加载）。
+
+#### GET 讨论详情
 
 | 项目     | 说明 |
 |----------|------|
@@ -224,13 +230,9 @@ Content-Type: application/json
 | **路径** | `/api/discussions/student/mine/<discussion_id>/` |
 | **权限** | 仅**学生**，且仅能查看**自己参与过的**讨论；未参与或非学生返回 403/404 |
 
-**路径参数**：
+**路径参数**：`discussion_id` — 讨论主键（UUID 字符串）
 
-| 参数             | 说明     |
-|------------------|----------|
-| `discussion_id`  | 讨论主键（UUID 字符串） |
-
-**响应示例**（200）：
+**响应**（200）：`discussion` 含完整小组指标、`participants` 等，但 **`discussion.utterances` 为 `[]`**。若需发言记录，请再请求下方「GET 发言列表」。
 
 ```json
 {
@@ -251,7 +253,7 @@ Content-Type: application/json
     "total_utterances": 120,
     "teacher_group_evaluation": "教师小组评价内容",
     "ai_group_evaluation": "AI 小组评价",
-    "utterances": [...],
+    "utterances": [],
     "participants": [
       {
         "id": 1,
@@ -269,6 +271,32 @@ Content-Type: application/json
 }
 ```
 
+#### GET 发言列表（懒加载）
+
+| 项目     | 说明 |
+|----------|------|
+| **方法** | `GET` |
+| **路径** | `/api/discussions/student/mine/<discussion_id>/utterances/` |
+| **权限** | 同「讨论详情」，仅参与该讨论的学生可访问 |
+
+**响应**（200）：
+
+```json
+{
+  "utterances": [
+    {
+      "sequence": 1,
+      "speaker_name": "发言人",
+      "text": "发言内容",
+      "tag_code": "fR",
+      "time_start": "0:00",
+      "time_end": "0:05",
+      "annotation_reason": ""
+    }
+  ]
+}
+```
+
 **说明**：讨论详情中的 `discussion.teacher_avatar_url`、`participants[].avatar_url` 为完整 URL，无头像时返回默认头像 URL。
 
 ---
@@ -283,6 +311,8 @@ Content-Type: application/json
 | **路径** | `/api/discussions/teacher/mine/` |
 | **权限** | 仅**教师**（按工号识别）；非教师返回 `403` |
 | **筛选** | Query 参数（可选）：与「列表通用筛选」完全一致（`page`, `days`, `weeks`, `months`, `timestamp_after`, `timestamp_before`, `limit`, `name`） |
+
+**响应说明**：列表项为摘要，每条讨论的 `utterances` 恒为 `[]`；`participants` 仅含 `id`, `speaker_name`, `group_inner_id`, `student_id`, `student_name`, `avatar_url`。
 
 **响应示例**（200）：
 
@@ -311,16 +341,15 @@ Content-Type: application/json
       "total_utterances": 120,
       "teacher_group_evaluation": "",
       "ai_group_evaluation": "",
-      "utterances": [...],
+      "utterances": [],
       "participants": [
         {
           "id": 1,
+          "speaker_name": "发言名",
+          "group_inner_id": 1,
           "student_id": "学号",
           "student_name": "姓名",
-          "speaker_name": "发言名",
-          "teacher_evaluation": "",
-          "teacher_suggestion": "",
-          ...
+          "avatar_url": "头像 URL"
         }
       ],
       ...
@@ -333,9 +362,9 @@ Content-Type: application/json
 
 ---
 
-### 2.4 教师 · 讨论详情与修改评价
+### 2.4 教师 · 讨论详情与修改评价、发言懒加载
 
-获取某场讨论的完整详情，并可**修改教师小组评价、参与者的教师评价与建议**。仅允许负责该讨论所在班级的教师访问与修改。
+获取某场讨论的详情，并可**修改教师小组评价、参与者的教师评价与建议**。仅允许负责该讨论所在班级的教师访问与修改。**详情与 PATCH 响应均不包含发言内容**（`discussion.utterances` 为 `[]`），发言需单独请求「GET 发言列表」。
 
 | 项目     | 说明 |
 |----------|------|
@@ -343,15 +372,11 @@ Content-Type: application/json
 | **路径** | `/api/discussions/teacher/mine/<discussion_id>/` |
 | **权限** | 仅**教师**，且仅能访问/修改**自己负责班级**下的该讨论；学生或其它教师返回 403/404 |
 
-**路径参数**：
-
-| 参数             | 说明     |
-|------------------|----------|
-| `discussion_id`  | 讨论主键（UUID 字符串） |
+**路径参数**：`discussion_id` — 讨论主键（UUID 字符串）
 
 #### GET — 获取详情
 
-响应格式与「学生 · 讨论详情」类似，顶层为 `teacher` 与 `discussion`；`discussion` 含 `teacher_avatar_url`，`participants[]` 含 `avatar_url`：
+响应格式与「学生 · 讨论详情」类似，顶层为 `teacher` 与 `discussion`；**`discussion.utterances` 为 `[]`**。若需发言记录，请再请求 `GET /api/discussions/teacher/mine/<discussion_id>/utterances/`。
 
 ```json
 {
@@ -361,6 +386,7 @@ Content-Type: application/json
   },
   "discussion": {
     "teacher_avatar_url": "教师头像完整 URL",
+    "utterances": [],
     "participants": [
       { "avatar_url": "参与者头像完整 URL", ... }
     ],
@@ -368,6 +394,16 @@ Content-Type: application/json
   }
 }
 ```
+
+#### GET 发言列表（懒加载）
+
+| 项目     | 说明 |
+|----------|------|
+| **方法** | `GET` |
+| **路径** | `/api/discussions/teacher/mine/<discussion_id>/utterances/` |
+| **权限** | 同「讨论详情」，仅负责该讨论所在班级的教师可访问 |
+
+**响应**（200）：`{ "utterances": [ ... ] }`，格式同「学生 · GET 发言列表」。
 
 #### PATCH — 更新评价（仅负责该讨论的教师可成功）
 
@@ -408,7 +444,7 @@ Content-Type: application/json
 }
 ```
 
-**响应**：200 时返回与 GET 相同的结构（含更新后的 `discussion`）。  
+**响应**：200 时返回与 GET 相同的结构（含更新后的 `discussion`），**`discussion.utterances` 仍为 `[]`**。  
 未负责该讨论或参与者 `id` 不属于本场讨论时，对应项会被忽略，不报错。
 
 ---
@@ -425,6 +461,8 @@ Content-Type: application/json
 | **路径** | `/api/discussions/teacher/all/` |
 | **权限** | 仅**教师**；非教师返回 `403` |
 | **筛选** | Query 参数（可选）：与「列表通用筛选」完全一致 |
+
+**响应说明**：列表项为摘要，`utterances` 恒为 `[]`，`participants` 仅含简要字段。
 
 **响应示例**（200）：
 
@@ -453,7 +491,7 @@ Content-Type: application/json
       "total_utterances": 120,
       "teacher_group_evaluation": "",
       "ai_group_evaluation": "",
-      "utterances": [...],
+      "utterances": [],
       "participants": [...],
       ...
     }
@@ -461,14 +499,14 @@ Content-Type: application/json
 }
 ```
 
-#### 详情（只读）
+#### 详情（只读）与发言懒加载
 
 | 项目     | 说明 |
 |----------|------|
 | **方法** | `GET` |
 | **路径** | `/api/discussions/teacher/all/<discussion_id>/` |
 | **权限** | 仅**教师**，且仅能查看**非自己所教班级**下的讨论；讨论属于自己所教班级或不存在时返回 `404` |
-| **说明** | 只读，**不支持 PATCH**。访问详情时会写入浏览记录。 |
+| **说明** | 只读，**不支持 PATCH**。访问详情时会写入浏览记录。**`discussion.utterances` 为 `[]`**，发言需再请求 `GET /api/discussions/teacher/all/<discussion_id>/utterances/`。 |
 
 **路径参数**：`discussion_id` — 讨论主键（UUID 字符串）
 
@@ -484,6 +522,7 @@ Content-Type: application/json
     "id": "讨论UUID",
     "teacher_name": "教师姓名",
     "teacher_avatar_url": "教师头像完整 URL",
+    "utterances": [],
     "participants": [
       { "avatar_url": "参与者头像完整 URL", ... }
     ],
@@ -491,6 +530,16 @@ Content-Type: application/json
   }
 }
 ```
+
+#### GET 发言列表（懒加载）
+
+| 项目     | 说明 |
+|----------|------|
+| **方法** | `GET` |
+| **路径** | `/api/discussions/teacher/all/<discussion_id>/utterances/` |
+| **权限** | 同「详情」，仅能查看非自己所教班级的该讨论的教师可访问 |
+
+**响应**（200）：`{ "utterances": [ ... ] }`，格式同学生/教师 mine 的发言列表。
 
 ---
 
@@ -558,8 +607,9 @@ Content-Type: application/json
 - **数据格式**：请求与响应均为 JSON，请求头需带 `Content-Type: application/json`。
 - **分页**：列表接口（学生/教师讨论列表）使用 `PageNumberPagination`，每页条数由配置决定（如 12），可通过 `page` 请求下一页。
 - **错误响应**：常见为 `401`（未认证）、`403`（无权限）、`404`（资源不存在），响应体通常含 `detail` 字段说明原因。
-- **讨论对象字段**：包含 `id`, `timestamp`, `subject`, `group_id`, `school_class_id`, `school_class_name`, `teacher_name`, `teacher_id`，`teacher_avatar_url`（详情接口中教师头像完整 URL，列表接口可能不包含），`participant_count`, `total_utterances`，小组指标（`group_CDI`, `group_IDI` 等），`ai_group_evaluation`, `teacher_group_evaluation`，`utterances`（发言列表），`participants`（参与者列表）。
-- **参与者对象字段**：包含 `id`, `student_id`, `student_name`, `speaker_name`，`avatar_url`（详情接口中参与者头像完整 URL，列表接口可能不包含），个人指标（`Ts`, `CDI`, `IDI` 等），`ai_evaluation`, `ai_suggestion`, `teacher_evaluation`, `teacher_suggestion` 等，具体以实际返回为准。
+- **讨论详情懒加载**：所有讨论**详情**接口（学生 mine、教师 mine、教师 all）首包均**不包含发言**，`discussion.utterances` 恒为 `[]`。前端应先请求详情渲染首屏，再请求对应路径下的 `.../<discussion_id>/utterances/` 获取发言列表并合并展示。
+- **讨论对象字段**：包含 `id`, `timestamp`, `subject`, `group_id`, `school_class_id`, `school_class_name`, `teacher_name`, `teacher_id`，`teacher_avatar_url`（详情中教师头像完整 URL），`participant_count`, `total_utterances`，小组指标（`group_CDI`, `group_IDI` 等），`ai_group_evaluation`, `teacher_group_evaluation`。**列表**中每条讨论的 `utterances` 为 `[]`，`participants` 仅含简要字段；**详情**中 `utterances` 亦为 `[]`（发言由 `.../utterances/` 接口单独返回），`participants` 为完整列表。
+- **参与者对象字段**：详情中为完整字段（含 `avatar_url`、个人指标、评语等）；列表中仅为 `id`, `speaker_name`, `group_inner_id`, `student_id`, `student_name`, `avatar_url`。
 
 ---
 

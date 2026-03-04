@@ -1008,19 +1008,29 @@
         statusEl.className = 'status-msg';
 
         var timeStr = formatUnixTimestamp(d.timestamp);
-        var utterances = (d.utterances || []).slice().sort(function (a, b) { return (a.sequence || 0) - (b.sequence || 0); });
 
-        contentEl.innerHTML = '';
-        var basic = renderDetailBasic(d, timeStr);
-        if (basic) { basic.setAttribute('data-detail-section', 'basic'); contentEl.appendChild(basic); }
-        var groupSection = renderGroupSection(d);
-        if (groupSection) { groupSection.setAttribute('data-detail-section', 'group'); contentEl.appendChild(groupSection); }
-        var participantsList = renderParticipantsList(d.participants || []);
-        if (participantsList) { participantsList.setAttribute('data-detail-section', 'participants'); contentEl.appendChild(participantsList); }
-        var utterancesBox = renderUtterancesBox(utterances, d.participants);
-        if (utterancesBox) { utterancesBox.setAttribute('data-detail-section', 'utterances'); contentEl.appendChild(utterancesBox); }
-
-        var tocListEl = document.getElementById('detailTocList');
+        function renderFullDetailContent() {
+            var utterances = (d.utterances || []).slice().sort(function (a, b) { return (a.sequence || 0) - (b.sequence || 0); });
+            contentEl.innerHTML = '';
+            var basic = renderDetailBasic(d, timeStr);
+            if (basic) { basic.setAttribute('data-detail-section', 'basic'); contentEl.appendChild(basic); }
+            var groupSection = renderGroupSection(d);
+            if (groupSection) { groupSection.setAttribute('data-detail-section', 'group'); contentEl.appendChild(groupSection); }
+            var participantsList = renderParticipantsList(d.participants || []);
+            if (participantsList) { participantsList.setAttribute('data-detail-section', 'participants'); contentEl.appendChild(participantsList); }
+            var utterancesBox = renderUtterancesBox(utterances, d.participants);
+            if (utterancesBox) {
+                utterancesBox.setAttribute('data-detail-section', 'utterances'); contentEl.appendChild(utterancesBox);
+            } else {
+                var placeholder = document.createElement('div');
+                placeholder.setAttribute('data-detail-section', 'utterances');
+                placeholder.className = 'collapsible-section';
+                placeholder.innerHTML = '<div class="collapsible-header"><span class="collapsible-icon">▼</span> 发言记录</div><div class="collapsible-body"><p class="status-msg">加载发言记录中…</p></div>';
+                contentEl.appendChild(placeholder);
+            }
+        }
+        function setupDetailPage() {
+            var tocListEl = document.getElementById('detailTocList');
         var tocCard = document.getElementById('detailTocCard');
         var tocNav = document.getElementById('detailToc');
         if (tocListEl && tocCard && tocNav) {
@@ -1200,6 +1210,24 @@
             renderParticipantCharts(d.participants || []);
             renderSpeechRatesCharts(d.participants || []);
         }, 100);
+        }
+        renderFullDetailContent();
+        setupDetailPage();
+        fetch(apiUrl + 'utterances/', {
+            method: 'GET',
+            headers: { 'Authorization': 'JWT ' + accessToken, 'Content-Type': 'application/json' },
+            credentials: 'same-origin'
+        })
+        .then(function (res) {
+            if (res.status !== 200) return Promise.reject();
+            return res.json();
+        })
+        .then(function (ud) {
+            d.utterances = ud.utterances || [];
+            renderFullDetailContent();
+            setupDetailPage();
+        })
+        .catch(function () {});
     })
     .catch(function () {
         if (statusEl && statusEl.textContent === '加载中…') {

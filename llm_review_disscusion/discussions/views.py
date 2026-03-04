@@ -17,6 +17,7 @@ from discussions.serializers import (
     DiscussionListSerializer,
     ParticipantSerializer,
     build_avatar_cache_for_discussions,
+    serialize_discussion_utterances,
 )
 from utils.query_helpers import (
     apply_time_filter as _apply_time_filter,
@@ -189,7 +190,10 @@ class StudentDiscussionDetailAPIView(APIView):
                 },
             )
             avatar_cache = build_avatar_cache_for_discussions(request, [d])
-            disc = DiscussionSerializer(d, context={'request': request, 'avatar_cache': avatar_cache}).data
+            disc = DiscussionSerializer(
+                d,
+                context={'request': request, 'avatar_cache': avatar_cache, 'include_utterances': False},
+            ).data
         except (DatabaseError, Exception) as e:
             logger.exception("StudentDiscussionDetail: browse history or serialize failed")
             return _err_code(
@@ -368,7 +372,10 @@ class TeacherAllDiscussionDetailAPIView(APIView):
                 },
             )
             avatar_cache = build_avatar_cache_for_discussions(request, [d])
-            disc = DiscussionSerializer(d, context={'request': request, 'avatar_cache': avatar_cache}).data
+            disc = DiscussionSerializer(
+                d,
+                context={'request': request, 'avatar_cache': avatar_cache, 'include_utterances': False},
+            ).data
         except (DatabaseError, Exception) as e:
             logger.exception("TeacherAllDiscussionDetail: browse history or serialize failed")
             return _err_code(
@@ -405,7 +412,10 @@ class TeacherDiscussionDetailAPIView(APIView):
                 },
             )
             avatar_cache = build_avatar_cache_for_discussions(request, [d])
-            disc = DiscussionSerializer(d, context={'request': request, 'avatar_cache': avatar_cache}).data
+            disc = DiscussionSerializer(
+                d,
+                context={'request': request, 'avatar_cache': avatar_cache, 'include_utterances': False},
+            ).data
         except (DatabaseError, Exception) as e:
             logger.exception("TeacherDiscussionDetail GET: browse history or serialize failed")
             return _err_code(
@@ -458,7 +468,10 @@ class TeacherDiscussionDetailAPIView(APIView):
                         part.teacher_suggestion = item.get('teacher_suggestion') or ''
                     part.save(update_fields=['teacher_evaluation', 'teacher_suggestion'])
             avatar_cache = build_avatar_cache_for_discussions(request, [d])
-            disc = DiscussionSerializer(d, context={'request': request, 'avatar_cache': avatar_cache}).data
+            disc = DiscussionSerializer(
+                d,
+                context={'request': request, 'avatar_cache': avatar_cache, 'include_utterances': False},
+            ).data
         except DatabaseError as e:
             logger.exception("TeacherDiscussionDetail PATCH: save or serialize failed")
             return _err_code(
@@ -559,3 +572,59 @@ class BrowseHistoryListAPIView(APIView):
             "previous": paginator.get_previous_link(),
             "results": results,
         })
+
+
+class StudentDiscussionUtterancesAPIView(APIView):
+    """GET 返回该场讨论的发言列表，用于详情页懒加载。GET /api/discussions/student/mine/<id>/utterances/"""
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request, discussion_id):
+        try:
+            student = Student.objects.get(student_id=request.user.username)
+        except Student.DoesNotExist:
+            return _err_code(*StudentError.STUDENT_NOT_FOUND, status_code=status.HTTP_403_FORBIDDEN)
+        try:
+            participated = Discussion.objects.filter(
+                id=discussion_id,
+                participant__student__student_id=student.student_id
+            ).exists()
+        except DatabaseError:
+            return _err_code(*DiscussionError.DISCUSSION_CHECK, status_code=status.HTTP_500_INTERNAL_SERVER_ERROR)
+        if not participated:
+            return _err_code(*DiscussionError.DISCUSSION_NOT_PARTICIPATED, status_code=status.HTTP_404_NOT_FOUND)
+        try:
+            d = (
+                Discussion.objects
+                .filter(id=discussion_id)
+                .prefetch_related(Prefetch('utterance_set', queryset=Utterance.objects.order_by('sequence')))
+                .first()
+            )
+        except DatabaseError:
+            return _err_code(*DiscussionError.DISCUSSION_QUERY, status_code=status.HTTP_500_INTERNAL_SERVER_ERROR)
+        if not d:
+            return _err_code(*DiscussionError.DISCUSSION_NOT_FOUND, status_code=status.HTTP_404_NOT_FOUND)
+        return Response({"utterances": serialize_discussion_utterances(d)})
+
+
+class TeacherDiscussionUtterancesAPIView(APIView):
+    """GET 返回该场讨论的发言列表，用于详情页懒加载。GET /api/discussions/teacher/mine/<id>/utterances/"""
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request, discussion_id):
+        teacher, d_or_resp = _get_teacher_discussion_or_403_404(request, discussion_id)
+        if teacher is None:
+            return d_or_resp
+        d = d_or_resp
+        return Response({"utterances": serialize_discussion_utterances(d)})
+
+
+class TeacherAllDiscussionUtterancesAPIView(APIView):
+    """GET 返回该场讨论的发言列表，用于详情页懒加载。GET /api/discussions/teacher/all/<id>/utterances/"""
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request, discussion_id):
+        teacher, d_or_resp = _get_teacher_all_discussion_or_403_404(request, discussion_id)
+        if teacher is None:
+            return d_or_resp
+        d = d_or_resp
+        return Response({"utterances": serialize_discussion_utterances(d)})
