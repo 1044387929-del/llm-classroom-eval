@@ -16,6 +16,7 @@ from datetime import timedelta
 from dotenv import load_dotenv
 
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
+# 项目根目录
 BASE_DIR = Path(__file__).resolve().parent.parent
 
 # 使用 python-dotenv 加载 config/config.env（不覆盖已存在的系统环境变量）
@@ -180,6 +181,7 @@ DJOSER = {
 }
 
 # Redis 缓存（讨论列表/详情/发言/浏览历史），需安装 django-redis 并启动 Redis
+# 从环境变量读取，环境变量来自 config/config.env 或系统已设置的值
 REDIS_URL = os.environ.get('REDIS_URL', 'redis://127.0.0.1:6379/1')
 CACHES = {
     'default': {
