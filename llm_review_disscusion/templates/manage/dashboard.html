@@ -9,6 +9,22 @@
             <span class="manage-card-title">用户管理</span>
             <span class="manage-card-desc">查看、新增、编辑、删除用户（学号/工号、邮箱、角色）</span>
         </a>
+        <a href="{% url 'manage:class_list' %}" class="manage-card">
+            <span class="manage-card-title">班级管理</span>
+            <span class="manage-card-desc">班级编号、名称的增删改查</span>
+        </a>
+        <a href="{% url 'manage:teacher_list' %}" class="manage-card">
+            <span class="manage-card-title">教师档案</span>
+            <span class="manage-card-desc">工号、姓名、性别等维护，支持与登录账号绑定/解绑</span>
+        </a>
+        <a href="{% url 'manage:student_list' %}" class="manage-card">
+            <span class="manage-card-title">学生档案</span>
+            <span class="manage-card-desc">学号、姓名、班级、小组等维护，支持与登录账号绑定/解绑</span>
+        </a>
+        <a href="{% url 'manage:class_teacher_list' %}" class="manage-card">
+            <span class="manage-card-title">班级-教师-科目</span>
+            <span class="manage-card-desc">维护某班某老师教某科，保证讨论与评价正确关联</span>
+        </a>
     </div>
 </div>
 {% endblock %}

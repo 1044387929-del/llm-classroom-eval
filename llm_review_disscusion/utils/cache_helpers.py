@@ -58,3 +58,25 @@ def invalidate_discussion(cache_backend, discussion_id):
             cache_backend.delete(key_fn(discussion_id))
         except Exception:
             pass
+
+
+# ---------- 管理后台列表缓存（Redis 加速） ----------
+MANAGE_CACHE_TTL = 120  # 管理列表页缓存 2 分钟
+
+
+def cache_key_manage_list(prefix, request):
+    """管理后台列表页 cache key：prefix + page + 查询参数哈希。"""
+    page = request.GET.get("page", "1")
+    q = (request.GET.get("q") or "").strip()
+    return f"manage:{prefix}:{page}:{_query_hash(request.GET)}"
+
+
+def invalidate_manage_list(prefix):
+    """管理后台增删改后使对应列表缓存失效。使用 Redis 2 号库（caches['manage']）。"""
+    from django.core.cache import caches
+    try:
+        cache = caches["manage"]
+        if hasattr(cache, "delete_pattern"):
+            cache.delete_pattern(f"manage:{prefix}*")
+    except Exception:
+        pass

@@ -1,17 +1,43 @@
-# 管理后台：仅使用 Django Session 认证，与主站 JWT/Token 完全解耦
+# 管理后台：仅使用 Django Session 认证，与主站 JWT/Token 完全解耦；列表页使用 Redis 缓存加速
 
 from django.contrib.auth import authenticate, login, logout
 from django.contrib.auth.mixins import AccessMixin
 from django.contrib.auth import get_user_model
+from django.core.cache import caches
 from django.db.models import Q
+from django.http import HttpResponse
 from django.shortcuts import render, redirect, get_object_or_404
 from django.urls import reverse_lazy
 from django.views.generic import ListView, UpdateView, View
-from django.views.generic.edit import FormView
+from django.views.generic.edit import FormView, CreateView
 
-from .forms import UserCreateForm, UserUpdateForm
+from school.models import Class, Teacher, Student, ClassTeacher
+from utils.cache_helpers import cache_key_manage_list, invalidate_manage_list, MANAGE_CACHE_TTL
+from .forms import (
+    UserCreateForm, UserUpdateForm,
+    ClassForm, TeacherForm, TeacherBindUserForm,
+    StudentForm, StudentBindUserForm, ClassTeacherForm,
+)
 
 User = get_user_model()
+
+
+class ManageListCacheMixin:
+    """管理后台列表页 Redis 缓存：子类需定义 manage_cache_prefix。"""
+    manage_cache_prefix = None  # 如 'user_list', 'class_list'
+
+    def get(self, request, *args, **kwargs):
+        if not self.manage_cache_prefix:
+            return super().get(request, *args, **kwargs)
+        cache = caches["manage"]  # 管理后台使用 Redis 2 号库
+        cache_key = cache_key_manage_list(self.manage_cache_prefix, request)
+        cached = cache.get(cache_key)
+        if cached is not None:
+            return HttpResponse(cached, content_type="text/html; charset=utf-8")
+        response = super().get(request, *args, **kwargs)
+        response.render()  # TemplateResponse 延迟渲染，必须先 render 再读 content
+        cache.set(cache_key, response.content, MANAGE_CACHE_TTL)
+        return response
 
 
 class StaffRequiredMixin(AccessMixin):
@@ -76,12 +102,13 @@ class ManageDashboardView(StaffRequiredMixin, View):
         return render(request, 'manage/dashboard.html')
 
 
-class UserListView(StaffRequiredMixin, ListView):
-    """用户列表。"""
+class UserListView(ManageListCacheMixin, StaffRequiredMixin, ListView):
+    """用户列表（Redis 缓存）。"""
     model = User
     template_name = 'manage/user_list.html'
     context_object_name = 'user_list'
     paginate_by = 20
+    manage_cache_prefix = 'user_list'
 
     def get_queryset(self):
         qs = User.objects.all().order_by('-date_joined')
@@ -101,6 +128,7 @@ class UserCreateView(StaffRequiredMixin, FormView):
 
     def form_valid(self, form):
         form.save()
+        invalidate_manage_list('user_list')
         return redirect(self.success_url)
 
     def get_context_data(self, **kwargs):
@@ -117,6 +145,11 @@ class UserUpdateView(StaffRequiredMixin, UpdateView):
     context_object_name = 'user_obj'
     success_url = reverse_lazy('manage:user_list')
 
+    def form_valid(self, form):
+        response = super().form_valid(form)
+        invalidate_manage_list('user_list')
+        return response
+
     def get_context_data(self, **kwargs):
         ctx = super().get_context_data(**kwargs)
         ctx['form_title'] = '编辑用户'
@@ -130,4 +163,296 @@ class UserDeleteView(StaffRequiredMixin, View):
         if user_obj == request.user:
             return redirect('manage:user_list')  # 不删自己
         user_obj.delete()
+        invalidate_manage_list('user_list')
         return redirect('manage:user_list')
+
+
+# ----- 班级 -----
+class ClassListView(ManageListCacheMixin, StaffRequiredMixin, ListView):
+    model = Class
+    template_name = 'manage/class_list.html'
+    context_object_name = 'class_list'
+    paginate_by = 20
+    manage_cache_prefix = 'class_list'
+
+    def get_queryset(self):
+        qs = Class.objects.all().order_by('class_id')
+        q = self.request.GET.get('q', '').strip()
+        if q:
+            qs = qs.filter(Q(class_id__icontains=q) | Q(class_name__icontains=q))
+        return qs
+
+
+class ClassCreateView(StaffRequiredMixin, FormView):
+    form_class = ClassForm
+    template_name = 'manage/class_form.html'
+    success_url = reverse_lazy('manage:class_list')
+
+    def form_valid(self, form):
+        form.save()
+        invalidate_manage_list('class_list')
+        return redirect(self.success_url)
+
+    def get_context_data(self, **kwargs):
+        ctx = super().get_context_data(**kwargs)
+        ctx['form_title'] = '新增班级'
+        return ctx
+
+
+class ClassUpdateView(StaffRequiredMixin, UpdateView):
+    model = Class
+    form_class = ClassForm
+    template_name = 'manage/class_form.html'
+    context_object_name = 'obj'
+    success_url = reverse_lazy('manage:class_list')
+
+    def form_valid(self, form):
+        response = super().form_valid(form)
+        invalidate_manage_list('class_list')
+        return response
+
+    def get_context_data(self, **kwargs):
+        ctx = super().get_context_data(**kwargs)
+        ctx['form_title'] = '编辑班级'
+        return ctx
+
+
+class ClassDeleteView(StaffRequiredMixin, View):
+    def post(self, request, pk):
+        obj = get_object_or_404(Class, pk=pk)
+        obj.delete()
+        invalidate_manage_list('class_list')
+        return redirect('manage:class_list')
+
+
+# ----- 教师 -----
+class TeacherListView(ManageListCacheMixin, StaffRequiredMixin, ListView):
+    model = Teacher
+    template_name = 'manage/teacher_list.html'
+    context_object_name = 'teacher_list'
+    paginate_by = 20
+    manage_cache_prefix = 'teacher_list'
+
+    def get_queryset(self):
+        qs = Teacher.objects.select_related('user').all().order_by('teacher_id')
+        q = self.request.GET.get('q', '').strip()
+        if q:
+            qs = qs.filter(
+                Q(teacher_id__icontains=q) | Q(teacher_name__icontains=q)
+            )
+        return qs
+
+
+class TeacherCreateView(StaffRequiredMixin, FormView):
+    form_class = TeacherForm
+    template_name = 'manage/teacher_form.html'
+    success_url = reverse_lazy('manage:teacher_list')
+
+    def form_valid(self, form):
+        form.save()
+        invalidate_manage_list('teacher_list')
+        return redirect(self.success_url)
+
+    def get_context_data(self, **kwargs):
+        ctx = super().get_context_data(**kwargs)
+        ctx['form_title'] = '新增教师'
+        return ctx
+
+
+class TeacherUpdateView(StaffRequiredMixin, UpdateView):
+    model = Teacher
+    form_class = TeacherForm
+    template_name = 'manage/teacher_form.html'
+    context_object_name = 'obj'
+    success_url = reverse_lazy('manage:teacher_list')
+
+    def form_valid(self, form):
+        response = super().form_valid(form)
+        invalidate_manage_list('teacher_list')
+        return response
+
+    def get_context_data(self, **kwargs):
+        ctx = super().get_context_data(**kwargs)
+        ctx['form_title'] = '编辑教师'
+        return ctx
+
+
+class TeacherDeleteView(StaffRequiredMixin, View):
+    def post(self, request, pk):
+        obj = get_object_or_404(Teacher, pk=pk)
+        obj.delete()
+        invalidate_manage_list('teacher_list')
+        return redirect('manage:teacher_list')
+
+
+class TeacherBindUserView(StaffRequiredMixin, View):
+    """教师绑定登录账号（User）。"""
+    def get(self, request, pk):
+        teacher = get_object_or_404(Teacher, pk=pk)
+        form = TeacherBindUserForm(teacher=teacher)
+        return render(request, 'manage/teacher_bind_user.html', {'teacher': teacher, 'form': form})
+
+    def post(self, request, pk):
+        teacher = get_object_or_404(Teacher, pk=pk)
+        form = TeacherBindUserForm(request.POST, teacher=teacher)
+        if form.is_valid():
+            user = form.cleaned_data['user']
+            Teacher.objects.filter(user=user).exclude(pk=teacher.pk).update(user=None)
+            teacher.user = user
+            teacher.save()
+            invalidate_manage_list('teacher_list')
+            return redirect('manage:teacher_list')
+        return render(request, 'manage/teacher_bind_user.html', {'teacher': teacher, 'form': form})
+
+
+class TeacherUnbindUserView(StaffRequiredMixin, View):
+    """教师解绑登录账号。"""
+    def post(self, request, pk):
+        teacher = get_object_or_404(Teacher, pk=pk)
+        teacher.user = None
+        teacher.save()
+        invalidate_manage_list('teacher_list')
+        return redirect('manage:teacher_list')
+
+
+# ----- 学生 -----
+class StudentListView(ManageListCacheMixin, StaffRequiredMixin, ListView):
+    model = Student
+    template_name = 'manage/student_list.html'
+    context_object_name = 'student_list'
+    paginate_by = 20
+    manage_cache_prefix = 'student_list'
+
+    def get_queryset(self):
+        qs = Student.objects.select_related('school_class', 'user').all().order_by('student_id')
+        q = self.request.GET.get('q', '').strip()
+        if q:
+            qs = qs.filter(
+                Q(student_id__icontains=q) | Q(student_name__icontains=q)
+            )
+        return qs
+
+
+class StudentCreateView(StaffRequiredMixin, FormView):
+    form_class = StudentForm
+    template_name = 'manage/student_form.html'
+    success_url = reverse_lazy('manage:student_list')
+
+    def form_valid(self, form):
+        form.save()
+        invalidate_manage_list('student_list')
+        return redirect(self.success_url)
+
+    def get_context_data(self, **kwargs):
+        ctx = super().get_context_data(**kwargs)
+        ctx['form_title'] = '新增学生'
+        return ctx
+
+
+class StudentUpdateView(StaffRequiredMixin, UpdateView):
+    model = Student
+    form_class = StudentForm
+    template_name = 'manage/student_form.html'
+    context_object_name = 'obj'
+    success_url = reverse_lazy('manage:student_list')
+
+    def form_valid(self, form):
+        response = super().form_valid(form)
+        invalidate_manage_list('student_list')
+        return response
+
+    def get_context_data(self, **kwargs):
+        ctx = super().get_context_data(**kwargs)
+        ctx['form_title'] = '编辑学生'
+        return ctx
+
+
+class StudentDeleteView(StaffRequiredMixin, View):
+    def post(self, request, pk):
+        obj = get_object_or_404(Student, pk=pk)
+        obj.delete()
+        invalidate_manage_list('student_list')
+        return redirect('manage:student_list')
+
+
+class StudentBindUserView(StaffRequiredMixin, View):
+    """学生绑定登录账号（User）。"""
+    def get(self, request, pk):
+        student = get_object_or_404(Student, pk=pk)
+        form = StudentBindUserForm()
+        return render(request, 'manage/student_bind_user.html', {'student': student, 'form': form})
+
+    def post(self, request, pk):
+        student = get_object_or_404(Student, pk=pk)
+        form = StudentBindUserForm(request.POST)
+        if form.is_valid():
+            user = form.cleaned_data['user']
+            Student.objects.filter(user=user).exclude(pk=student.pk).update(user=None)
+            student.user = user
+            student.save()
+            invalidate_manage_list('student_list')
+            return redirect('manage:student_list')
+        return render(request, 'manage/student_bind_user.html', {'student': student, 'form': form})
+
+
+class StudentUnbindUserView(StaffRequiredMixin, View):
+    def post(self, request, pk):
+        student = get_object_or_404(Student, pk=pk)
+        student.user = None
+        student.save()
+        invalidate_manage_list('student_list')
+        return redirect('manage:student_list')
+
+
+# ----- 班级-教师-科目 -----
+class ClassTeacherListView(ManageListCacheMixin, StaffRequiredMixin, ListView):
+    model = ClassTeacher
+    template_name = 'manage/class_teacher_list.html'
+    context_object_name = 'class_teacher_list'
+    paginate_by = 20
+    manage_cache_prefix = 'class_teacher_list'
+
+    def get_queryset(self):
+        return ClassTeacher.objects.select_related('school_class', 'teacher').all().order_by('school_class__class_id', 'teacher__teacher_id')
+
+
+class ClassTeacherCreateView(StaffRequiredMixin, FormView):
+    form_class = ClassTeacherForm
+    template_name = 'manage/class_teacher_form.html'
+    success_url = reverse_lazy('manage:class_teacher_list')
+
+    def form_valid(self, form):
+        form.save()
+        invalidate_manage_list('class_teacher_list')
+        return redirect(self.success_url)
+
+    def get_context_data(self, **kwargs):
+        ctx = super().get_context_data(**kwargs)
+        ctx['form_title'] = '新增班级-教师-科目'
+        return ctx
+
+
+class ClassTeacherUpdateView(StaffRequiredMixin, UpdateView):
+    model = ClassTeacher
+    form_class = ClassTeacherForm
+    template_name = 'manage/class_teacher_form.html'
+    context_object_name = 'obj'
+    success_url = reverse_lazy('manage:class_teacher_list')
+
+    def form_valid(self, form):
+        response = super().form_valid(form)
+        invalidate_manage_list('class_teacher_list')
+        return response
+
+    def get_context_data(self, **kwargs):
+        ctx = super().get_context_data(**kwargs)
+        ctx['form_title'] = '编辑班级-教师-科目'
+        return ctx
+
+
+class ClassTeacherDeleteView(StaffRequiredMixin, View):
+    def post(self, request, pk):
+        obj = get_object_or_404(ClassTeacher, pk=pk)
+        obj.delete()
+        invalidate_manage_list('class_teacher_list')
+        return redirect('manage:class_teacher_list')

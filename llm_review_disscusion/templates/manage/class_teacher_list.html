@@ -1,0 +1,46 @@
+{% extends 'manage/base_manage.html' %}
+{% block title %}班级-教师-科目{% endblock %}
+{% block content %}
+<h1>班级-教师-科目</h1>
+<div class="manage-toolbar">
+    <a href="{% url 'manage:class_teacher_create' %}" class="btn btn-primary">新增</a>
+</div>
+<div class="manage-table-wrap">
+    <table class="manage-table">
+        <thead>
+            <tr>
+                <th>ID</th>
+                <th>班级</th>
+                <th>教师</th>
+                <th>科目</th>
+                <th>操作</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for ct in class_teacher_list %}
+            <tr>
+                <td>{{ ct.id }}</td>
+                <td>{{ ct.school_class.class_name }}（{{ ct.school_class.class_id }}）</td>
+                <td>{{ ct.teacher.teacher_name }}（{{ ct.teacher.teacher_id }}）</td>
+                <td>{{ ct.subject }}</td>
+                <td>
+                    <a href="{% url 'manage:class_teacher_edit' ct.pk %}">编辑</a>
+                    <form method="post" action="{% url 'manage:class_teacher_delete' ct.pk %}" style="display: inline;" onsubmit="return confirm('确定删除该条记录？');">
+                        {% csrf_token %}
+                        <button type="submit" style="background:none;border:none;color:#b91c1c;cursor:pointer;padding:0;margin-left:8px;">删除</button>
+                    </form>
+                </td>
+            </tr>
+            {% empty %}
+            <tr><td colspan="5">暂无记录</td></tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+{% if page_obj and page_obj.paginator.num_pages > 1 %}
+<p class="manage-pagination">第 {{ page_obj.number }} / {{ page_obj.paginator.num_pages }} 页
+    {% if page_obj.has_previous %}<a href="?page={{ page_obj.previous_page_number }}">上一页</a>{% endif %}
+    {% if page_obj.has_next %}<a href="?page={{ page_obj.next_page_number }}">下一页</a>{% endif %}
+</p>
+{% endif %}
+{% endblock %}

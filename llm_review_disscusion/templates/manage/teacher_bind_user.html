@@ -1,0 +1,22 @@
+{% extends 'manage/base_manage.html' %}
+{% block title %}教师绑定账号{% endblock %}
+{% block content %}
+<div class="manage-form-page">
+    <h1>教师绑定登录账号</h1>
+    <p class="manage-bind-hint">教师：{{ teacher.teacher_name }}（{{ teacher.teacher_id }}）。请选择一个 <strong>角色为教师的用户</strong> 与之绑定，绑定后该用户可使用工号登录主站。</p>
+    <form method="post" action="">
+        {% csrf_token %}
+        {% for field in form %}
+        <div class="form-row">
+            <label for="{{ field.id_for_label }}">{{ field.label }}</label>
+            {{ field }}
+            {% if field.errors %}<ul class="errorlist">{% for e in field.errors %}<li>{{ e }}</li>{% endfor %}</ul>{% endif %}
+        </div>
+        {% endfor %}
+        <div class="form-row">
+            <button type="submit">绑定</button>
+            <a href="{% url 'manage:teacher_list' %}" class="cancel">取消</a>
+        </div>
+    </form>
+</div>
+{% endblock %}

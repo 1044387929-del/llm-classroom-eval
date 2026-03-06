@@ -1,0 +1,48 @@
+{% extends 'manage/base_manage.html' %}
+{% block title %}班级管理{% endblock %}
+{% block content %}
+<h1>班级管理</h1>
+<div class="manage-toolbar">
+    <a href="{% url 'manage:class_create' %}" class="btn btn-primary">新增班级</a>
+    <form method="get" action="{% url 'manage:class_list' %}" style="display: flex; gap: 8px;">
+        <input type="search" name="q" value="{{ request.GET.q }}" placeholder="搜索班级编号/名称">
+        <button type="submit" class="btn btn-primary">搜索</button>
+    </form>
+</div>
+<div class="manage-table-wrap">
+    <table class="manage-table">
+        <thead>
+            <tr>
+                <th>ID</th>
+                <th>班级编号</th>
+                <th>班级名称</th>
+                <th>操作</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for c in class_list %}
+            <tr>
+                <td>{{ c.id }}</td>
+                <td>{{ c.class_id }}</td>
+                <td>{{ c.class_name }}</td>
+                <td>
+                    <a href="{% url 'manage:class_edit' c.pk %}">编辑</a>
+                    <form method="post" action="{% url 'manage:class_delete' c.pk %}" style="display: inline;" onsubmit="return confirm('确定删除该班级？');">
+                        {% csrf_token %}
+                        <button type="submit" style="background:none;border:none;color:#b91c1c;cursor:pointer;padding:0;margin-left:8px;">删除</button>
+                    </form>
+                </td>
+            </tr>
+            {% empty %}
+            <tr><td colspan="4">暂无班级</td></tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+{% if page_obj and page_obj.paginator.num_pages > 1 %}
+<p class="manage-pagination">第 {{ page_obj.number }} / {{ page_obj.paginator.num_pages }} 页
+    {% if page_obj.has_previous %}<a href="?page={{ page_obj.previous_page_number }}{% if request.GET.q %}&q={{ request.GET.q }}{% endif %}">上一页</a>{% endif %}
+    {% if page_obj.has_next %}<a href="?page={{ page_obj.next_page_number }}{% if request.GET.q %}&q={{ request.GET.q }}{% endif %}">下一页</a>{% endif %}
+</p>
+{% endif %}
+{% endblock %}
