@@ -1,0 +1,14 @@
+{% extends 'manage/base_manage.html' %}
+{% block title %}首页{% endblock %}
+{% block content %}
+<div class="manage-dashboard">
+    <h1>管理首页</h1>
+    <p>请从左侧菜单选择功能。</p>
+    <div class="manage-dashboard-cards">
+        <a href="{% url 'manage:user_list' %}" class="manage-card">
+            <span class="manage-card-title">用户管理</span>
+            <span class="manage-card-desc">查看、新增、编辑、删除用户（学号/工号、邮箱、角色）</span>
+        </a>
+    </div>
+</div>
+{% endblock %}

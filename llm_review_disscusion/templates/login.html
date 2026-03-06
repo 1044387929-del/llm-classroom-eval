@@ -41,7 +41,8 @@
                 <h2>登录</h2>
                 <p>
                     请输入用户名和密码<br>
-                    用户名是工号或者学号，遗忘密码请联系管理员
+                    用户名是工号或者学号，遗忘密码请联系管理员<br>
+                    <span class="login-hint-role">本页仅供学生、教师登录；管理员请使用 <a href="/manage/login/">管理后台</a> 登录。</span>
                 </p>
                 <form id="loginForm">
                     {% csrf_token %}
@@ -95,9 +96,24 @@
                 var data = await res.json();
 
                 if (!res.ok) {
-                    // 强制登录失败弹出"用户名或密码错误"
                     showToast('用户名或密码错误', 'error');
                     return;
+                }
+
+                var accessToken = data.access;
+                // 本页不允许管理员登录，管理员必须使用管理后台
+                var meRes = await fetch('/api/users/me/', {
+                    method: 'GET',
+                    headers: { 'Authorization': 'JWT ' + accessToken, 'Content-Type': 'application/json' },
+                    credentials: 'same-origin'
+                });
+                if (meRes.ok) {
+                    var me = await meRes.json();
+                    if (me && me.is_staff) {
+                        showToast('本页不允许管理员登录，请使用管理后台登录', 'error', { duration: 3000 });
+                        setTimeout(function () { window.location.href = '/manage/login/'; }, 1500);
+                        return;
+                    }
                 }
 
                 if (data.refresh) localStorage.setItem('refreshToken', data.refresh);

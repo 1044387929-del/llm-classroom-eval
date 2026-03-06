@@ -49,6 +49,7 @@ INSTALLED_APPS = [
     'discussions',
     'school',
     'accounts',
+    'manage_app',
 ]
 
 MIDDLEWARE = [

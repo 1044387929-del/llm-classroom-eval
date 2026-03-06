@@ -1,0 +1,57 @@
+{% extends 'manage/base_manage.html' %}
+{% block title %}用户管理{% endblock %}
+{% block content %}
+<h1>用户管理</h1>
+<div class="manage-toolbar">
+    <a href="{% url 'manage:user_create' %}" class="btn btn-primary">新增用户</a>
+    <form method="get" action="{% url 'manage:user_list' %}" style="display: flex; gap: 8px;">
+        <input type="search" name="q" value="{{ request.GET.q }}" placeholder="搜索用户名/邮箱">
+        <button type="submit" class="btn btn-primary">搜索</button>
+    </form>
+</div>
+<div class="manage-table-wrap">
+    <table class="manage-table">
+        <thead>
+            <tr>
+                <th>ID</th>
+                <th>用户名</th>
+                <th>邮箱</th>
+                <th>角色</th>
+                <th>管理员</th>
+                <th>启用</th>
+                <th>操作</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for u in user_list %}
+            <tr>
+                <td>{{ u.id }}</td>
+                <td>{{ u.username }}</td>
+                <td>{{ u.email|default:"—" }}</td>
+                <td>{{ u.get_user_type_display|default:"—" }}</td>
+                <td>{% if u.is_staff %}是{% else %}否{% endif %}</td>
+                <td>{% if u.is_active %}是{% else %}否{% endif %}</td>
+                <td>
+                    <a href="{% url 'manage:user_edit' u.pk %}">编辑</a>
+                    {% if u != request.user %}
+                    <form method="post" action="{% url 'manage:user_delete' u.pk %}" style="display: inline;" onsubmit="return confirm('确定删除该用户？');">
+                        {% csrf_token %}
+                        <button type="submit" style="background:none;border:none;color:#b91c1c;cursor:pointer;padding:0;margin-left:8px;">删除</button>
+                    </form>
+                    {% endif %}
+                </td>
+            </tr>
+            {% empty %}
+            <tr><td colspan="7">暂无用户</td></tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+{% if page_obj and page_obj.paginator.num_pages > 1 %}
+<p style="margin-top:16px;font-size:14px;color:#64748b;">
+    第 {{ page_obj.number }} / {{ page_obj.paginator.num_pages }} 页
+    {% if page_obj.has_previous %}<a href="?page={{ page_obj.previous_page_number }}{% if request.GET.q %}&q={{ request.GET.q }}{% endif %}">上一页</a>{% endif %}
+    {% if page_obj.has_next %}<a href="?page={{ page_obj.next_page_number }}{% if request.GET.q %}&q={{ request.GET.q }}{% endif %}">下一页</a>{% endif %}
+</p>
+{% endif %}
+{% endblock %}

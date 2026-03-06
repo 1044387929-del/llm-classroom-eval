@@ -23,6 +23,7 @@ from accounts.views import AvatarUploadAPIView
 
 urlpatterns = [
     path('admin/', admin.site.urls),
+    path('manage/', include('manage_app.urls', namespace='manage')),
     path('', include('accounts.urls')),
     path('api/users/me/avatar/', AvatarUploadAPIView.as_view(), name='avatar-upload'),
     path('api/discussions/', include('discussions.urls')),

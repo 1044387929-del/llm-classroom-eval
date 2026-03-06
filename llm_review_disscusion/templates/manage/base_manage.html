@@ -1,0 +1,37 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="zh-hans">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{% block title %}管理后台{% endblock %} | 课堂讨论评价系统</title>
+    <link rel="stylesheet" href="{% static 'css/manage.css' %}">
+    {% block extra_css %}{% endblock %}
+</head>
+<body class="manage-body">
+    <div class="manage-wrapper">
+        <aside class="manage-sidebar">
+            <div class="manage-sidebar-head">
+                <a href="{% url 'manage:dashboard' %}">
+                    <h2>管理后台</h2>
+                </a>
+            </div>
+            <div class="manage-sidebar-user">
+                欢迎，{{ request.user.username }}
+            </div>
+            <nav class="manage-sidebar-nav">
+                <ul>
+                    <li><a href="{% url 'manage:dashboard' %}">首页</a></li>
+                    <li><a href="{% url 'manage:user_list' %}">用户管理</a></li>
+                    <li><a href="/">返回站点</a></li>
+                    <li><a href="{% url 'manage:logout' %}">退出登录</a></li>
+                </ul>
+            </nav>
+        </aside>
+        <main class="manage-main">
+            {% block content %}{% endblock %}
+        </main>
+    </div>
+    {% block extra_js %}{% endblock %}
+</body>
+</html>
