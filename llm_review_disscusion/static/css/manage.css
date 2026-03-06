@@ -1,56 +1,536 @@
-/* 管理后台独立样式，与主站解耦 */
-.manage-body { margin: 0; font-family: sans-serif; background: #f1f5f9; min-height: 100vh; }
-.manage-wrapper { display: flex; min-height: 100vh; }
-.manage-sidebar { width: 220px; background: #1e293b; color: #e2e8f0; padding: 20px 0; }
-.manage-sidebar-head a { color: inherit; text-decoration: none; }
-.manage-sidebar-head h2 { margin: 0; font-size: 18px; padding: 0 20px; }
-.manage-sidebar-user { padding: 12px 20px; font-size: 13px; color: #94a3b8; border-bottom: 1px solid #334155; }
-.manage-sidebar-nav ul { list-style: none; margin: 0; padding: 12px 0; }
-.manage-sidebar-nav a { display: block; padding: 10px 20px; color: #cbd5e1; text-decoration: none; font-size: 14px; }
-.manage-sidebar-nav a:hover { background: #334155; color: #fff; }
-.manage-main { flex: 1; padding: 24px; overflow: auto; }
-.manage-dashboard h1 { margin: 0 0 8px; font-size: 22px; color: #182235; }
-.manage-dashboard > p { margin: 0 0 24px; color: #6b7280; }
-.manage-dashboard-cards { display: flex; flex-wrap: wrap; gap: 16px; }
-.manage-card { display: block; padding: 20px; background: #fff; border-radius: 8px; box-shadow: 0 1px 3px rgba(0,0,0,0.1); text-decoration: none; color: #1e293b; min-width: 200px; }
-.manage-card:hover { box-shadow: 0 4px 12px rgba(0,0,0,0.1); }
-.manage-card-title { display: block; font-weight: 600; margin-bottom: 8px; }
-.manage-card-desc { font-size: 13px; color: #64748b; }
+/* 管理后台 - 现代酷炫风格，与主站解耦 */
+:root {
+  --manage-bg: #0f0f23;
+  --manage-sidebar: linear-gradient(180deg, #1a1a2e 0%, #16213e 100%);
+  --manage-sidebar-border: rgba(99, 102, 241, 0.2);
+  --manage-accent: #6366f1;
+  --manage-accent-hover: #818cf8;
+  --manage-accent-glow: rgba(99, 102, 241, 0.4);
+  --manage-main-bg: linear-gradient(135deg, #f8fafc 0%, #e2e8f0 50%, #f1f5f9 100%);
+  --manage-card-bg: rgba(255, 255, 255, 0.92);
+  --manage-card-shadow: 0 4px 24px rgba(15, 23, 42, 0.08);
+  --manage-card-shadow-hover: 0 12px 40px rgba(99, 102, 241, 0.12);
+  --manage-text: #1e293b;
+  --manage-text-muted: #64748b;
+  --manage-danger: #ef4444;
+  --manage-danger-hover: #dc2626;
+  --manage-radius: 12px;
+  --manage-radius-sm: 8px;
+}
 
-.manage-login-page { margin: 0; min-height: 100vh; display: flex; align-items: center; justify-content: center; background: #f1f5f9; font-family: sans-serif; }
-.manage-login-box { background: #fff; padding: 32px; border-radius: 8px; box-shadow: 0 4px 20px rgba(0,0,0,0.08); width: 360px; }
-.manage-login-box h1 { margin: 0 0 8px; font-size: 22px; color: #182235; }
-.manage-login-hint { margin: 0 0 20px; font-size: 13px; color: #64748b; }
-.manage-login-error { margin: 0 0 16px; padding: 10px; background: #fef2f2; color: #b91c1c; border-radius: 6px; font-size: 14px; }
-.manage-login-form label { display: block; margin-bottom: 12px; font-size: 14px; color: #374151; }
-.manage-login-form input { width: 100%; padding: 10px 12px; border: 1px solid #d1d5db; border-radius: 6px; box-sizing: border-box; }
-.manage-login-form button { width: 100%; padding: 12px; margin-top: 8px; background: #1e293b; color: #fff; border: none; border-radius: 6px; font-size: 15px; cursor: pointer; }
-.manage-login-form button:hover { background: #334155; }
-.manage-login-back { margin: 20px 0 0; text-align: center; font-size: 13px; }
-.manage-login-back a { color: #0d6efd; text-decoration: none; }
-.manage-login-back-sep { margin: 0 10px; color: #9ca3af; }
+.manage-body {
+  margin: 0;
+  font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+  background: var(--manage-main-bg);
+  min-height: 100vh;
+  color: var(--manage-text);
+}
 
-.manage-table-wrap { background: #fff; border-radius: 8px; box-shadow: 0 1px 3px rgba(0,0,0,0.1); overflow: hidden; }
-.manage-table { width: 100%; border-collapse: collapse; }
-.manage-table th, .manage-table td { padding: 12px 16px; text-align: left; border-bottom: 1px solid #e2e8f0; }
-.manage-table th { background: #f8fafc; font-weight: 600; color: #475569; font-size: 13px; }
-.manage-table a { color: #0d6efd; text-decoration: none; }
-.manage-table a:hover { text-decoration: underline; }
-.manage-toolbar { margin-bottom: 16px; display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
-.manage-toolbar .btn { display: inline-block; padding: 8px 16px; border-radius: 6px; font-size: 14px; text-decoration: none; cursor: pointer; border: none; }
-.manage-toolbar .btn-primary { background: #1e293b; color: #fff; }
-.manage-toolbar .btn-primary:hover { background: #334155; }
-.manage-toolbar input[type="search"] { padding: 8px 12px; border: 1px solid #d1d5db; border-radius: 6px; width: 220px; }
-.manage-form-page { max-width: 480px; background: #fff; padding: 24px; border-radius: 8px; box-shadow: 0 1px 3px rgba(0,0,0,0.1); }
-.manage-form-page h1 { margin: 0 0 20px; font-size: 20px; color: #182235; }
-.manage-form-page .form-row { margin-bottom: 16px; }
-.manage-form-page label { display: block; margin-bottom: 6px; font-size: 14px; color: #374151; }
-.manage-form-page input, .manage-form-page select { width: 100%; padding: 10px 12px; border: 1px solid #d1d5db; border-radius: 6px; box-sizing: border-box; }
-.manage-form-page .helptext { font-size: 12px; color: #64748b; margin-top: 4px; }
-.manage-form-page .errorlist { margin: 4px 0 0; padding: 0; list-style: none; font-size: 13px; color: #b91c1c; }
-.manage-form-page button[type="submit"] { padding: 10px 20px; background: #1e293b; color: #fff; border: none; border-radius: 6px; cursor: pointer; }
-.manage-form-page button[type="submit"]:hover { background: #334155; }
-.manage-form-page a.cancel { margin-left: 12px; color: #64748b; text-decoration: none; font-size: 14px; }
-.manage-pagination { margin-top: 16px; font-size: 14px; color: #64748b; }
-.manage-pagination a { margin-right: 12px; color: #0d6efd; text-decoration: none; }
-.manage-bind-hint { margin: 0 0 20px; font-size: 14px; color: #475569; }
+.manage-wrapper {
+  display: flex;
+  min-height: 100vh;
+}
+
+/* ----- 侧栏 ----- */
+.manage-sidebar {
+  width: 260px;
+  background: var(--manage-sidebar);
+  color: #e2e8f0;
+  padding: 24px 0;
+  box-shadow: 4px 0 24px rgba(0, 0, 0, 0.15);
+  position: relative;
+  z-index: 10;
+}
+
+.manage-sidebar::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 1px;
+  height: 100%;
+  background: var(--manage-sidebar-border);
+}
+
+.manage-sidebar-head a {
+  color: #fff;
+  text-decoration: none;
+  display: block;
+  padding: 0 24px 20px;
+  border-bottom: 1px solid rgba(255,255,255,0.06);
+  margin-bottom: 16px;
+}
+
+.manage-sidebar-head h2 {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  background: linear-gradient(135deg, #fff 0%, #c7d2fe 100%);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  background-clip: text;
+}
+
+.manage-sidebar-user {
+  padding: 12px 24px;
+  font-size: 13px;
+  color: #94a3b8;
+  margin-bottom: 8px;
+}
+
+.manage-sidebar-nav ul {
+  list-style: none;
+  margin: 0;
+  padding: 0 12px;
+}
+
+.manage-sidebar-nav a {
+  display: flex;
+  align-items: center;
+  padding: 12px 16px;
+  color: #94a3b8;
+  text-decoration: none;
+  font-size: 14px;
+  font-weight: 500;
+  border-radius: var(--manage-radius-sm);
+  margin-bottom: 4px;
+  transition: all 0.2s ease;
+  position: relative;
+}
+
+.manage-sidebar-nav a:hover {
+  background: rgba(99, 102, 241, 0.15);
+  color: #e2e8f0;
+}
+
+.manage-sidebar-nav a.active {
+  background: linear-gradient(90deg, rgba(99, 102, 241, 0.25) 0%, rgba(99, 102, 241, 0.08) 100%);
+  color: #c7d2fe;
+  box-shadow: 0 0 0 1px rgba(99, 102, 241, 0.2);
+}
+
+.manage-sidebar-nav a.active::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 3px;
+  height: 20px;
+  background: var(--manage-accent);
+  border-radius: 0 3px 3px 0;
+}
+
+/* ----- 主内容区 ----- */
+.manage-main {
+  flex: 1;
+  padding: 32px;
+  overflow: auto;
+  min-width: 0;
+}
+
+.manage-main h1 {
+  margin: 0 0 24px;
+  font-size: 28px;
+  font-weight: 700;
+  color: var(--manage-text);
+  letter-spacing: -0.03em;
+}
+
+/* ----- 仪表盘卡片 ----- */
+.manage-dashboard h1 { margin: 0 0 8px; }
+.manage-dashboard > p {
+  margin: 0 0 28px;
+  color: var(--manage-text-muted);
+  font-size: 15px;
+}
+
+.manage-dashboard-cards {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 20px;
+}
+
+.manage-card {
+  display: block;
+  padding: 24px;
+  background: var(--manage-card-bg);
+  border-radius: var(--manage-radius);
+  box-shadow: var(--manage-card-shadow);
+  text-decoration: none;
+  color: var(--manage-text);
+  min-width: 220px;
+  transition: all 0.3s ease;
+  border: 1px solid rgba(255,255,255,0.8);
+  backdrop-filter: blur(8px);
+}
+
+.manage-card:hover {
+  box-shadow: var(--manage-card-shadow-hover);
+  transform: translateY(-4px);
+  border-color: rgba(99, 102, 241, 0.2);
+}
+
+.manage-card-title {
+  display: block;
+  font-weight: 700;
+  font-size: 18px;
+  margin-bottom: 8px;
+  color: var(--manage-text);
+}
+
+.manage-card-desc {
+  font-size: 13px;
+  color: var(--manage-text-muted);
+  line-height: 1.5;
+}
+
+/* ----- 工具栏 ----- */
+.manage-toolbar {
+  margin-bottom: 24px;
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+.manage-toolbar .btn {
+  display: inline-flex;
+  align-items: center;
+  padding: 10px 20px;
+  border-radius: var(--manage-radius-sm);
+  font-size: 14px;
+  font-weight: 600;
+  text-decoration: none;
+  cursor: pointer;
+  border: none;
+  transition: all 0.2s ease;
+}
+
+.manage-toolbar .btn-primary {
+  background: linear-gradient(135deg, var(--manage-accent) 0%, #4f46e5 100%);
+  color: #fff;
+  box-shadow: 0 4px 14px var(--manage-accent-glow);
+}
+
+.manage-toolbar .btn-primary:hover {
+  background: linear-gradient(135deg, var(--manage-accent-hover) 0%, #6366f1 100%);
+  box-shadow: 0 6px 20px var(--manage-accent-glow);
+  transform: translateY(-1px);
+}
+
+.manage-toolbar input[type="search"] {
+  padding: 10px 16px;
+  border: 1px solid #e2e8f0;
+  border-radius: var(--manage-radius-sm);
+  width: 240px;
+  font-size: 14px;
+  transition: border-color 0.2s, box-shadow 0.2s;
+}
+
+.manage-toolbar input[type="search"]:focus {
+  outline: none;
+  border-color: var(--manage-accent);
+  box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.15);
+}
+
+/* ----- 表格 ----- */
+.manage-table-wrap {
+  background: var(--manage-card-bg);
+  border-radius: var(--manage-radius);
+  box-shadow: var(--manage-card-shadow);
+  overflow: hidden;
+  border: 1px solid rgba(0,0,0,0.04);
+  backdrop-filter: blur(8px);
+}
+
+.manage-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.manage-table th,
+.manage-table td {
+  padding: 16px 20px;
+  text-align: left;
+  border-bottom: 1px solid #f1f5f9;
+}
+
+.manage-table thead th {
+  background: linear-gradient(180deg, #f8fafc 0%, #f1f5f9 100%);
+  font-weight: 600;
+  color: #475569;
+  font-size: 12px;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+.manage-table tbody tr {
+  transition: background 0.15s ease;
+}
+
+.manage-table tbody tr:hover {
+  background: rgba(99, 102, 241, 0.04);
+}
+
+.manage-table tbody tr:last-child td {
+  border-bottom: none;
+}
+
+.manage-table a {
+  color: var(--manage-accent);
+  text-decoration: none;
+  font-weight: 500;
+  transition: color 0.2s;
+}
+
+.manage-table a:hover {
+  color: #4f46e5;
+}
+
+.manage-table form {
+  display: inline;
+}
+
+.manage-table button[type="submit"] {
+  background: none;
+  border: none;
+  color: var(--manage-danger);
+  cursor: pointer;
+  padding: 0;
+  margin-left: 12px;
+  font-size: inherit;
+  font-weight: 500;
+  transition: color 0.2s;
+}
+
+.manage-table button[type="submit"]:hover {
+  color: var(--manage-danger-hover);
+}
+
+/* ----- 表单页 ----- */
+.manage-form-page {
+  max-width: 520px;
+  background: var(--manage-card-bg);
+  padding: 32px;
+  border-radius: var(--manage-radius);
+  box-shadow: var(--manage-card-shadow);
+  border: 1px solid rgba(0,0,0,0.04);
+  backdrop-filter: blur(8px);
+}
+
+.manage-form-page h1 {
+  margin: 0 0 24px;
+  font-size: 22px;
+  font-weight: 700;
+  color: var(--manage-text);
+}
+
+.manage-form-page .form-row {
+  margin-bottom: 20px;
+}
+
+.manage-form-page label {
+  display: block;
+  margin-bottom: 8px;
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--manage-text);
+}
+
+.manage-form-page input,
+.manage-form-page select {
+  width: 100%;
+  padding: 12px 16px;
+  border: 1px solid #e2e8f0;
+  border-radius: var(--manage-radius-sm);
+  box-sizing: border-box;
+  font-size: 14px;
+  transition: border-color 0.2s, box-shadow 0.2s;
+}
+
+.manage-form-page input:focus,
+.manage-form-page select:focus {
+  outline: none;
+  border-color: var(--manage-accent);
+  box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.15);
+}
+
+.manage-form-page .helptext {
+  font-size: 12px;
+  color: var(--manage-text-muted);
+  margin-top: 6px;
+}
+
+.manage-form-page .errorlist {
+  margin: 6px 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: 13px;
+  color: var(--manage-danger);
+}
+
+.manage-form-page button[type="submit"] {
+  padding: 12px 24px;
+  background: linear-gradient(135deg, var(--manage-accent) 0%, #4f46e5 100%);
+  color: #fff;
+  border: none;
+  border-radius: var(--manage-radius-sm);
+  cursor: pointer;
+  font-weight: 600;
+  font-size: 14px;
+  box-shadow: 0 4px 14px var(--manage-accent-glow);
+  transition: all 0.2s ease;
+}
+
+.manage-form-page button[type="submit"]:hover {
+  box-shadow: 0 6px 20px var(--manage-accent-glow);
+  transform: translateY(-1px);
+}
+
+.manage-form-page a.cancel {
+  margin-left: 16px;
+  color: var(--manage-text-muted);
+  text-decoration: none;
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.manage-form-page a.cancel:hover {
+  color: var(--manage-text);
+}
+
+/* ----- 分页 ----- */
+.manage-pagination {
+  margin-top: 24px;
+  font-size: 14px;
+  color: var(--manage-text-muted);
+}
+
+.manage-pagination a {
+  margin-right: 16px;
+  color: var(--manage-accent);
+  text-decoration: none;
+  font-weight: 500;
+}
+
+.manage-pagination a:hover {
+  color: #4f46e5;
+}
+
+.manage-bind-hint {
+  margin: 0 0 24px;
+  font-size: 14px;
+  color: var(--manage-text-muted);
+  line-height: 1.6;
+}
+
+/* ----- 登录页 ----- */
+.manage-login-page {
+  margin: 0;
+  min-height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: linear-gradient(135deg, #1a1a2e 0%, #16213e 50%, #0f3460 100%);
+  font-family: 'Segoe UI', system-ui, sans-serif;
+}
+
+.manage-login-box {
+  background: var(--manage-card-bg);
+  padding: 40px;
+  border-radius: var(--manage-radius);
+  box-shadow: 0 24px 48px rgba(0, 0, 0, 0.25);
+  width: 400px;
+  border: 1px solid rgba(255,255,255,0.1);
+  backdrop-filter: blur(12px);
+}
+
+.manage-login-box h1 {
+  margin: 0 0 8px;
+  font-size: 24px;
+  font-weight: 700;
+  color: var(--manage-text);
+}
+
+.manage-login-hint {
+  margin: 0 0 24px;
+  font-size: 13px;
+  color: var(--manage-text-muted);
+  line-height: 1.5;
+}
+
+.manage-login-error {
+  margin: 0 0 20px;
+  padding: 12px 16px;
+  background: rgba(239, 68, 68, 0.1);
+  color: var(--manage-danger);
+  border-radius: var(--manage-radius-sm);
+  font-size: 14px;
+  border: 1px solid rgba(239, 68, 68, 0.2);
+}
+
+.manage-login-form label {
+  display: block;
+  margin-bottom: 12px;
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--manage-text);
+}
+
+.manage-login-form input {
+  width: 100%;
+  padding: 12px 16px;
+  border: 1px solid #e2e8f0;
+  border-radius: var(--manage-radius-sm);
+  box-sizing: border-box;
+  font-size: 14px;
+}
+
+.manage-login-form input:focus {
+  outline: none;
+  border-color: var(--manage-accent);
+  box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.15);
+}
+
+.manage-login-form button {
+  width: 100%;
+  padding: 14px;
+  margin-top: 12px;
+  background: linear-gradient(135deg, var(--manage-accent) 0%, #4f46e5 100%);
+  color: #fff;
+  border: none;
+  border-radius: var(--manage-radius-sm);
+  font-size: 15px;
+  font-weight: 600;
+  cursor: pointer;
+  box-shadow: 0 4px 14px var(--manage-accent-glow);
+  transition: all 0.2s ease;
+}
+
+.manage-login-form button:hover {
+  box-shadow: 0 6px 20px var(--manage-accent-glow);
+  transform: translateY(-1px);
+}
+
+.manage-login-back {
+  margin: 24px 0 0;
+  text-align: center;
+  font-size: 13px;
+}
+
+.manage-login-back a {
+  color: var(--manage-accent);
+  text-decoration: none;
+  font-weight: 500;
+}
+
+.manage-login-back a:hover {
+  color: #4f46e5;
+}
+
+.manage-login-back-sep {
+  margin: 0 12px;
+  color: #cbd5e1;
+}

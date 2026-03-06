@@ -182,10 +182,10 @@ DJOSER = {
 }
 
 # Redis 缓存（讨论列表/详情/发言/浏览历史），需安装 django-redis 并启动 Redis
-# 从环境变量读取，环境变量来自 config/config.env 或系统已设置的值
+# 主站 Redis 可从 config/config.env 的 REDIS_URL 加载
 REDIS_URL = os.environ.get('REDIS_URL', 'redis://127.0.0.1:6379/1')
-# 管理后台列表缓存使用 Redis 2 号库，与主站 1 号库隔离
-REDIS_URL_MANAGE = os.environ.get('REDIS_URL_MANAGE', 'redis://127.0.0.1:6379/2')
+# 管理后台 Redis 仅从 config/config.env 的 MANAGE_REDIS_URL 加载，不在代码中写默认值
+MANAGE_REDIS_URL = os.environ.get('MANAGE_REDIS_URL')
 CACHES = {
     'default': {
         'BACKEND': 'django_redis.cache.RedisCache',
@@ -197,7 +197,7 @@ CACHES = {
     },
     'manage': {
         'BACKEND': 'django_redis.cache.RedisCache',
-        'LOCATION': REDIS_URL_MANAGE,
+        'LOCATION': MANAGE_REDIS_URL,
         'OPTIONS': {
             'CLIENT_CLASS': 'django_redis.client.DefaultClient',
         },

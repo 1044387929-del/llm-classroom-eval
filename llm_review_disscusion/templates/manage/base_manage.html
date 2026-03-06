@@ -20,16 +20,18 @@
                 欢迎，{{ request.user.username }}
             </div>
             <nav class="manage-sidebar-nav">
+                {% with url_name=request.resolver_match.url_name|default:"" %}
                 <ul>
-                    <li><a href="{% url 'manage:dashboard' %}">首页</a></li>
-                    <li><a href="{% url 'manage:user_list' %}">用户管理</a></li>
-                    <li><a href="{% url 'manage:class_list' %}">班级管理</a></li>
-                    <li><a href="{% url 'manage:teacher_list' %}">教师档案</a></li>
-                    <li><a href="{% url 'manage:student_list' %}">学生档案</a></li>
-                    <li><a href="{% url 'manage:class_teacher_list' %}">班级-教师-科目</a></li>
+                    <li><a href="{% url 'manage:dashboard' %}" class="{% if url_name == 'dashboard' %}active{% endif %}">首页</a></li>
+                    <li><a href="{% url 'manage:user_list' %}" class="{% if url_name|slice:':5' == 'user_' %}active{% endif %}">用户管理</a></li>
+                    <li><a href="{% url 'manage:class_list' %}" class="{% if url_name|slice:':6' == 'class_' and url_name|slice:':14' != 'class_teacher' %}active{% endif %}">班级管理</a></li>
+                    <li><a href="{% url 'manage:teacher_list' %}" class="{% if url_name|slice:':8' == 'teacher_' %}active{% endif %}">教师档案</a></li>
+                    <li><a href="{% url 'manage:student_list' %}" class="{% if url_name|slice:':8' == 'student_' %}active{% endif %}">学生档案</a></li>
+                    <li><a href="{% url 'manage:class_teacher_list' %}" class="{% if url_name|slice:':14' == 'class_teacher' %}active{% endif %}">班级-教师-科目</a></li>
                     <li><a href="/">返回站点</a></li>
                     <li><a href="{% url 'manage:logout' %}">退出登录</a></li>
                 </ul>
+                {% endwith %}
             </nav>
         </aside>
         <main class="manage-main">
