@@ -37,3 +37,5 @@ test/
 pyannote_test/
 
 text_annotation/
+
+notebooks/fake.ipynb
