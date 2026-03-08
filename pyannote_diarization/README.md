@@ -11,6 +11,7 @@
 | **声纹 embedding** | 上传学号 + 音频，返回 256 维 embedding 向量 |
 | **批量转写** | 提交说话人信息 + 音频，返回完整转写 JSON |
 | **流式转写** | SSE 实时推送每句结果，附带进度与耗时统计 |
+| **Live 实时转写** | WebSocket 持续接收音频块，近似实时返回转写；init 传入 speakers 时做 diarization + 声纹匹配（分人） |
 
 ---
 
@@ -162,6 +163,25 @@ data: {"status": "done", "total": 111, "progress": 100, "diarization_seconds": 1
 
 ---
 
+### 4. WebSocket /ws/live-transcribe（Live 实时转写）
+
+录音界面边录边传，服务端近似实时返回转写。**init 传入 speakers 时做 diarization + 声纹匹配（分人）**，否则仅 Whisper 转写。
+
+**消息协议：**
+
+| 方向 | type | 说明 |
+|------|------|------|
+| 客户端→ | `init` | `{"type": "init", "language": "zh", "speakers": [{"student_id","name","embedding"}, ...]}`（speakers 可选） |
+| ←服务端 | `ready` | `{"type": "ready", "language": "zh", "has_speakers": true/false}` |
+| 客户端→ | `audio` | `{"type": "audio", "data": "<base64>", "chunk_index": 1}` |
+| ←服务端 | `transcript` | `{"type": "transcript", "utterances": [{start,end,speaker,student_id,text}, ...], "text": "...", "chunk_index": 1}` |
+| 客户端→ | `end` | `{"type": "end"}` |
+| ←服务端 | `done` | `{"type": "done", "total_chunks": N}` |
+
+音频格式：wav，建议每块 5–15 秒。
+
+---
+
 ## 测试脚本
 
 ```bash
@@ -170,6 +190,12 @@ python pyannote_diarization/scripts/test/test_transcribe_stream.py
 
 # 测试非流式转写
 python pyannote_diarization/scripts/test/test_transcribe.py
+
+# 测试 Live WebSocket 实时转写
+python pyannote_diarization/scripts/test/test_live_transcribe.py
+
+# Live 前端（麦克风录音 + 实时转写）
+# 启动服务后访问: http://127.0.0.1:8001/live
 ```
 
 ---

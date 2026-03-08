@@ -23,20 +23,28 @@ User = get_user_model()
 
 
 class ManageListCacheMixin:
-    """管理后台列表页 Redis 缓存：子类需定义 manage_cache_prefix。"""
+    """管理后台列表页 Redis 缓存：子类需定义 manage_cache_prefix。Redis 宕机时降级为直连数据库，不报错。"""
     manage_cache_prefix = None  # 如 'user_list', 'class_list'
 
     def get(self, request, *args, **kwargs):
         if not self.manage_cache_prefix:
             return super().get(request, *args, **kwargs)
-        cache = caches["manage"]  # 管理后台使用 Redis 2 号库
-        cache_key = cache_key_manage_list(self.manage_cache_prefix, request)
-        cached = cache.get(cache_key)
-        if cached is not None:
-            return HttpResponse(cached, content_type="text/html; charset=utf-8")
+        try:
+            cache = caches["manage"]  # 管理后台使用 Redis 2 号库
+            cache_key = cache_key_manage_list(self.manage_cache_prefix, request)
+            cached = cache.get(cache_key)
+            if cached is not None:
+                return HttpResponse(cached, content_type="text/html; charset=utf-8")
+        except Exception:
+            pass
         response = super().get(request, *args, **kwargs)
         response.render()  # TemplateResponse 延迟渲染，必须先 render 再读 content
-        cache.set(cache_key, response.content, MANAGE_CACHE_TTL)
+        try:
+            cache = caches["manage"]
+            cache_key = cache_key_manage_list(self.manage_cache_prefix, request)
+            cache.set(cache_key, response.content, MANAGE_CACHE_TTL)
+        except Exception:
+            pass
         return response
 
 

@@ -109,6 +109,25 @@ def transcribe_with_speakers(
     return utterances
 
 
+def transcribe_chunk_with_speakers(
+    audio_bytes: bytes,
+    speakers: list[dict],
+    language: str | None = None,
+    match_threshold: float = 0.5,
+) -> list[Utterance]:
+    """
+    对单块音频（wav 格式）做转写并分人，用于 Live WebSocket 模式。
+    流程：pyannote diarization -> 声纹匹配 -> Whisper 逐段转写。
+    """
+    with tempfile.NamedTemporaryFile(suffix=".wav", delete=False) as f:
+        f.write(audio_bytes)
+        tmp_path = f.name
+    try:
+        return transcribe_with_speakers(tmp_path, speakers, language=language, match_threshold=match_threshold)
+    finally:
+        Path(tmp_path).unlink(missing_ok=True)
+
+
 def transcribe_with_speakers_stream(
     audio_path: str | Path,
     speakers: list[dict],

@@ -27,10 +27,29 @@ HTTP 测试示例（先启动: uvicorn api:app --host 0.0.0.0 --port 8001）:
     -F "audio=@data/audio/audio_all.wav" -F "language=zh"
 """
 import asyncio
+import base64
 import json
 import tempfile
 from pathlib import Path
 from typing import List
+
+from fastapi import FastAPI, File, Form, HTTPException, UploadFile, WebSocket, WebSocketDisconnect
+from fastapi.responses import FileResponse, StreamingResponse
+from fastapi.staticfiles import StaticFiles
+
+from core.embedding import get_embedding
+from core.pipeline import transcribe_chunk_with_speakers, transcribe_with_speakers, transcribe_with_speakers_stream
+from core.transcribe import transcribe_chunk
+from utils.errors import (
+    ERR_AUDIO_EMPTY,
+    err_embedding_extract,
+    err_embedding_format,
+    err_embedding_not_array,
+    err_speakers_mismatch,
+    err_transcribe,
+    err_unsupported_format,
+    ws_error,
+)
 
 
 def _secs_to_hms(secs: float) -> str:
@@ -41,13 +60,38 @@ def _secs_to_hms(secs: float) -> str:
     ms = int((secs % 1) * 1000)
     return f"{h:02d}:{m:02d}:{s:02d}.{ms:03d}"
 
-from fastapi import FastAPI, File, Form, HTTPException, UploadFile
-from fastapi.responses import StreamingResponse
-
-from core.embedding import get_embedding
-from core.pipeline import transcribe_with_speakers, transcribe_with_speakers_stream
 
 app = FastAPI(title="声纹 API", description="embedding 提取、转录（学号+姓名+向量 -> 转写结果）")
+
+STATIC_DIR = Path(__file__).resolve().parent / "static"
+if STATIC_DIR.exists():
+    app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
+
+    @app.get("/live")
+    async def live_page():
+        """Live 实时转写前端页面"""
+        return FileResponse(STATIC_DIR / "live.html")
+
+
+def _webm_to_wav(audio_bytes: bytes) -> bytes:
+    """将 webm 转为 wav，供 Whisper 使用。需要 pydub 和 ffmpeg。"""
+    from pydub import AudioSegment
+    webm_path = None
+    wav_path = None
+    try:
+        with tempfile.NamedTemporaryFile(suffix=".webm", delete=False) as f:
+            f.write(audio_bytes)
+            webm_path = f.name
+        seg = AudioSegment.from_file(webm_path, format="webm")
+        with tempfile.NamedTemporaryFile(suffix=".wav", delete=False) as w:
+            seg.export(w.name, format="wav")
+            wav_path = w.name
+        return Path(wav_path).read_bytes()
+    finally:
+        if webm_path:
+            Path(webm_path).unlink(missing_ok=True)
+        if wav_path:
+            Path(wav_path).unlink(missing_ok=True)
 
 
 # 常见音频后缀
@@ -69,14 +113,11 @@ async def upload_audio_embedding(
     """
     suf = Path(audio.filename or "").suffix.lower()
     if suf and suf not in ALLOWED_EXT:
-        raise HTTPException(
-            status_code=400,
-            detail=f"不支持的音频格式 {suf}，支持: {', '.join(ALLOWED_EXT)}",
-        )
+        raise HTTPException(**err_unsupported_format(suf, ", ".join(ALLOWED_EXT)))
 
     content = await audio.read()
     if not content:
-        raise HTTPException(status_code=400, detail="音频文件为空")
+        raise HTTPException(**ERR_AUDIO_EMPTY)
 
     suffix = suf or ".wav"
     with tempfile.NamedTemporaryFile(suffix=suffix, delete=False) as f:
@@ -88,7 +129,7 @@ async def upload_audio_embedding(
         emb_list = emb.cpu().numpy().tolist() if hasattr(emb, "cpu") else emb.tolist()
         dim = len(emb_list)
     except Exception as e:
-        raise HTTPException(status_code=422, detail=f"音频提取 embedding 失败: {e}")
+        raise HTTPException(**err_embedding_extract(e))
     finally:
         Path(tmp_path).unlink(missing_ok=True)
 
@@ -121,29 +162,25 @@ async def transcribe_audio(
     """
     suf = Path(audio.filename or "").suffix.lower()
     if suf and suf not in ALLOWED_EXT:
-        raise HTTPException(status_code=400, detail=f"不支持的音频格式，支持: {', '.join(ALLOWED_EXT)}")
+        raise HTTPException(**err_unsupported_format(suf, ", ".join(ALLOWED_EXT)))
 
     n = len(student_id)
     if n != len(name) or n != len(embedding) or n == 0:
-        raise HTTPException(
-            status_code=400,
-            detail=f"student_id、name、embedding 数量须相同且非空，当前 {len(student_id)}/{len(name)}/{len(embedding)}",
-        )
+        raise HTTPException(**err_speakers_mismatch(len(student_id), len(name), len(embedding)))
 
-    # 将 student_id、name、embedding 转换为列表
     speakers_list = []
     for i in range(n):
         try:
             emb = json.loads(embedding[i])
         except json.JSONDecodeError as e:
-            raise HTTPException(status_code=400, detail=f"第 {i+1} 个 embedding 格式错误: {e}")
+            raise HTTPException(**err_embedding_format(i + 1, e))
         if not isinstance(emb, list):
-            raise HTTPException(status_code=400, detail=f"第 {i+1} 个 embedding 须为数组")
+            raise HTTPException(**err_embedding_not_array(i + 1))
         speakers_list.append({"student_id": student_id[i], "name": name[i], "embedding": emb})
 
     content = await audio.read()
     if not content:
-        raise HTTPException(status_code=400, detail="音频文件为空")
+        raise HTTPException(**ERR_AUDIO_EMPTY)
 
     suffix = suf or ".wav"
     with tempfile.NamedTemporaryFile(suffix=suffix, delete=False) as f:
@@ -160,7 +197,7 @@ async def transcribe_audio(
         print(f"[服务端] /transcribe 转录完成 | 共 {len(utterances)} 句")
         return {"utterances": utterances}
     except Exception as e:
-        raise HTTPException(status_code=422, detail=f"转录失败: {e}")
+        raise HTTPException(**err_transcribe(e))
     finally:
         Path(tmp_path).unlink(missing_ok=True)
 
@@ -227,28 +264,25 @@ async def transcribe_audio_stream(
     """
     suf = Path(audio.filename or "").suffix.lower()
     if suf and suf not in ALLOWED_EXT:
-        raise HTTPException(status_code=400, detail=f"不支持的音频格式，支持: {', '.join(ALLOWED_EXT)}")
+        raise HTTPException(**err_unsupported_format(suf, ", ".join(ALLOWED_EXT)))
 
     n = len(student_id)
     if n != len(name) or n != len(embedding) or n == 0:
-        raise HTTPException(
-            status_code=400,
-            detail=f"student_id、name、embedding 数量须相同且非空，当前 {len(student_id)}/{len(name)}/{len(embedding)}",
-        )
+        raise HTTPException(**err_speakers_mismatch(len(student_id), len(name), len(embedding)))
 
     speakers_list = []
     for i in range(n):
         try:
             emb = json.loads(embedding[i])
         except json.JSONDecodeError as e:
-            raise HTTPException(status_code=400, detail=f"第 {i+1} 个 embedding 格式错误: {e}")
+            raise HTTPException(**err_embedding_format(i + 1, e))
         if not isinstance(emb, list):
-            raise HTTPException(status_code=400, detail=f"第 {i+1} 个 embedding 须为数组")
+            raise HTTPException(**err_embedding_not_array(i + 1))
         speakers_list.append({"student_id": student_id[i], "name": name[i], "embedding": emb})
 
     content = await audio.read()
     if not content:
-        raise HTTPException(status_code=400, detail="音频文件为空")
+        raise HTTPException(**ERR_AUDIO_EMPTY)
 
     suffix = suf or ".wav"
     with tempfile.NamedTemporaryFile(suffix=suffix, delete=False) as f:
@@ -263,6 +297,128 @@ async def transcribe_audio_stream(
         headers={"Cache-Control": "no-cache", "Connection": "keep-alive", "X-Accel-Buffering": "no"},
     )
 
+
+@app.websocket("/ws/live_transcribe")
+async def websocket_live_transcribe(websocket: WebSocket):
+    """
+    WebSocket 实时转写：客户端持续发送音频块，服务端近似实时返回转写结果。
+    init 传入 speakers 时做 diarization + 声纹匹配（分人），否则仅 Whisper 转写。
+
+    消息协议：
+    - 客户端 -> init: {"type": "init", "language": "zh", "speakers": [{"student_id","name","embedding"}, ...]}
+    - 服务端 -> ready: {"type": "ready", "language": "zh", "has_speakers": true}
+    - 客户端 -> audio: {"type": "audio", "data": "<base64>", "chunk_index": 1}
+    - 服务端 -> transcript: {"type": "transcript", "utterances": [...], "text": "...", "chunk_index": 1}
+    - 客户端 -> end: {"type": "end"}
+    - 服务端 -> done: {"type": "done", "total_chunks": N}
+    """
+    await websocket.accept()
+    lang: str | None = None
+    speakers_list: list[dict] = []
+    loop = asyncio.get_event_loop()
+    chunk_count = 0
+
+    try:
+        while True:
+            raw = await websocket.receive_text()
+            try:
+                msg = json.loads(raw)
+            except json.JSONDecodeError:
+                await websocket.send_json(ws_error("Invalid JSON"))
+                continue
+
+            msg_type = msg.get("type", "")
+
+            if msg_type == "init":
+                lang = (msg.get("language") or "").strip() or None
+                speakers_raw = msg.get("speakers")
+                speakers_list = []
+                if isinstance(speakers_raw, list):
+                    for s in speakers_raw:
+                        if isinstance(s, dict) and s.get("embedding") is not None:
+                            speakers_list.append(s)
+                print(f"[服务端] Live 转写连接建立 | language={lang} | speakers={len(speakers_list)}")
+                await websocket.send_json({
+                    "type": "ready",
+                    "language": lang or "auto",
+                    "has_speakers": len(speakers_list) > 0,
+                })
+
+            elif msg_type == "audio":
+                data_b64 = msg.get("data")
+                chunk_index = msg.get("chunk_index", chunk_count + 1)
+                if not data_b64:
+                    await websocket.send_json(ws_error("Missing audio data"))
+                    continue
+                try:
+                    audio_bytes = base64.b64decode(data_b64)
+                except Exception as e:
+                    await websocket.send_json(ws_error(f"Invalid base64: {e}"))
+                    continue
+                if len(audio_bytes) < 100:
+                    await websocket.send_json({
+                        "type": "transcript",
+                        "utterances": [],
+                        "text": "",
+                        "chunk_index": chunk_index,
+                    })
+                    continue
+                fmt = (msg.get("format") or "wav").lower()
+                if fmt == "webm":
+                    try:
+                        audio_bytes = _webm_to_wav(audio_bytes)
+                    except Exception as e:
+                        await websocket.send_json(ws_error(f"webm 转 wav 失败: {e}", chunk_index=chunk_index))
+                        continue
+                try:
+                    if speakers_list:
+                        utterances = await loop.run_in_executor(
+                            None,
+                            lambda: transcribe_chunk_with_speakers(audio_bytes, speakers_list, language=lang),
+                        )
+                        text = " ".join(u.get("text", "").strip() for u in utterances).strip()
+                        for u in utterances:
+                            s, t = u.get("speaker", "?"), u.get("text", "").strip()
+                            if t:
+                                print(f"[服务端] Live 第 {chunk_count+1} 块 | {s}: {t[:40]}..")
+                    else:
+                        text = await loop.run_in_executor(
+                            None, lambda: transcribe_chunk(audio_bytes, language=lang)
+                        )
+                        utterances = [{"speaker": "unknown", "student_id": "unknown", "text": text}] if text else []
+                        if text:
+                            print(f"[服务端] Live 第 {chunk_count+1} 块 | {text[:50]}..")
+                except Exception as e:
+                    print(f"[服务端] Live 转写失败 chunk {chunk_index}: {e}")
+                    await websocket.send_json(ws_error(str(e), chunk_index=chunk_index))
+                    continue
+                chunk_count += 1
+                await websocket.send_json({
+                    "type": "transcript",
+                    "utterances": utterances,
+                    "text": text,
+                    "chunk_index": chunk_index,
+                })
+
+            elif msg_type == "end":
+                print(f"[服务端] Live 转写结束 | 共 {chunk_count} 块")
+                await websocket.send_json({"type": "done", "total_chunks": chunk_count})
+                break
+
+            else:
+                await websocket.send_json(ws_error(f"Unknown type: {msg_type}"))
+
+    except WebSocketDisconnect:
+        print(f"[服务端] Live 转写 WebSocket 断开")
+    except Exception as e:
+        print(f"[服务端] Live 转写异常: {e}")
+        try:
+            await websocket.send_json(ws_error(str(e)))
+        except Exception:
+            pass
+
+
+@app.get("/health")
 async def health():
     return {"status": "ok"}
 
