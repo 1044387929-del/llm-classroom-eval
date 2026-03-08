@@ -19,6 +19,7 @@ params:
   clustering:
     method: centroid
     min_cluster_size: 12
-    threshold: 0.7045654963945799
+    # 这个阈值是根据实际数据集调整的，如果需要调整，可以调整这个阈值
+    threshold: 0.7245654963945799
   segmentation:
     min_duration_off: 0.0
