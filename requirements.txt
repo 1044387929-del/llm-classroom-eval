@@ -8,3 +8,6 @@ djangorestframework==3.16.1
 djoser==2.3.3
 pymysql==1.1.2
 django-redis==5.4.0
+pyannote.audio>=3.1.0
+torch
+torchaudio

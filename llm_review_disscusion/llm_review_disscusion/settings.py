@@ -61,6 +61,7 @@ MIDDLEWARE = [
     'django.contrib.auth.middleware.AuthenticationMiddleware',
     'django.contrib.messages.middleware.MessageMiddleware',
     'django.middleware.clickjacking.XFrameOptionsMiddleware',
+    'manage_app.middleware.ManageLoginRequiredMiddleware',
 ]
 
 ROOT_URLCONF = 'llm_review_disscusion.urls'

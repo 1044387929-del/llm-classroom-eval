@@ -39,3 +39,9 @@ pyannote_test/
 text_annotation/
 
 notebooks/fake.ipynb
+
+.ipynb_checkpoints/
+
+*.wav
+
+plda/
