@@ -1,0 +1,108 @@
+"""综合流程：说话人分割 + 声纹匹配 + Whisper 转写"""
+from __future__ import annotations
+
+import tempfile
+from pathlib import Path
+from typing import TypedDict
+
+import numpy as np
+import torch
+import torchaudio
+from faster_whisper import WhisperModel
+
+from .config import WHISPER_MODEL_PATH
+from .diarize import _get_pipeline
+from .embedding import get_embedding_from_waveform
+from speakers import match_speaker
+
+MIN_DURATION_FOR_EMBEDDING = 0.5
+
+
+class Utterance(TypedDict):
+    start: float
+    end: float
+    speaker: str
+    student_id: str
+    text: str
+
+
+def transcribe_with_speakers(
+    audio_path: str | Path,
+    speakers: list[dict],
+    language: str | None = None,
+    match_threshold: float = 0.5,
+) -> list[Utterance]:
+    """
+    对音频做完整转写，用提供的声纹匹配说话人。
+
+    Args:
+        audio_path: 音频路径
+        speakers: [{"student_id": "xxx", "name": "张三", "embedding": [0.1, ...]}, ...]
+        language: Whisper 语言
+        match_threshold: 匹配阈值
+
+    Returns:
+        [{start, end, speaker, student_id, text}, ...]
+    """
+    audio_path = Path(audio_path)
+    name_to_emb: dict[str, np.ndarray] = {}
+    name_to_student_id: dict[str, str] = {}
+    for s in speakers:
+        name = (s.get("name") or s.get("student_id") or "").strip()
+        sid = (s.get("student_id") or name or "unknown").strip()
+        emb = s.get("embedding")
+        if not name or emb is None:
+            continue
+        arr = np.array(emb, dtype=np.float32)
+        if arr.size == 0:
+            continue
+        name_to_emb[name] = arr
+        name_to_student_id[name] = sid
+
+    allowed_names = frozenset(name_to_emb.keys())
+    pipeline = _get_pipeline()
+    result = pipeline(str(audio_path))
+    anno = result.speaker_diarization
+    waveform, sample_rate = torchaudio.load(str(audio_path))
+
+    device = "cuda" if torch.cuda.is_available() else "cpu"
+    compute_type = "float16" if device == "cuda" else "int8"
+    whisper_model = WhisperModel(str(WHISPER_MODEL_PATH), device=device, compute_type=compute_type)
+
+    utterances: list[Utterance] = []
+    with tempfile.TemporaryDirectory() as tmpdir:
+        tmpdir = Path(tmpdir)
+        for turn, _, _ in anno.itertracks(yield_label=True):
+            t_start, t_end = turn.start, turn.end
+
+            speaker = "unknown"
+            student_id = "unknown"
+            if name_to_emb and (t_end - t_start) >= MIN_DURATION_FOR_EMBEDDING:
+                try:
+                    seg_wav = waveform[:, int(t_start * sample_rate) : int(t_end * sample_rate)].numpy()
+                    seg_emb = get_embedding_from_waveform(seg_wav, sample_rate)
+                    speaker = match_speaker(seg_emb, name_to_emb, threshold=match_threshold)
+                    student_id = name_to_student_id.get(speaker, "unknown")
+                except (AssertionError, ValueError):
+                    pass
+
+            if speaker not in allowed_names:
+                speaker = "unknown"
+                student_id = "unknown"
+
+            seg_path = tmpdir / f"seg_{t_start:.1f}.wav"
+            seg_audio = waveform[:, int(t_start * sample_rate) : int(t_end * sample_rate)]
+            torchaudio.save(str(seg_path), seg_audio, sample_rate)
+
+            segments, _ = whisper_model.transcribe(str(seg_path), language=language, vad_filter=True)
+            text = "".join(s.text for s in segments).strip()
+
+            utterances.append({
+                "start": t_start,
+                "end": t_end,
+                "speaker": speaker,
+                "student_id": student_id,
+                "text": text,
+            })
+
+    return utterances
