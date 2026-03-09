@@ -40,6 +40,7 @@ from fastapi.staticfiles import StaticFiles
 from core.embedding import get_embedding
 from core.pipeline import transcribe_chunk_with_speakers, transcribe_with_speakers, transcribe_with_speakers_stream
 from core.transcribe import transcribe_chunk
+from utils.common import ALLOWED_EXT, get_audio_suffix, secs_to_hms, webm_to_wav
 from utils.errors import (
     ERR_AUDIO_EMPTY,
     err_embedding_extract,
@@ -52,15 +53,6 @@ from utils.errors import (
 )
 
 
-def _secs_to_hms(secs: float) -> str:
-    """秒数转为 小时:分钟:秒.毫秒"""
-    h = int(secs // 3600)
-    m = int((secs % 3600) // 60)
-    s = int(secs % 60)
-    ms = int((secs % 1) * 1000)
-    return f"{h:02d}:{m:02d}:{s:02d}.{ms:03d}"
-
-
 app = FastAPI(title="声纹 API", description="embedding 提取、转录（学号+姓名+向量 -> 转写结果）")
 
 STATIC_DIR = Path(__file__).resolve().parent / "static"
@@ -71,31 +63,6 @@ if STATIC_DIR.exists():
     async def live_page():
         """Live 实时转写前端页面"""
         return FileResponse(STATIC_DIR / "live.html")
-
-
-def _webm_to_wav(audio_bytes: bytes) -> bytes:
-    """将 webm 转为 wav，供 Whisper 使用。需要 pydub 和 ffmpeg。"""
-    from pydub import AudioSegment
-    webm_path = None
-    wav_path = None
-    try:
-        with tempfile.NamedTemporaryFile(suffix=".webm", delete=False) as f:
-            f.write(audio_bytes)
-            webm_path = f.name
-        seg = AudioSegment.from_file(webm_path, format="webm")
-        with tempfile.NamedTemporaryFile(suffix=".wav", delete=False) as w:
-            seg.export(w.name, format="wav")
-            wav_path = w.name
-        return Path(wav_path).read_bytes()
-    finally:
-        if webm_path:
-            Path(webm_path).unlink(missing_ok=True)
-        if wav_path:
-            Path(wav_path).unlink(missing_ok=True)
-
-
-# 常见音频后缀
-ALLOWED_EXT = {".wav", ".mp3", ".ogg", ".flac", ".m4a", ".webm"}
 
 
 @app.post("/embedding")
@@ -119,7 +86,7 @@ async def upload_audio_embedding(
     if not content:
         raise HTTPException(**ERR_AUDIO_EMPTY)
 
-    suffix = suf or ".wav"
+    suffix = get_audio_suffix(audio.filename)
     with tempfile.NamedTemporaryFile(suffix=suffix, delete=False) as f:
         f.write(content)
         tmp_path = f.name
@@ -182,7 +149,7 @@ async def transcribe_audio(
     if not content:
         raise HTTPException(**ERR_AUDIO_EMPTY)
 
-    suffix = suf or ".wav"
+    suffix = get_audio_suffix(audio.filename)
     with tempfile.NamedTemporaryFile(suffix=suffix, delete=False) as f:
         f.write(content)
         tmp_path = f.name
@@ -236,7 +203,7 @@ async def _stream_transcribe_events(tmp_path: str, speakers_list: list, lang: st
                 speaker = item.get("speaker", "?")
                 text = (item.get("text") or "").strip()
                 preview = (text[:30] + "..") if len(text) > 30 else text
-                ts = f"{_secs_to_hms(t0)} - {_secs_to_hms(t1)}"
+                ts = f"{secs_to_hms(t0)} - {secs_to_hms(t1)}"
                 print(f"[服务端] 进度 第 {count} 句 | {ts} | {speaker}: {preview}")
             yield f"data: {json.dumps(item, ensure_ascii=False)}\n\n"
     finally:
@@ -284,7 +251,7 @@ async def transcribe_audio_stream(
     if not content:
         raise HTTPException(**ERR_AUDIO_EMPTY)
 
-    suffix = suf or ".wav"
+    suffix = get_audio_suffix(audio.filename)
     with tempfile.NamedTemporaryFile(suffix=suffix, delete=False) as f:
         f.write(content)
         tmp_path = f.name
@@ -366,7 +333,7 @@ async def websocket_live_transcribe(websocket: WebSocket):
                 fmt = (msg.get("format") or "wav").lower()
                 if fmt == "webm":
                     try:
-                        audio_bytes = _webm_to_wav(audio_bytes)
+                        audio_bytes = webm_to_wav(audio_bytes)
                     except Exception as e:
                         await websocket.send_json(ws_error(f"webm 转 wav 失败: {e}", chunk_index=chunk_index))
                         continue
