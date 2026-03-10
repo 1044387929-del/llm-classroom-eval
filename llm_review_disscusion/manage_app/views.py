@@ -13,6 +13,7 @@ from django.views.generic.edit import FormView, CreateView
 
 from school.models import Class, Teacher, Student, ClassTeacher
 from utils.cache_helpers import cache_key_manage_list, invalidate_manage_list, MANAGE_CACHE_TTL
+from .middleware import MANAGE_SESSION_KEY
 from .forms import (
     UserCreateForm, UserUpdateForm,
     ClassForm, TeacherForm, TeacherBindUserForm,
@@ -64,7 +65,8 @@ class StaffRequiredMixin(AccessMixin):
 class ManageLoginView(View):
     """管理端登录：表单 POST 用户名/密码，仅 Session 登录，不涉及 JWT 或主站 token。"""
     def get(self, request):
-        if request.user.is_authenticated and request.user.is_staff:
+        # 仅当通过管理端登录过（有 manage_login 标记）才直接进 dashboard，避免主站/admin 的 Session 直接进后台
+        if request.user.is_authenticated and request.user.is_staff and request.session.get(MANAGE_SESSION_KEY):
             return redirect('manage:dashboard')
         return render(request, 'manage/login.html')
 
@@ -93,13 +95,16 @@ class ManageLoginView(View):
                 'username': username,
             })
         login(request, user)
+        request.session[MANAGE_SESSION_KEY] = True  # 标记为“已通过管理端登录”，与主站/admin Session 区分
         next_url = request.GET.get('next') or reverse_lazy('manage:dashboard')
         return redirect(next_url)
 
 
 class ManageLogoutView(View):
-    """管理端登出：仅清除 Session，与主站 localStorage/JWT 无关。"""
+    """管理端登出：清除管理端登录标记并 logout，下次进 /manage/ 需重新在管理端登录。"""
     def get(self, request):
+        if MANAGE_SESSION_KEY in request.session:
+            del request.session[MANAGE_SESSION_KEY]
         logout(request)
         return redirect('manage:login')
 

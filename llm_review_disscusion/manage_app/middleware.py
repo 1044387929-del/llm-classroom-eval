@@ -2,11 +2,14 @@
 
 from django.shortcuts import redirect
 
+# 仅当用户通过 /manage/login/ 成功登录后才会在 Session 中设置此键，避免主站或 admin 的 Session 直接进管理后台
+MANAGE_SESSION_KEY = 'manage_login'
+
 
 class ManageLoginRequiredMiddleware:
     """
-    对任意访问 /manage/ 的请求：若未登录或非 staff，则重定向到 /manage/login/，
-    并携带 next 参数，便于登录后回到原页面。
+    对任意访问 /manage/ 的请求：若未登录或非 staff，或未通过管理端登录页登录，则重定向到 /manage/login/。
+    这样即使用户已在主站或 Django Admin 以管理员账号登录，进入 /manage/ 仍会要求先在管理端登录页输入账号密码。
     """
     def __init__(self, get_response):
         self.get_response = get_response
@@ -20,7 +23,8 @@ class ManageLoginRequiredMiddleware:
         if path == '/manage/login' or path == '/manage/logout':
             return self.get_response(request)
 
-        if not request.user.is_authenticated or not request.user.is_staff:
+        # 必须：已认证 + 是 staff + 曾通过 /manage/login/ 登录（有管理端 Session 标记）
+        if not request.user.is_authenticated or not request.user.is_staff or not request.session.get(MANAGE_SESSION_KEY):
             login_url = '/manage/login/'
             next_url = request.get_full_path()
             if next_url:
