@@ -90,6 +90,31 @@ class ClassTeacher(models.Model):
         verbose_name = '班级-教师-科目映射'
         verbose_name_plural = '班级-教师-科目映射'
 
+
+class StudentVoiceProfile(models.Model):
+    """学生声纹：存储用于说话人识别的 256 维 embedding，供转录服务使用。"""
+    student = models.ForeignKey(
+        Student,
+        on_delete=models.CASCADE,
+        db_column='student_id',
+        to_field='student_id',
+        related_name='voice_profiles',
+    )
+    embedding = models.JSONField(
+        help_text='256 维声纹向量，如 [0.1, -0.2, ...]',
+    )
+    created_at = models.DateTimeField(auto_now_add=True, db_column='created_at')
+
+    class Meta:
+        db_table = 'school_student_voice_profile'
+        verbose_name = '学生声纹'
+        verbose_name_plural = '学生声纹'
+        ordering = ['-created_at']
+
+    def __str__(self):
+        return f"{self.student.student_id} 声纹 ({self.created_at})"
+
+
 # class Test(models.Model):
     # """测试，表 test"""
     # id = models.CharField(max_length=100, primary_key=True)
