@@ -1,0 +1,162 @@
+/* 声纹上传页：与首页一致的背景 + 卡片 */
+body.page-voice-upload {
+    position: relative;
+    min-height: 100vh;
+    background-image: url('../images/disscusion.png');
+    background-size: cover;
+    background-position: center;
+    background-repeat: no-repeat;
+    background-attachment: fixed;
+}
+
+body.page-voice-upload::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background: rgba(0, 0, 0, 0.45);
+    z-index: 0;
+}
+
+body.page-voice-upload .site-header,
+body.page-voice-upload .site-main,
+body.page-voice-upload .site-footer {
+    position: relative;
+    z-index: 1;
+}
+
+.voice-upload-wrapper {
+    max-width: 480px;
+    margin: 60px auto 40px;
+    padding: 40px 36px;
+    background: #fff;
+    box-shadow: 0 8px 32px rgba(0, 0, 0, 0.12);
+    border-radius: 16px;
+}
+
+.voice-upload-wrapper h1 {
+    font-size: 24px;
+    font-weight: 700;
+    color: #182235;
+    margin: 0 0 8px;
+    letter-spacing: -0.02em;
+}
+
+.voice-upload-wrapper .hint {
+    font-size: 14px;
+    line-height: 1.6;
+    color: #6b7280;
+    margin-bottom: 28px;
+}
+
+/* 自定义文件选择区域 */
+.voice-upload-form .file-zone-wrap {
+    position: relative;
+    margin-bottom: 24px;
+}
+
+.voice-upload-form .file-zone {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-direction: column;
+    min-height: 140px;
+    padding: 24px;
+    background: #f8fafc;
+    border: 2px dashed #cbd5e1;
+    border-radius: 12px;
+    cursor: pointer;
+    transition: border-color 0.2s, background 0.2s;
+}
+
+.voice-upload-form .file-zone:hover,
+.voice-upload-form .file-zone.has-file {
+    border-color: #0d6efd;
+    background: #eff6ff;
+}
+
+.voice-upload-form .file-zone .file-zone-icon {
+    width: 40px;
+    height: 40px;
+    margin-bottom: 12px;
+    opacity: 0.7;
+}
+
+.voice-upload-form .file-zone .file-zone-text {
+    font-size: 14px;
+    color: #64748b;
+    margin-bottom: 4px;
+}
+
+.voice-upload-form .file-zone .file-zone-suffix {
+    font-size: 12px;
+    color: #94a3b8;
+}
+
+.voice-upload-form .file-zone .file-name {
+    font-size: 14px;
+    color: #0d6efd;
+    font-weight: 500;
+    margin-top: 8px;
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.voice-upload-form input[type="file"] {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 100%;
+    height: 100%;
+    opacity: 0;
+    cursor: pointer;
+}
+
+.voice-upload-form .submit-wrap {
+    margin-top: 28px;
+}
+
+.voice-upload-form button[type="submit"] {
+    display: block;
+    width: 100%;
+    padding: 14px 24px;
+    background: linear-gradient(180deg, #0d6efd 0%, #0b5ed7 100%);
+    color: #fff;
+    border: none;
+    border-radius: 10px;
+    font-size: 15px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: transform 0.15s ease, box-shadow 0.15s ease;
+    box-shadow: 0 2px 8px rgba(13, 110, 253, 0.35);
+}
+
+.voice-upload-form button[type="submit"]:hover:not(:disabled) {
+    transform: translateY(-1px);
+    box-shadow: 0 4px 14px rgba(13, 110, 253, 0.4);
+}
+
+.voice-upload-form button[type="submit"]:active:not(:disabled) {
+    transform: translateY(0);
+}
+
+.voice-upload-form button[type="submit"]:disabled {
+    opacity: 0.75;
+    cursor: not-allowed;
+    transform: none;
+}
+
+.voice-upload-wrapper .back {
+    display: inline-flex;
+    align-items: center;
+    margin-top: 24px;
+    font-size: 14px;
+    color: #64748b;
+    text-decoration: none;
+    transition: color 0.2s;
+}
+
+.voice-upload-wrapper .back:hover {
+    color: #0d6efd;
+}

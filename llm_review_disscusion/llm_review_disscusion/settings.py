@@ -222,3 +222,6 @@ LOGGING = {
         },
     },
 }
+
+# 声纹/转录服务（pyannote FastAPI）地址，用于学生上传音频提取 embedding
+TRANSCRIPTION_SERVICE_URL = os.environ.get('TRANSCRIPTION_SERVICE_URL', 'http://127.0.0.1:8001')

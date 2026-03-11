@@ -45,3 +45,5 @@ notebooks/fake.ipynb
 *.wav
 
 plda/
+
+media/avatars/

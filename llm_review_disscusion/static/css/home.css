@@ -74,6 +74,8 @@ body.page-home .site-footer {
 }
 .home-wrapper .home-card-btn.btn-student-mine { background-color: #0d6efd; }
 .home-wrapper .home-card-btn.btn-student-mine:hover { background-color: #0b5ed7; }
+.home-wrapper .home-card-btn.btn-voice-upload { background-color: #198754; }
+.home-wrapper .home-card-btn.btn-voice-upload:hover { background-color: #157347; }
 .home-wrapper .home-card-btn.btn-student-docs { background-color: #6c757d; }
 .home-wrapper .home-card-btn.btn-student-docs:hover { background-color: #5a6268; }
 

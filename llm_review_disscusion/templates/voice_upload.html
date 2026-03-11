@@ -1,0 +1,109 @@
+{% extends "base.html" %}
+{% load static %}
+
+{% block title %}上传声纹{% endblock %}
+{% block body_class %}page-voice-upload{% endblock %}
+
+{% block extra_css %}
+<link rel="stylesheet" href="{% static 'css/voice_upload.css' %}">
+{% endblock %}
+
+{% block content %}
+<div class="voice-upload-wrapper">
+    <h1>上传声纹</h1>
+    <p class="hint">请上传一段您本人的语音（WAV、MP3 等），用于讨论录音的说话人识别。仅学生可上传。</p>
+    <form class="voice-upload-form" id="voiceUploadForm">
+        <div class="file-zone-wrap">
+            <label class="file-zone" id="fileZoneLabel" for="voiceAudio">
+                <svg class="file-zone-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" xmlns="http://www.w3.org/2000/svg">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M12 18.75a6 6 0 006-6v-1.5m-6 7.5a6 6 0 01-6-6v-1.5m6 7.5v3.75m-3.75 0h7.5M12 15.75V3.375m0 12.375a2.625 2.625 0 01-2.625-2.625V15.75m5.25 0v-6a3.75 3.75 0 00-7.5 0v6" />
+                </svg>
+                <span class="file-zone-text">点击或拖拽音频到此处</span>
+                <span class="file-zone-suffix">支持 .wav、.mp3、.ogg、.flac、.m4a、.webm</span>
+                <span class="file-name" id="fileNameDisplay"></span>
+            </label>
+            <input type="file" id="voiceAudio" name="audio" accept=".wav,.mp3,.ogg,.flac,.m4a,.webm" required>
+        </div>
+        <div class="submit-wrap">
+            <button type="submit" id="voiceSubmitBtn">上传</button>
+        </div>
+    </form>
+    <a href="/" class="back">← 返回首页</a>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+(function () {
+    var accessToken = localStorage.getItem('accessToken');
+    if (!accessToken) {
+        window.location.href = '/login/';
+        return;
+    }
+
+    var form = document.getElementById('voiceUploadForm');
+    var submitBtn = document.getElementById('voiceSubmitBtn');
+    var fileInput = document.getElementById('voiceAudio');
+    var fileNameDisplay = document.getElementById('fileNameDisplay');
+    var fileZoneLabel = document.getElementById('fileZoneLabel');
+
+    function updateFileDisplay() {
+        var file = fileInput && fileInput.files && fileInput.files[0];
+        if (fileNameDisplay) fileNameDisplay.textContent = file ? file.name : '';
+        if (fileZoneLabel) fileZoneLabel.classList.toggle('has-file', !!file);
+    }
+    if (fileInput) fileInput.addEventListener('change', updateFileDisplay);
+
+    if (form) {
+        form.addEventListener('submit', function (e) {
+            e.preventDefault();
+            var file = fileInput && fileInput.files && fileInput.files[0];
+            if (!file) {
+                if (typeof showToast === 'function') showToast('请先选择音频文件', 'error');
+                return;
+            }
+            if (submitBtn) {
+                submitBtn.disabled = true;
+                submitBtn.textContent = '上传中…';
+            }
+            var fd = new FormData();
+            fd.append('audio', file);
+            fetch('/api/voice/upload/', {
+                method: 'POST',
+                headers: { 'Authorization': 'JWT ' + accessToken },
+                credentials: 'same-origin',
+                body: fd
+            })
+            .then(function (res) {
+                return res.json().then(function (data) {
+                    return { status: res.status, data: data };
+                }).catch(function () {
+                    return { status: res.status, data: { error: '响应格式错误' } };
+                });
+            })
+            .then(function (result) {
+                if (submitBtn) {
+                    submitBtn.disabled = false;
+                    submitBtn.textContent = '上传';
+                }
+                if (typeof showToast !== 'function') return;
+                if (result.status === 201 && result.data && result.data.ok) {
+                    showToast('声纹上传成功', 'success');
+                    if (fileInput) { fileInput.value = ''; updateFileDisplay(); }
+                } else {
+                    var msg = (result.data && result.data.error) ? result.data.error : '上传失败，请重试';
+                    showToast(msg, 'error');
+                }
+            })
+            .catch(function () {
+                if (submitBtn) {
+                    submitBtn.disabled = false;
+                    submitBtn.textContent = '上传';
+                }
+                if (typeof showToast === 'function') showToast('网络错误，请重试', 'error');
+            });
+        });
+    }
+})();
+</script>
+{% endblock %}

@@ -105,13 +105,13 @@ class ClassTeacher(models.Model):
 
 
 class StudentVoiceProfile(models.Model):
-    """学生声纹：存储用于说话人识别的 256 维 embedding，供转录服务使用。"""
-    student = models.ForeignKey(
+    """学生声纹：每人仅一条，存储用于说话人识别的 256 维 embedding。"""
+    student = models.OneToOneField(
         Student,
         on_delete=models.CASCADE,
         db_column='student_id',
         to_field='student_id',
-        related_name='voice_profiles',
+        related_name='voice_profile',
     )
     embedding = models.JSONField(
         help_text='256 维声纹向量，如 [0.1, -0.2, ...]',
@@ -122,7 +122,6 @@ class StudentVoiceProfile(models.Model):
         db_table = 'school_student_voice_profile'
         verbose_name = '学生声纹'
         verbose_name_plural = '学生声纹'
-        ordering = ['-created_at']
 
     def __str__(self):
         return f"{self.student.student_id} 声纹 ({self.created_at})"
