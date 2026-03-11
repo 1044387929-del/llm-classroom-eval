@@ -1,5 +1,8 @@
 from django.db import models
+from django.db.models import Q
 from django.conf import settings  # 用于 AUTH_USER_MODEL
+
+GENDER_CHOICES = [('男', '男'), ('女', '女')]
 
 
 class Class(models.Model):
@@ -20,7 +23,7 @@ class Teacher(models.Model):
     """教师，表 school_teacher"""
     teacher_id = models.CharField(max_length=20, unique=True)
     teacher_name = models.CharField(max_length=50)
-    gender = models.CharField(max_length=10)
+    gender = models.CharField(max_length=10, choices=GENDER_CHOICES)
     password_plain = models.CharField(max_length=100)
     user = models.OneToOneField(
         settings.AUTH_USER_MODEL,
@@ -34,6 +37,9 @@ class Teacher(models.Model):
         db_table = 'school_teacher'
         verbose_name = '教师'
         verbose_name_plural = '教师'
+        constraints = [
+            models.CheckConstraint(condition=Q(gender__in=['男', '女']), name='school_teacher_gender_check'),
+        ]
 
     def __str__(self):
         return self.teacher_name
@@ -43,7 +49,7 @@ class Student(models.Model):
     """学生，表 school_student"""
     student_id = models.CharField(max_length=20, unique=True)
     student_name = models.CharField(max_length=50)
-    gender = models.CharField(max_length=2)
+    gender = models.CharField(max_length=2, choices=GENDER_CHOICES)
     group_id = models.IntegerField()
     group_inner_id = models.IntegerField()
     password_plain = models.CharField(max_length=100)
@@ -69,6 +75,7 @@ class Student(models.Model):
                 fields=['school_class', 'group_id', 'group_inner_id'],
                 name='school_student_class_group_inner_uniq',
             ),
+            models.CheckConstraint(condition=Q(gender__in=['男', '女']), name='school_student_gender_check'),
         ]
 
     def __str__(self):
