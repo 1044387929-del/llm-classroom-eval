@@ -1,9 +1,11 @@
 # 管理后台：仅使用 Django Session 认证，与主站 JWT/Token 完全解耦；列表页使用 Redis 缓存加速
 
 from django.contrib.auth import authenticate, login, logout
+from django.contrib.auth.hashers import make_password
 from django.contrib.auth.mixins import AccessMixin
 from django.contrib.auth import get_user_model
 from django.core.cache import caches
+from django.db import transaction
 from django.db.models import Q
 from django.http import HttpResponse
 from django.shortcuts import render, redirect, get_object_or_404
@@ -262,8 +264,22 @@ class TeacherCreateView(StaffRequiredMixin, FormView):
     success_url = reverse_lazy('manage:teacher_list')
 
     def form_valid(self, form):
-        form.save()
+        password_plain = form.cleaned_data.get('password_plain') or ''
+        with transaction.atomic():
+            teacher = form.save()
+            user, created = User.objects.get_or_create(
+                username=teacher.teacher_id,
+                defaults={
+                    'user_type': 'teacher',
+                    'password': make_password(password_plain),
+                },
+            )
+            # 若该账号曾绑定其他教师，先解绑，保证一账号对应一教师
+            Teacher.objects.filter(user=user).exclude(pk=teacher.pk).update(user=None)
+            teacher.user = user
+            teacher.save(update_fields=['user'])
         invalidate_manage_list('teacher_list')
+        invalidate_manage_list('user_list')
         return redirect(self.success_url)
 
     def get_context_data(self, **kwargs):
@@ -352,8 +368,22 @@ class StudentCreateView(StaffRequiredMixin, FormView):
     success_url = reverse_lazy('manage:student_list')
 
     def form_valid(self, form):
-        form.save()
+        password_plain = form.cleaned_data.get('password_plain') or ''
+        with transaction.atomic():
+            student = form.save()
+            user, created = User.objects.get_or_create(
+                username=student.student_id,
+                defaults={
+                    'user_type': 'student',
+                    'password': make_password(password_plain),
+                },
+            )
+            # 若该账号曾绑定其他学生，先解绑，保证一账号对应一学生
+            Student.objects.filter(user=user).exclude(pk=student.pk).update(user=None)
+            student.user = user
+            student.save(update_fields=['user'])
         invalidate_manage_list('student_list')
+        invalidate_manage_list('user_list')
         return redirect(self.success_url)
 
     def get_context_data(self, **kwargs):
