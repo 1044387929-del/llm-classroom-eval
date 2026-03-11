@@ -64,6 +64,12 @@ class Student(models.Model):
         db_table = 'school_student'
         verbose_name = '学生'
         verbose_name_plural = '学生'
+        constraints = [
+            models.UniqueConstraint(
+                fields=['school_class', 'group_id', 'group_inner_id'],
+                name='school_student_class_group_inner_uniq',
+            ),
+        ]
 
     def __str__(self):
         return self.student_name
