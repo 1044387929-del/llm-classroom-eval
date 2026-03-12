@@ -247,6 +247,7 @@
         document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && privacyDrawer && privacyDrawer.classList.contains('docs-drawer-open')) closePrivacy(); });
     })();
     </script>
+    <script src="{% static 'js/app_utils.js' %}"></script>
     {% block extra_js %}{% endblock %}
     <script src="{% static 'js/toast.js' %}"></script>
     <script>

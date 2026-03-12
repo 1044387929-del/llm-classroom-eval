@@ -198,12 +198,7 @@
         return;
     }
 
-    function escapeHtml(s) {
-        if (s == null || s === undefined) return '';
-        var div = document.createElement('div');
-        div.textContent = s;
-        return div.innerHTML;
-    }
+    var escapeHtml = window.AppUtils ? window.AppUtils.escapeHtml : function (s) { return (s == null || s === undefined) ? '' : String(s); };
 
     /** 克隆模板，返回根元素（单根）或 DocumentFragment */
     function cloneTemplate(id) {

@@ -1,0 +1,139 @@
+/* 讨论转录页（上传音频 + 成员选择 + 结果展示） */
+.page-transcribe .voice-upload-wrapper { max-width: 960px; }
+.page-transcribe .form-row { margin-bottom: 20px; }
+.page-transcribe .audio-upload-btn-wrap { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+.page-transcribe .audio-upload-btn-wrap input[type="file"] {
+    position: absolute;
+    width: 0.1px;
+    height: 0.1px;
+    opacity: 0;
+    overflow: hidden;
+    z-index: -1;
+}
+.page-transcribe .audio-upload-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    padding: 12px 24px;
+    font-size: 15px;
+    font-weight: 600;
+    color: #fff;
+    background: linear-gradient(180deg, #0d6efd 0%, #0b5ed7 100%);
+    border: none;
+    border-radius: 10px;
+    cursor: pointer;
+    box-shadow: 0 2px 8px rgba(13, 110, 253, 0.35);
+    transition: transform 0.15s ease, box-shadow 0.15s ease;
+}
+.page-transcribe .audio-upload-btn:hover {
+    transform: translateY(-1px);
+    box-shadow: 0 4px 14px rgba(13, 110, 253, 0.4);
+}
+.page-transcribe .audio-upload-btn:active { transform: translateY(0); }
+.page-transcribe .audio-file-name {
+    font-size: 14px;
+    color: #0d6efd;
+    font-weight: 500;
+    max-width: 280px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.page-transcribe .audio-file-name.empty { color: #94a3b8; font-weight: normal; }
+
+.page-transcribe .transcribe-members {
+    margin: 16px 0;
+    padding: 12px;
+    background: #f8fafc;
+    border-radius: 8px;
+}
+.page-transcribe .transcribe-members h3 { font-size: 14px; color: #374151; margin: 0 0 10px; }
+.page-transcribe .transcribe-members ul { list-style: none; margin: 0; padding: 0; }
+.page-transcribe .transcribe-members li { margin: 6px 0; }
+.page-transcribe .transcribe-members label {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    cursor: pointer;
+    font-size: 14px;
+}
+.page-transcribe .transcribe-members input[type="checkbox"] { width: 18px; height: 18px; }
+.page-transcribe .transcribe-members .no-voice { color: #9ca3af; }
+
+.page-transcribe .transcribe-result {
+    margin-top: 24px;
+    padding: 16px;
+    background: #f8fafc;
+    border-radius: 12px;
+    border: 1px solid #e2e8f0;
+    display: none;
+}
+.page-transcribe .transcribe-result.visible { display: block; }
+.page-transcribe .transcribe-result-cols {
+    display: flex;
+    gap: 24px;
+    align-items: flex-start;
+    flex-wrap: wrap;
+}
+.page-transcribe .transcribe-result-col { flex: 1; min-width: 280px; }
+.page-transcribe .transcribe-result h3 { font-size: 15px; color: #182235; margin: 0 0 12px; }
+.page-transcribe .transcribe-utterances {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    max-height: 400px;
+    overflow-y: auto;
+}
+.page-transcribe .transcribe-utterances li {
+    padding: 10px 12px;
+    margin-bottom: 8px;
+    background: #fff;
+    border-radius: 8px;
+    border-left: 3px solid #0d6efd;
+    font-size: 14px;
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+}
+.page-transcribe .transcribe-utterances .utt-avatar,
+.page-transcribe .transcribe-utterances .utt-avatar-placeholder {
+    flex-shrink: 0;
+    width: 32px;
+    height: 32px;
+    border-radius: 50%;
+    object-fit: cover;
+}
+.page-transcribe .transcribe-utterances .utt-avatar-placeholder { background: #e2e8f0; }
+.page-transcribe .transcribe-utterances .utt-body { flex: 1; min-width: 0; }
+.page-transcribe .transcribe-utterances .utt-meta {
+    color: #6b7280;
+    font-size: 12px;
+    margin-bottom: 4px;
+}
+.page-transcribe .transcribe-utterances .utt-text { color: #182235; }
+.page-transcribe .transcribe-result-refined { padding: 0; }
+.page-transcribe .transcribe-result-refined h3 { font-size: 15px; color: #182235; margin: 0 0 12px; }
+.page-transcribe .transcribe-refined-loading { color: #64748b; font-size: 14px; padding: 8px 0; }
+.page-transcribe .transcribe-refined-error { color: #dc2626; font-size: 14px; padding: 8px 0; }
+.page-transcribe .submit-wrap--transcribe {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    flex-wrap: wrap;
+}
+.page-transcribe .transcribe-cancel-btn {
+    padding: 12px 24px;
+    font-size: 15px;
+    font-weight: 600;
+    color: #64748b;
+    background: #fff;
+    border: 2px solid #e2e8f0;
+    border-radius: 10px;
+    cursor: pointer;
+    transition: border-color 0.2s, color 0.2s;
+}
+.page-transcribe .transcribe-cancel-btn:hover {
+    border-color: #cbd5e1;
+    color: #475569;
+}

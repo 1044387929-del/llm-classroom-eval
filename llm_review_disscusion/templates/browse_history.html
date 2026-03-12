@@ -191,12 +191,7 @@
         }
     }
 
-    function escapeHtml(s) {
-        if (s == null || s === undefined) return '';
-        var div = document.createElement('div');
-        div.textContent = s;
-        return div.innerHTML;
-    }
+    var escapeHtml = window.AppUtils ? window.AppUtils.escapeHtml : function (s) { return (s == null || s === undefined) ? '' : String(s); };
 
     function getDetailPathPrefix() {
         return userType === 'teacher' ? '/discussions/teacher/mine/' : '/discussions/student/mine/';

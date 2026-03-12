@@ -196,12 +196,7 @@
         return;
     }
 
-    function escapeHtml(s) {
-        if (s == null || s === undefined) return '';
-        var div = document.createElement('div');
-        div.textContent = s;
-        return div.innerHTML;
-    }
+    var escapeHtml = window.AppUtils ? window.AppUtils.escapeHtml : function (s) { return (s == null || s === undefined) ? '' : String(s); };
 
     function formatUnixTimestamp(ts) {
         if (ts == null || ts === '') return '';
