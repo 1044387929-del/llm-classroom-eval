@@ -17,16 +17,30 @@
     <p class="detail-loading" id="detailLoading">加载中…</p>
     <p class="detail-error" id="detailError" style="display: none;"></p>
     <div id="detailContent" style="display: none;">
-        <div class="detail-card">
-            <h2>粗糙文本</h2>
-            <ul id="utterancesList" class="transcribe-utterances"></ul>
-        </div>
-        <div id="refinedSection" class="detail-card refined-section" style="display: none;">
-            <h2>精修后文本</h2>
-            <button type="button" class="btn-refine" id="btnRefine">再次精修</button>
-            <p class="refined-loading" id="refinedLoading" style="display: none;">精修中…</p>
-            <p class="refined-error" id="refinedError" style="display: none;"></p>
-            <ul id="refinedList" class="transcribe-utterances"></ul>
+        <div class="detail-layout">
+            <aside class="detail-tree-wrap">
+                <h2 class="detail-tree-title">版本</h2>
+                <ul id="versionTree" class="version-tree"></ul>
+            </aside>
+            <div class="detail-main">
+                <div class="detail-col detail-col-rough">
+                    <div class="detail-card">
+                        <h2 id="roughListTitle">0-1 粗糙</h2>
+                        <ul id="roughList" class="transcribe-utterances"></ul>
+                    </div>
+                </div>
+                <div class="detail-col detail-col-current">
+                    <div class="detail-card">
+                        <h2 id="currentVersionTitle">当前版本</h2>
+                        <div class="detail-refine-actions">
+                            <button type="button" class="btn-refine" id="btnRefine">再次精修</button>
+                        </div>
+                        <p class="refined-loading" id="refinedLoading" style="display: none;">精修中…</p>
+                        <p class="refined-error" id="refinedError" style="display: none;"></p>
+                        <ul id="utterancesList" class="transcribe-utterances"></ul>
+                    </div>
+                </div>
+            </div>
         </div>
     </div>
 </div>
@@ -48,24 +62,72 @@
     var detailLoading = document.getElementById('detailLoading');
     var detailError = document.getElementById('detailError');
     var detailContent = document.getElementById('detailContent');
+    var versionTree = document.getElementById('versionTree');
+    var roughList = document.getElementById('roughList');
+    var roughListTitle = document.getElementById('roughListTitle');
+    var currentVersionTitle = document.getElementById('currentVersionTitle');
     var utterancesList = document.getElementById('utterancesList');
-    var refinedSection = document.getElementById('refinedSection');
+    var btnRefine = document.getElementById('btnRefine');
     var refinedLoading = document.getElementById('refinedLoading');
     var refinedError = document.getElementById('refinedError');
-    var refinedList = document.getElementById('refinedList');
-    var btnRefine = document.getElementById('btnRefine');
     var speakerToAvatar = {};
-    var currentUtterances = [];
+    var versionNodes = [];
+    var currentLayer = 0;
+    var currentNodeIndex = 1;
 
     function renderUtterances(listEl, utterances) {
-        window.AppUtils.renderUtterances(listEl, utterances, speakerToAvatar);
+        if (window.AppUtils && window.AppUtils.renderUtterances) {
+            window.AppUtils.renderUtterances(listEl, utterances, speakerToAvatar);
+        } else {
+            listEl.innerHTML = '';
+            (utterances || []).forEach(function (u) {
+                var li = document.createElement('li');
+                li.innerHTML = '<span class="utt-meta">' + (u.speaker || u.student_id || '') + '</span><span class="utt-text">' + (u.text || '').replace(/</g, '&lt;') + '</span>';
+                listEl.appendChild(li);
+            });
+        }
     }
-    function fetchRefine() {
-        if (!currentUtterances.length) return;
-        refinedSection.style.display = 'block';
+
+    function findNode(layer, nodeIndex) {
+        return versionNodes.find(function (n) { return n.layer === layer && n.node_index === nodeIndex; });
+    }
+
+    function selectNode(layer, nodeIndex) {
+        currentLayer = layer;
+        currentNodeIndex = nodeIndex;
+        var node = findNode(layer, nodeIndex);
+        currentVersionTitle.textContent = node ? node.label : '当前版本';
+        renderUtterances(utterancesList, node ? node.utterances : []);
+        versionTree.querySelectorAll('.version-node').forEach(function (el) {
+            el.classList.toggle('active', parseInt(el.getAttribute('data-layer'), 10) === layer && parseInt(el.getAttribute('data-node-index'), 10) === nodeIndex);
+        });
+    }
+
+    function renderVersionTree() {
+        versionTree.innerHTML = '';
+        versionNodes.forEach(function (node) {
+            var li = document.createElement('li');
+            li.className = 'version-node';
+            li.setAttribute('data-layer', node.layer);
+            li.setAttribute('data-node-index', node.node_index);
+            li.style.paddingLeft = (node.layer * 16 + 8) + 'px';
+            li.textContent = node.label;
+            li.addEventListener('click', function () {
+                selectNode(node.layer, node.node_index);
+            });
+            versionTree.appendChild(li);
+        });
+        if (versionNodes.length) {
+            var first = versionNodes[0];
+            selectNode(first.layer, first.node_index);
+        }
+    }
+
+    function doRefine() {
+        var node = findNode(currentLayer, currentNodeIndex);
+        if (!node || !node.utterances || !node.utterances.length) return;
         refinedLoading.style.display = 'block';
         refinedError.style.display = 'none';
-        refinedList.innerHTML = '';
         fetch('/api/transcribe/refine/', {
             method: 'POST',
             headers: {
@@ -73,29 +135,56 @@
                 'Content-Type': 'application/json'
             },
             credentials: 'same-origin',
-            body: JSON.stringify({ utterances: currentUtterances })
+            body: JSON.stringify({ utterances: node.utterances })
         })
         .then(function (r) {
             if (r.status === 401) { window.location.href = '/login/'; return; }
             return r.json().then(function (data) { return { data: data, status: r.status }; });
         })
         .then(function (out) {
-            refinedLoading.style.display = 'none';
-            if (out.status !== 200) {
+            if (out.status !== 200 || !out.data || !out.data.utterances) {
+                refinedLoading.style.display = 'none';
                 refinedError.textContent = (out.data && out.data.error) ? out.data.error : '精修失败，请重试';
                 refinedError.style.display = 'block';
                 return;
             }
-            renderUtterances(refinedList, out.data && out.data.utterances);
+            return fetch('/api/transcribe/jobs/' + jobId + '/refined/', {
+                method: 'POST',
+                headers: {
+                    'Authorization': 'JWT ' + accessToken,
+                    'Content-Type': 'application/json'
+                },
+                credentials: 'same-origin',
+                body: JSON.stringify({
+                    parent_layer: currentLayer,
+                    parent_node_index: currentNodeIndex,
+                    utterances: out.data.utterances
+                })
+            });
+        })
+        .then(function (r) {
+            refinedLoading.style.display = 'none';
+            if (!r) return;
+            if (r.status === 401) { window.location.href = '/login/'; return; }
+            if (r.status >= 400) {
+                return r.json().then(function (d) {
+                    refinedError.textContent = (d && d.error) ? d.error : '保存精修结果失败';
+                    refinedError.style.display = 'block';
+                });
+            }
+            return r.json().then(function () {
+                refinedError.style.display = 'none';
+                loadDetail();
+            });
         })
         .catch(function () {
             refinedLoading.style.display = 'none';
-            refinedError.textContent = '精修请求失败，请重试';
+            refinedError.textContent = '精修或保存失败，请重试';
             refinedError.style.display = 'block';
         });
     }
 
-    function loadGroupMembersThenDetail() {
+    function loadDetail() {
         fetch('/api/transcribe/group-members/', {
             headers: { 'Authorization': 'JWT ' + accessToken },
             credentials: 'same-origin'
@@ -130,22 +219,18 @@
                 return;
             }
             var job = out.data;
-            var utterances = (job.result && job.result.utterances) ? job.result.utterances : [];
-            if (job.error) {
-                if (typeof showToast === 'function') showToast(job.error, 'error');
-                utterances = [];
+            versionNodes = job.version_nodes || [];
+            var rough = findNode(0, 1);
+            var roughUtts = rough ? rough.utterances : (job.result && job.result.utterances) ? job.result.utterances : [];
+            renderUtterances(roughList, roughUtts);
+            roughListTitle.textContent = '0-1 粗糙';
+            renderVersionTree();
+            if (versionNodes.length === 0 && roughUtts.length > 0) {
+                currentVersionTitle.textContent = '当前版本';
+                renderUtterances(utterancesList, roughUtts);
             }
-            currentUtterances = utterances;
-            if (utterances.length === 0 && !job.error && job.status === 'running') {
-                utterancesList.innerHTML = '<li>任务进行中，请稍后刷新任务列表再查看。</li>';
-            } else {
-                renderUtterances(utterancesList, utterances);
-            }
-            detailContent.style.display = 'block';
-            if (utterances.length > 0) {
-                refinedSection.style.display = 'block';
-                if (btnRefine) btnRefine.onclick = fetchRefine;
-            }
+            detailContent.style.display = 'flex';
+            if (btnRefine) btnRefine.onclick = doRefine;
         })
         .catch(function () {
             detailLoading.style.display = 'none';
@@ -154,7 +239,7 @@
         });
     }
 
-    loadGroupMembersThenDetail();
+    loadDetail();
 })();
 </script>
 {% endblock %}

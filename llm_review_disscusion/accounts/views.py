@@ -8,6 +8,7 @@ from pathlib import Path
 
 import requests
 from django.conf import settings
+from django.db.models import Max
 from django.core.files.storage import default_storage
 from django.http import HttpResponse
 from django.template.loader import render_to_string
@@ -16,7 +17,7 @@ from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 from rest_framework import status
 
-from accounts.models import User, TranscriptionJob
+from accounts.models import User, TranscriptionJob, TranscriptionUtterance
 from school.models import Student, StudentVoiceProfile
 
 logger = logging.getLogger(__name__)
@@ -30,15 +31,75 @@ _transcribe_jobs_lock = threading.Lock()
 POLL_INTERVAL = 0.5
 
 
+def _job_result_for_response(job):
+    """从 TranscriptionUtterance 组装 result（粗糙=layer=0, node_index=1）。"""
+    if not job or not hasattr(job, 'utterances'):
+        return None
+    qs = job.utterances.filter(layer=0, node_index=1).order_by('order')
+    utterances = [
+        {'speaker': u.speaker, 'student_id': u.student_id, 'start': u.start, 'end': u.end, 'text': u.text}
+        for u in qs
+    ]
+    return {'utterances': utterances} if utterances else None
+
+
+def _build_version_nodes(job):
+    """从 TranscriptionUtterance 按 (layer, node_index) 组装版本树节点列表。"""
+    if not job or not hasattr(job, 'utterances'):
+        return []
+    # 所有有数据的 (layer, node_index)，按 layer、node_index 排序
+    rows = (
+        job.utterances.values('layer', 'node_index')
+        .distinct()
+        .order_by('layer', 'node_index')
+    )
+    nodes = []
+    for r in rows:
+        layer = r['layer']
+        node_index = r['node_index']
+        label = '0-1 粗糙' if (layer == 0 and node_index == 1) else f'{layer}-{node_index}'
+        qs = job.utterances.filter(layer=layer, node_index=node_index).order_by('order')
+        utterances = [
+            {'speaker': u.speaker, 'student_id': u.student_id, 'start': u.start, 'end': u.end, 'text': u.text}
+            for u in qs
+        ]
+        nodes.append({
+            'layer': layer,
+            'node_index': node_index,
+            'label': label,
+            'utterances': utterances,
+        })
+    return nodes
+
+
 def _persist_job_status(job_id, status, result=None, error=None):
-    """将任务状态写入数据库，便于关浏览器后仍可查看。"""
+    """将任务状态写入数据库；若有 result.utterances 则写入 TranscriptionUtterance（无 result 列）。"""
     try:
         updates = {'status': status}
-        if result is not None:
-            updates['result'] = result
         if error is not None:
             updates['error'] = error
         TranscriptionJob.objects.filter(id=job_id).update(**updates)
+        utterances_list = result.get('utterances') if result and isinstance(result, dict) else None
+        if utterances_list:
+            try:
+                job = TranscriptionJob.objects.get(id=job_id)
+                TranscriptionUtterance.objects.filter(job=job, layer=0, node_index=1).delete()
+                for i, u in enumerate(utterances_list):
+                    if not isinstance(u, dict):
+                        continue
+                    TranscriptionUtterance.objects.create(
+                        job=job,
+                        layer=0,
+                        node_index=1,
+                        order=i + 1,
+                        speaker=str(u.get('speaker', ''))[:128],
+                        student_id=str(u.get('student_id', ''))[:64],
+                        start=float(u.get('start', 0) or 0),
+                        end=float(u.get('end', 0) or 0),
+                        text=u.get('text') or '',
+                    )
+            except Exception as e2:
+                logger.exception("持久化 TranscriptionUtterance 失败 %s: %s", job_id, e2)
     except Exception as e:
         logger.exception("持久化转录任务状态失败 %s: %s", job_id, e)
 
@@ -579,7 +640,7 @@ class TranscribeJobStatusAPIView(APIView):
         return {
             'owner': job.owner.username,
             'status': job.status,
-            'result': job.result,
+            'result': _job_result_for_response(job),
             'error': job.error or '',
             'cancelled': job.status == 'cancelled',
         }
@@ -659,7 +720,8 @@ class TranscriptionJobDetailView(APIView):
             'status': job.status,
             'audio_filename': job.audio_filename or '',
             'student_ids': job.student_ids or [],
-            'result': job.result,
+            'result': _job_result_for_response(job),
+            'version_nodes': _build_version_nodes(job),
             'error': job.error or '',
             'created_at': job.created_at.isoformat() if job.created_at else None,
             'updated_at': job.updated_at.isoformat() if job.updated_at else None,
@@ -718,3 +780,57 @@ class RefineTranscriptionAPIView(APIView):
                 {'error': '精修服务响应格式无效'},
                 status=status.HTTP_502_BAD_GATEWAY,
             )
+
+
+class SaveJobRefinedAPIView(APIView):
+    """POST /api/transcribe/jobs/<job_id>/refined/ 保存精修结果为该任务下的新版本节点。"""
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request, job_id):
+        try:
+            job = TranscriptionJob.objects.get(id=job_id, owner=request.user)
+        except TranscriptionJob.DoesNotExist:
+            return Response({'error': '任务不存在或无权操作'}, status=status.HTTP_404_NOT_FOUND)
+        parent_layer = request.data.get('parent_layer')
+        parent_node_index = request.data.get('parent_node_index')
+        utterances = request.data.get('utterances')
+        if parent_layer is None or parent_node_index is None:
+            return Response(
+                {'error': '请提供 parent_layer 与 parent_node_index'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        if not isinstance(utterances, list):
+            return Response(
+                {'error': '请提供 utterances 数组'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        parent_layer = int(parent_layer)
+        parent_node_index = int(parent_node_index)
+        new_layer = parent_layer + 1
+        next_node_index = (
+            job.utterances.filter(layer=new_layer).aggregate(
+                mx=Max('node_index')
+            )['mx'] or 0
+        ) + 1
+        created = []
+        for i, u in enumerate(utterances):
+            if not isinstance(u, dict):
+                continue
+            TranscriptionUtterance.objects.create(
+                job=job,
+                layer=new_layer,
+                node_index=next_node_index,
+                order=i + 1,
+                speaker=str(u.get('speaker', ''))[:128],
+                student_id=str(u.get('student_id', ''))[:64],
+                start=float(u.get('start', 0) or 0),
+                end=float(u.get('end', 0) or 0),
+                text=u.get('text') or '',
+            )
+            created.append(u)
+        return Response({
+            'layer': new_layer,
+            'node_index': next_node_index,
+            'label': f'{new_layer}-{next_node_index}',
+            'utterances': created,
+        }, status=status.HTTP_201_CREATED)

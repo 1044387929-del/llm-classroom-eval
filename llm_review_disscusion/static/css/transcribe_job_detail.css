@@ -1,6 +1,6 @@
-/* 转录任务详情页 */
+/* 转录任务详情页：左侧版本树 + 右侧双栏 */
 .page-transcribe-job-detail .detail-wrapper {
-    max-width: 1000px;
+    max-width: 1400px;
     margin: 0 auto;
     padding: 32px 24px 48px;
 }
@@ -28,6 +28,79 @@
     font-size: 15px;
 }
 .page-transcribe-job-detail .detail-error { color: #dc2626; }
+
+/* 主布局：左侧树 + 右侧双栏 */
+.page-transcribe-job-detail .detail-layout {
+    display: flex;
+    gap: 24px;
+    align-items: flex-start;
+}
+.page-transcribe-job-detail .detail-tree-wrap {
+    flex-shrink: 0;
+    width: 180px;
+    background: #fff;
+    border-radius: 16px;
+    box-shadow: 0 1px 3px rgba(0,0,0,0.06), 0 4px 12px rgba(0,0,0,0.04);
+    border: 1px solid #e2e8f0;
+    padding: 16px;
+}
+.page-transcribe-job-detail .detail-tree-title {
+    font-size: 14px;
+    font-weight: 600;
+    color: #0f172a;
+    margin: 0 0 12px;
+    padding-bottom: 8px;
+    border-bottom: 1px solid #f1f5f9;
+}
+.page-transcribe-job-detail .version-tree {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+}
+.page-transcribe-job-detail .version-node {
+    padding: 8px 10px;
+    margin-bottom: 4px;
+    border-radius: 8px;
+    font-size: 13px;
+    color: #475569;
+    cursor: pointer;
+    position: relative;
+    transition: background 0.15s, color 0.15s;
+}
+.page-transcribe-job-detail .version-node:hover {
+    background: #f1f5f9;
+    color: #0f172a;
+}
+.page-transcribe-job-detail .version-node.active {
+    background: #eff6ff;
+    color: #2563eb;
+    font-weight: 500;
+}
+.page-transcribe-job-detail .version-node::before {
+    content: '';
+    position: absolute;
+    left: 4px;
+    top: 50%;
+    transform: translateY(-50%);
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: currentColor;
+}
+.page-transcribe-job-detail .version-node[data-layer="0"]::before { background: #2563eb; }
+.page-transcribe-job-detail .version-node[data-layer="1"]::before { background: #059669; }
+.page-transcribe-job-detail .version-node[data-layer="2"]::before { background: #7c3aed; }
+
+.page-transcribe-job-detail .detail-main {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    gap: 24px;
+}
+.page-transcribe-job-detail .detail-col {
+    flex: 1;
+    min-width: 0;
+}
 .page-transcribe-job-detail .detail-card {
     background: #fff;
     border-radius: 16px;
@@ -44,6 +117,24 @@
     padding-bottom: 12px;
     border-bottom: 1px solid #f1f5f9;
 }
+.page-transcribe-job-detail .detail-refine-actions {
+    margin-bottom: 12px;
+}
+.page-transcribe-job-detail .btn-refine {
+    padding: 8px 16px;
+    font-size: 13px;
+    font-weight: 500;
+    color: #2563eb;
+    background: #eff6ff;
+    border: none;
+    border-radius: 8px;
+    cursor: pointer;
+}
+.page-transcribe-job-detail .btn-refine:hover { background: #dbeafe; }
+.page-transcribe-job-detail .refined-loading,
+.page-transcribe-job-detail .refined-error { font-size: 14px; padding: 8px 0; }
+.page-transcribe-job-detail .refined-error { color: #dc2626; }
+
 .page-transcribe-job-detail .transcribe-utterances {
     list-style: none;
     margin: 0;
@@ -78,19 +169,9 @@
     margin-bottom: 4px;
 }
 .page-transcribe-job-detail .transcribe-utterances .utt-text { color: #0f172a; line-height: 1.5; }
-.page-transcribe-job-detail .refined-section h2 { margin-top: 0; }
-.page-transcribe-job-detail .refined-loading,
-.page-transcribe-job-detail .refined-error { font-size: 14px; padding: 8px 0; }
-.page-transcribe-job-detail .refined-error { color: #dc2626; }
-.page-transcribe-job-detail .btn-refine {
-    padding: 8px 16px;
-    font-size: 13px;
-    font-weight: 500;
-    color: #2563eb;
-    background: #eff6ff;
-    border: none;
-    border-radius: 8px;
-    cursor: pointer;
-    margin-bottom: 12px;
+
+@media (max-width: 900px) {
+    .page-transcribe-job-detail .detail-layout { flex-direction: column; }
+    .page-transcribe-job-detail .detail-tree-wrap { width: 100%; }
+    .page-transcribe-job-detail .detail-main { flex-direction: column; }
 }
-.page-transcribe-job-detail .btn-refine:hover { background: #dbeafe; }
