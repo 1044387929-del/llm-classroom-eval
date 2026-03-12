@@ -223,6 +223,15 @@ class TranscribeJobsPageView(APIView):
         return HttpResponse(html, content_type="text/html; charset=utf-8")
 
 
+class TranscribeJobDetailPageView(APIView):
+    """GET 返回单个转录任务详情页（单独打开查看结果与精修）。"""
+    permission_classes = [AllowAny]
+
+    def get(self, request, job_id):
+        html = render_to_string("transcribe_job_detail.html", {"job_id": str(job_id)})
+        return HttpResponse(html, content_type="text/html; charset=utf-8")
+
+
 class TeacherMyDiscussionsPageView(APIView):
     """教师：查看自己相关的讨论，列表页（与学生的 my_discussions 结构一致）。"""
     permission_classes = [AllowAny]
