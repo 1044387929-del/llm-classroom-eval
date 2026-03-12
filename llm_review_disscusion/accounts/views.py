@@ -834,3 +834,124 @@ class SaveJobRefinedAPIView(APIView):
             'label': f'{new_layer}-{next_node_index}',
             'utterances': created,
         }, status=status.HTTP_201_CREATED)
+
+
+def _run_refine_and_save(job_id_str, parent_layer, parent_node_index, context_size=3):
+    """后台线程：从 DB 取父节点 → 调精修服务 → 写入新节点。与请求生命周期解耦，关掉浏览器也会完成。"""
+    try:
+        job = TranscriptionJob.objects.get(id=job_id_str)
+    except TranscriptionJob.DoesNotExist:
+        logger.warning("精修后台任务：任务不存在 job_id=%s", job_id_str)
+        return
+    parent_utterances = list(
+        job.utterances.filter(layer=parent_layer, node_index=parent_node_index)
+        .order_by('order')
+        .values('speaker', 'student_id', 'start', 'end', 'text')
+    )
+    if not parent_utterances:
+        logger.warning("精修后台任务：父节点无数据 job_id=%s layer=%s node=%s", job_id_str, parent_layer, parent_node_index)
+        return
+    base_url = (getattr(settings, 'TRANSCRIPTION_SERVICE_URL', None) or '').rstrip('/')
+    if not base_url:
+        logger.error("精修后台任务：未配置 TRANSCRIPTION_SERVICE_URL")
+        return
+    body = {
+        'utterances': [
+            {'speaker': u['speaker'], 'student_id': u['student_id'], 'start': u['start'], 'end': u['end'], 'text': u['text']}
+            for u in parent_utterances
+        ],
+        'infer_speakers': True,
+        'merge': True,
+        'correct_text': True,
+        'context_size': max(1, min(10, int(context_size))),
+    }
+    url = f"{base_url}/refinements"
+    try:
+        resp = requests.post(url, json=body, timeout=120)
+    except requests.RequestException as e:
+        logger.exception("精修后台任务：请求失败 job_id=%s: %s", job_id_str, e)
+        return
+    if resp.status_code != 200:
+        logger.warning("精修后台任务：精修服务返回 %s job_id=%s", resp.status_code, job_id_str)
+        return
+    try:
+        data = resp.json()
+        utterances = data.get('utterances') if isinstance(data, dict) else None
+    except (ValueError, TypeError):
+        logger.warning("精修后台任务：响应格式无效 job_id=%s", job_id_str)
+        return
+    if not isinstance(utterances, list):
+        return
+    job = TranscriptionJob.objects.get(id=job_id_str)
+    new_layer = parent_layer + 1
+    next_node_index = (
+        job.utterances.filter(layer=new_layer).aggregate(mx=Max('node_index'))['mx'] or 0
+    ) + 1
+    for i, u in enumerate(utterances):
+        if not isinstance(u, dict):
+            continue
+        TranscriptionUtterance.objects.create(
+            job=job,
+            layer=new_layer,
+            node_index=next_node_index,
+            order=i + 1,
+            speaker=str(u.get('speaker', ''))[:128],
+            student_id=str(u.get('student_id', ''))[:64],
+            start=float(u.get('start', 0) or 0),
+            end=float(u.get('end', 0) or 0),
+            text=u.get('text') or '',
+        )
+    logger.info("精修后台任务完成 job_id=%s 新节点 %s-%s", job_id_str, new_layer, next_node_index)
+
+
+class RefineAndSaveJobAPIView(APIView):
+    """POST /api/transcribe/jobs/<job_id>/refine-and-save/ 异步：提交后立即返回 202，精修在后台线程执行，关掉浏览器也会完成。"""
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request, job_id):
+        try:
+            job = TranscriptionJob.objects.get(id=job_id, owner=request.user)
+        except TranscriptionJob.DoesNotExist:
+            return Response({'error': '任务不存在或无权操作'}, status=status.HTTP_404_NOT_FOUND)
+        parent_layer = request.data.get('parent_layer')
+        parent_node_index = request.data.get('parent_node_index')
+        if parent_layer is None or parent_node_index is None:
+            return Response(
+                {'error': '请提供 parent_layer 与 parent_node_index'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        parent_layer = int(parent_layer)
+        parent_node_index = int(parent_node_index)
+        parent_utterances = list(
+            job.utterances.filter(layer=parent_layer, node_index=parent_node_index)
+            .order_by('order')
+            .values('speaker', 'student_id', 'start', 'end', 'text')
+        )
+        if not parent_utterances:
+            return Response(
+                {'error': '父节点无发言数据，无法精修'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        base_url = (getattr(settings, 'TRANSCRIPTION_SERVICE_URL', None) or '').rstrip('/')
+        if not base_url:
+            return Response(
+                {'error': '转录/精修服务未配置（TRANSCRIPTION_SERVICE_URL）'},
+                status=status.HTTP_503_SERVICE_UNAVAILABLE,
+            )
+        job_id_str = str(job_id)
+        context_size = max(1, min(10, int(request.data.get('context_size') or 3)))
+        t = threading.Thread(
+            target=_run_refine_and_save,
+            args=(job_id_str, parent_layer, parent_node_index),
+            kwargs={'context_size': context_size},
+            daemon=True,
+        )
+        t.start()
+        return Response(
+            {
+                'status': 'accepted',
+                'message': '精修任务已提交，正在后台执行。可关闭本页或稍后刷新任务详情查看结果。',
+                'job_id': job_id_str,
+            },
+            status=status.HTTP_202_ACCEPTED,
+        )

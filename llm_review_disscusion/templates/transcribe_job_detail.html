@@ -124,62 +124,45 @@
     }
 
     function doRefine() {
-        var node = findNode(currentLayer, currentNodeIndex);
-        if (!node || !node.utterances || !node.utterances.length) return;
         refinedLoading.style.display = 'block';
         refinedError.style.display = 'none';
-        fetch('/api/transcribe/refine/', {
+        fetch('/api/transcribe/jobs/' + jobId + '/refine-and-save/', {
             method: 'POST',
             headers: {
                 'Authorization': 'JWT ' + accessToken,
                 'Content-Type': 'application/json'
             },
             credentials: 'same-origin',
-            body: JSON.stringify({ utterances: node.utterances })
+            body: JSON.stringify({
+                parent_layer: currentLayer,
+                parent_node_index: currentNodeIndex
+            })
         })
         .then(function (r) {
             if (r.status === 401) { window.location.href = '/login/'; return; }
             return r.json().then(function (data) { return { data: data, status: r.status }; });
         })
         .then(function (out) {
-            if (out.status !== 200 || !out.data || !out.data.utterances) {
-                refinedLoading.style.display = 'none';
-                refinedError.textContent = (out.data && out.data.error) ? out.data.error : '精修失败，请重试';
+            refinedLoading.style.display = 'none';
+            if (out.status >= 400) {
+                refinedError.style.color = '';
+                refinedError.textContent = (out.data && out.data.error) ? out.data.error : '提交失败，请重试';
                 refinedError.style.display = 'block';
                 return;
             }
-            return fetch('/api/transcribe/jobs/' + jobId + '/refined/', {
-                method: 'POST',
-                headers: {
-                    'Authorization': 'JWT ' + accessToken,
-                    'Content-Type': 'application/json'
-                },
-                credentials: 'same-origin',
-                body: JSON.stringify({
-                    parent_layer: currentLayer,
-                    parent_node_index: currentNodeIndex,
-                    utterances: out.data.utterances
-                })
-            });
-        })
-        .then(function (r) {
-            refinedLoading.style.display = 'none';
-            if (!r) return;
-            if (r.status === 401) { window.location.href = '/login/'; return; }
-            if (r.status >= 400) {
-                return r.json().then(function (d) {
-                    refinedError.textContent = (d && d.error) ? d.error : '保存精修结果失败';
-                    refinedError.style.display = 'block';
-                });
-            }
-            return r.json().then(function () {
-                refinedError.style.display = 'none';
+            refinedError.style.display = 'none';
+            if (out.status === 202) {
+                refinedError.style.display = 'block';
+                refinedError.style.color = '#059669';
+                refinedError.textContent = '精修已提交，正在后台执行。可关闭本页，稍后刷新任务详情查看新版本。';
+                setTimeout(function () { loadDetail(); }, 4000);
+            } else {
                 loadDetail();
-            });
+            }
         })
         .catch(function () {
             refinedLoading.style.display = 'none';
-            refinedError.textContent = '精修或保存失败，请重试';
+            refinedError.textContent = '提交失败，请重试';
             refinedError.style.display = 'block';
         });
     }
