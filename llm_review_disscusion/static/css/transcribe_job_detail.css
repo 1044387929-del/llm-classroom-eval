@@ -29,6 +29,28 @@
 }
 .page-transcribe-job-detail .detail-error { color: #dc2626; }
 
+/* 状态栏：转录进行中 / 精修中 */
+.page-transcribe-job-detail .detail-status-bar {
+    padding: 10px 16px;
+    margin-bottom: 16px;
+    background: #eff6ff;
+    border: 1px solid #bfdbfe;
+    border-radius: 10px;
+    font-size: 14px;
+    color: #1e40af;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+.page-transcribe-job-detail .detail-status-bar::before {
+    content: '';
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: #2563eb;
+    animation: version-node-pulse 1.2s ease-in-out infinite;
+}
+
 /* 主布局：左侧树 + 右侧双栏 */
 .page-transcribe-job-detail .detail-layout {
     display: flex;

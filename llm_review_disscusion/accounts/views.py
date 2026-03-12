@@ -28,6 +28,9 @@ VOICE_UPLOAD_ALLOWED_EXT = {".wav", ".mp3", ".ogg", ".flac", ".m4a", ".webm"}
 # 讨论转录任务：job_id -> { owner, cancelled, status, result, error, process? }（进行中的任务；完成后可从 DB 查）
 _transcribe_jobs = {}
 _transcribe_jobs_lock = threading.Lock()
+# 精修进行中：job_id_str -> [ {"layer": int, "node_index": int}, ... ]，供详情页展示「某节点精修中」
+_refine_in_progress = {}
+_refine_in_progress_lock = threading.Lock()
 POLL_INTERVAL = 0.5
 
 
@@ -715,13 +718,17 @@ class TranscriptionJobDetailView(APIView):
             job = TranscriptionJob.objects.get(id=job_id, owner=request.user)
         except TranscriptionJob.DoesNotExist:
             return Response({'error': '任务不存在或无权查看'}, status=status.HTTP_404_NOT_FOUND)
+        job_id_str = str(job.id)
+        with _refine_in_progress_lock:
+            refine_in_progress = list(_refine_in_progress.get(job_id_str, []))
         return Response({
-            'id': str(job.id),
+            'id': job_id_str,
             'status': job.status,
             'audio_filename': job.audio_filename or '',
             'student_ids': job.student_ids or [],
             'result': _job_result_for_response(job),
             'version_nodes': _build_version_nodes(job),
+            'refine_in_progress': refine_in_progress,
             'error': job.error or '',
             'created_at': job.created_at.isoformat() if job.created_at else None,
             'updated_at': job.updated_at.isoformat() if job.updated_at else None,
@@ -837,72 +844,77 @@ class SaveJobRefinedAPIView(APIView):
 
 
 def _run_refine_and_save(job_id_str, parent_layer, parent_node_index, context_size=3, next_node_index=None):
-    """后台线程：从 DB 取父节点 → 调精修服务 → 写入新节点。next_node_index 由调用方预先计算并传入，保证 202 返回的占位与最终一致。"""
+    """后台线程：从 DB 取父节点 → 调精修服务 → 写入新节点。结束时从 _refine_in_progress 移除，便于详情页展示精修中。"""
+    new_layer = parent_layer + 1
     try:
         job = TranscriptionJob.objects.get(id=job_id_str)
     except TranscriptionJob.DoesNotExist:
         logger.warning("精修后台任务：任务不存在 job_id=%s", job_id_str)
         return
-    parent_utterances = list(
-        job.utterances.filter(layer=parent_layer, node_index=parent_node_index)
-        .order_by('order')
-        .values('speaker', 'student_id', 'start', 'end', 'text')
-    )
-    if not parent_utterances:
-        logger.warning("精修后台任务：父节点无数据 job_id=%s layer=%s node=%s", job_id_str, parent_layer, parent_node_index)
-        return
-    base_url = (getattr(settings, 'TRANSCRIPTION_SERVICE_URL', None) or '').rstrip('/')
-    if not base_url:
-        logger.error("精修后台任务：未配置 TRANSCRIPTION_SERVICE_URL")
-        return
-    body = {
-        'utterances': [
-            {'speaker': u['speaker'], 'student_id': u['student_id'], 'start': u['start'], 'end': u['end'], 'text': u['text']}
-            for u in parent_utterances
-        ],
-        'infer_speakers': True,
-        'merge': True,
-        'correct_text': True,
-        'context_size': max(1, min(10, int(context_size))),
-    }
-    url = f"{base_url}/refinements"
-    try:
-        resp = requests.post(url, json=body, timeout=120)
-    except requests.RequestException as e:
-        logger.exception("精修后台任务：请求失败 job_id=%s: %s", job_id_str, e)
-        return
-    if resp.status_code != 200:
-        logger.warning("精修后台任务：精修服务返回 %s job_id=%s", resp.status_code, job_id_str)
-        return
-    try:
-        data = resp.json()
-        utterances = data.get('utterances') if isinstance(data, dict) else None
-    except (ValueError, TypeError):
-        logger.warning("精修后台任务：响应格式无效 job_id=%s", job_id_str)
-        return
-    if not isinstance(utterances, list):
-        return
-    job = TranscriptionJob.objects.get(id=job_id_str)
-    new_layer = parent_layer + 1
     if next_node_index is None:
         next_node_index = (
             job.utterances.filter(layer=new_layer).aggregate(mx=Max('node_index'))['mx'] or 0
         ) + 1
-    for i, u in enumerate(utterances):
-        if not isinstance(u, dict):
-            continue
-        TranscriptionUtterance.objects.create(
-            job=job,
-            layer=new_layer,
-            node_index=next_node_index,
-            order=i + 1,
-            speaker=str(u.get('speaker', ''))[:128],
-            student_id=str(u.get('student_id', ''))[:64],
-            start=float(u.get('start', 0) or 0),
-            end=float(u.get('end', 0) or 0),
-            text=u.get('text') or '',
+    try:
+        parent_utterances = list(
+            job.utterances.filter(layer=parent_layer, node_index=parent_node_index)
+            .order_by('order')
+            .values('speaker', 'student_id', 'start', 'end', 'text')
         )
-    logger.info("精修后台任务完成 job_id=%s 新节点 %s-%s", job_id_str, new_layer, next_node_index)
+        if not parent_utterances:
+            logger.warning("精修后台任务：父节点无数据 job_id=%s layer=%s node=%s", job_id_str, parent_layer, parent_node_index)
+            return
+        base_url = (getattr(settings, 'TRANSCRIPTION_SERVICE_URL', None) or '').rstrip('/')
+        if not base_url:
+            logger.error("精修后台任务：未配置 TRANSCRIPTION_SERVICE_URL")
+            return
+        body = {
+            'utterances': [
+                {'speaker': u['speaker'], 'student_id': u['student_id'], 'start': u['start'], 'end': u['end'], 'text': u['text']}
+                for u in parent_utterances
+            ],
+            'infer_speakers': True,
+            'merge': True,
+            'correct_text': True,
+            'context_size': max(1, min(10, int(context_size))),
+        }
+        url = f"{base_url}/refinements"
+        resp = requests.post(url, json=body, timeout=120)
+        if resp.status_code != 200:
+            logger.warning("精修后台任务：精修服务返回 %s job_id=%s", resp.status_code, job_id_str)
+            return
+        try:
+            data = resp.json()
+            utterances = data.get('utterances') if isinstance(data, dict) else None
+        except (ValueError, TypeError):
+            logger.warning("精修后台任务：响应格式无效 job_id=%s", job_id_str)
+            return
+        if not isinstance(utterances, list):
+            return
+        job = TranscriptionJob.objects.get(id=job_id_str)
+        for i, u in enumerate(utterances):
+            if not isinstance(u, dict):
+                continue
+            TranscriptionUtterance.objects.create(
+                job=job,
+                layer=new_layer,
+                node_index=next_node_index,
+                order=i + 1,
+                speaker=str(u.get('speaker', ''))[:128],
+                student_id=str(u.get('student_id', ''))[:64],
+                start=float(u.get('start', 0) or 0),
+                end=float(u.get('end', 0) or 0),
+                text=u.get('text') or '',
+            )
+        logger.info("精修后台任务完成 job_id=%s 新节点 %s-%s", job_id_str, new_layer, next_node_index)
+    finally:
+        with _refine_in_progress_lock:
+            lst = _refine_in_progress.get(job_id_str, [])
+            lst = [x for x in lst if not (x.get('layer') == new_layer and x.get('node_index') == next_node_index)]
+            if lst:
+                _refine_in_progress[job_id_str] = lst
+            else:
+                _refine_in_progress.pop(job_id_str, None)
 
 
 class RefineAndSaveJobAPIView(APIView):
@@ -945,6 +957,11 @@ class RefineAndSaveJobAPIView(APIView):
         next_node_index = (
             job.utterances.filter(layer=new_layer).aggregate(mx=Max('node_index'))['mx'] or 0
         ) + 1
+        with _refine_in_progress_lock:
+            _refine_in_progress.setdefault(job_id_str, []).append({
+                'layer': new_layer,
+                'node_index': next_node_index,
+            })
         t = threading.Thread(
             target=_run_refine_and_save,
             args=(job_id_str, parent_layer, parent_node_index),

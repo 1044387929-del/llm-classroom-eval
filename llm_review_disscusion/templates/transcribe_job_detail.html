@@ -16,6 +16,7 @@
     </header>
     <p class="detail-loading" id="detailLoading">加载中…</p>
     <p class="detail-error" id="detailError" style="display: none;"></p>
+    <div id="detailStatusBar" class="detail-status-bar" style="display: none;" aria-live="polite"></div>
     <div id="detailContent" style="display: none;">
         <div class="detail-layout">
             <aside class="detail-tree-wrap">
@@ -61,6 +62,7 @@
     }
     var detailLoading = document.getElementById('detailLoading');
     var detailError = document.getElementById('detailError');
+    var detailStatusBar = document.getElementById('detailStatusBar');
     var detailContent = document.getElementById('detailContent');
     var versionTree = document.getElementById('versionTree');
     var roughList = document.getElementById('roughList');
@@ -131,6 +133,25 @@
             pollTimer = null;
         }
         pendingRefine = null;
+    }
+
+    function updateStatusBar(job) {
+        if (!detailStatusBar) return;
+        var parts = [];
+        if (job.status === 'running') {
+            parts.push('转录进行中');
+        }
+        if (job.refine_in_progress && job.refine_in_progress.length > 0) {
+            var labels = job.refine_in_progress.map(function (p) { return p.layer + '-' + p.node_index; });
+            parts.push('精修中：' + labels.join('、'));
+        }
+        if (parts.length === 0) {
+            detailStatusBar.style.display = 'none';
+            detailStatusBar.textContent = '';
+        } else {
+            detailStatusBar.style.display = 'block';
+            detailStatusBar.textContent = parts.join('　');
+        }
     }
 
     function doRefine() {
@@ -226,6 +247,7 @@
                 return;
             }
             var job = out.data;
+            updateStatusBar(job);
             var serverNodes = job.version_nodes || [];
             if (pendingRefine) {
                 var done = serverNodes.find(function (n) {
@@ -244,6 +266,10 @@
                     renderVersionTree();
                     selectNode(completedLayer, completedNodeIndex);
                     if (btnRefine) btnRefine.onclick = doRefine;
+                    updateStatusBar(job);
+                    var needPollDone = job.status === 'running' || (job.refine_in_progress && job.refine_in_progress.length > 0);
+                    if (needPollDone && !pollTimer) pollTimer = setInterval(function () { loadDetail(true); }, 3000);
+                    if (!needPollDone && pollTimer) { clearInterval(pollTimer); pollTimer = null; }
                     return;
                 } else {
                     var withoutPending = serverNodes.filter(function (n) {
@@ -263,8 +289,30 @@
                     });
                 }
             } else {
-                versionNodes = serverNodes;
+                versionNodes = serverNodes.slice();
             }
+            var ripList = job.refine_in_progress || [];
+            ripList.forEach(function (rip) {
+                var hasContent = versionNodes.some(function (n) {
+                    return n.layer === rip.layer && n.node_index === rip.node_index && n.utterances && n.utterances.length > 0;
+                });
+                var hasAny = versionNodes.some(function (n) {
+                    return n.layer === rip.layer && n.node_index === rip.node_index;
+                });
+                if (!hasContent && !hasAny) {
+                    versionNodes.push({
+                        layer: rip.layer,
+                        node_index: rip.node_index,
+                        label: rip.layer + '-' + rip.node_index + ' (精修中)',
+                        isPending: true,
+                        utterances: []
+                    });
+                }
+            });
+            versionNodes.sort(function (a, b) {
+                if (a.layer !== b.layer) return a.layer - b.layer;
+                return a.node_index - b.node_index;
+            });
             var rough = findNode(0, 1);
             var roughUtts = rough ? rough.utterances : (job.result && job.result.utterances) ? job.result.utterances : [];
             renderUtterances(roughList, roughUtts);
@@ -276,6 +324,14 @@
             }
             detailContent.style.display = 'flex';
             if (btnRefine) btnRefine.onclick = doRefine;
+            var needPoll = job.status === 'running' || (job.refine_in_progress && job.refine_in_progress.length > 0) || pendingRefine;
+            if (needPoll && !pollTimer) {
+                pollTimer = setInterval(function () { loadDetail(true); }, 3000);
+            }
+            if (!needPoll && pollTimer) {
+                clearInterval(pollTimer);
+                pollTimer = null;
+            }
         })
         .catch(function () {
             detailLoading.style.display = 'none';
