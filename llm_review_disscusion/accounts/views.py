@@ -1,4 +1,9 @@
+import json as _json_module
 import logging
+import multiprocessing
+import tempfile
+import threading
+import uuid
 from pathlib import Path
 
 import requests
@@ -17,6 +22,96 @@ logger = logging.getLogger(__name__)
 
 # 与 pyannote 一致的音频后缀白名单
 VOICE_UPLOAD_ALLOWED_EXT = {".wav", ".mp3", ".ogg", ".flac", ".m4a", ".webm"}
+
+# 讨论转录任务：job_id -> { owner, cancelled, status, result, error, process? }
+_transcribe_jobs = {}
+_transcribe_jobs_lock = threading.Lock()
+POLL_INTERVAL = 0.5
+
+
+def _transcribe_worker(url, data, files, result_path):
+    """在子进程中执行：请求 FastAPI 并写入结果到文件。被 terminate 时连接关闭，FastAPI 会收到断开。"""
+    try:
+        resp = requests.post(url, data=data, files=files, timeout=120)
+        if resp.status_code == 200:
+            result_path.write_text(_json_module.dumps(resp.json(), ensure_ascii=False), encoding="utf-8")
+        else:
+            result_path.write_text(
+                _json_module.dumps({"error": resp.text or f"HTTP {resp.status_code}"}, ensure_ascii=False),
+                encoding="utf-8",
+            )
+    except Exception as e:
+        result_path.write_text(_json_module.dumps({"error": str(e)}, ensure_ascii=False), encoding="utf-8")
+
+
+def _run_transcribe_job(job_id, url, data, files):
+    """在后台线程中启动子进程请求 FastAPI。用户取消时终止子进程，连接关闭后 FastAPI 会中止 GPU 计算。"""
+    import time
+    with _transcribe_jobs_lock:
+        job = _transcribe_jobs.get(job_id)
+        if not job or job.get("status") != "running":
+            return
+    result_path = Path(tempfile.gettempdir()) / f"transcribe_result_{job_id}.json"
+    try:
+        proc = multiprocessing.Process(target=_transcribe_worker, args=(url, data, files, result_path))
+        proc.start()
+        with _transcribe_jobs_lock:
+            j = _transcribe_jobs.get(job_id)
+            if j:
+                j["process"] = proc
+        while True:
+            proc.join(timeout=POLL_INTERVAL)
+            if not proc.is_alive():
+                break
+            with _transcribe_jobs_lock:
+                j = _transcribe_jobs.get(job_id)
+                if j and j.get("cancelled"):
+                    try:
+                        proc.terminate()
+                        proc.join(timeout=2)
+                        if proc.is_alive():
+                            proc.kill()
+                    except Exception:
+                        pass
+                    if j.get("status") == "running":
+                        j["status"] = "cancelled"
+                    logger.info("转录任务 %s 已取消并终止子进程，FastAPI 将收到连接断开", job_id)
+                    return
+        if not result_path.exists():
+            with _transcribe_jobs_lock:
+                j = _transcribe_jobs.get(job_id)
+                if j and not j.get("cancelled"):
+                    j["error"] = "转录未返回结果"
+                    j["status"] = "done"
+            return
+        raw = result_path.read_text(encoding="utf-8")
+        result_path.unlink(missing_ok=True)
+        try:
+            out = _json_module.loads(raw)
+        except (ValueError, TypeError):
+            out = {"error": "响应格式无效"}
+        with _transcribe_jobs_lock:
+            j = _transcribe_jobs.get(job_id)
+            if not j or j.get("cancelled"):
+                return
+            if out.get("error"):
+                j["error"] = out["error"]
+                j["status"] = "done"
+            else:
+                j["result"] = {"utterances": out.get("utterances", [])}
+                j["status"] = "done"
+    except Exception as e:
+        logger.exception("转录任务 %s 异常: %s", job_id, e)
+        with _transcribe_jobs_lock:
+            j = _transcribe_jobs.get(job_id)
+            if j and not j.get("cancelled"):
+                j["error"] = str(e)
+                j["status"] = "done"
+    finally:
+        with _transcribe_jobs_lock:
+            j = _transcribe_jobs.get(job_id)
+            if j and "process" in j:
+                del j["process"]
 
 
 class LoginAPIView(APIView):
@@ -376,41 +471,76 @@ class TranscribeDiscussionAPIView(APIView):
             )
         url = f"{base_url}/transcriptions"
 
-        import json as _json
         try:
             audio_bytes = audio_file.read()
-            files = {'audio': (audio_file.name, audio_bytes, audio_file.content_type or 'application/octet-stream')}
-            lang = (request.data.get('language') if hasattr(request, 'data') and request.data else request.POST.get('language')) or 'zh'
-            data = [('language', lang)]
-            for p in profiles:
-                data.append(('student_id', p.student_id))
-                data.append(('name', p.student.student_name or p.student_id))
-                data.append(('embedding', _json.dumps(p.embedding)))
-            resp = requests.post(url, data=data, files=files, timeout=120)
-        except requests.RequestException as e:
-            logger.exception("调用转录服务失败: %s", e)
+        except Exception as e:
+            logger.exception("读取音频失败: %s", e)
             return Response(
-                {'error': f'转录服务请求失败：{str(e)}'},
-                status=status.HTTP_502_BAD_GATEWAY,
+                {'error': '读取音频失败'},
+                status=status.HTTP_400_BAD_REQUEST,
             )
+        files = {'audio': (audio_file.name, audio_bytes, audio_file.content_type or 'application/octet-stream')}
+        lang = (request.data.get('language') if hasattr(request, 'data') and request.data else request.POST.get('language')) or 'zh'
+        data = [('language', lang)]
+        for p in profiles:
+            data.append(('student_id', p.student_id))
+            data.append(('name', p.student.student_name or p.student_id))
+            data.append(('embedding', _json_module.dumps(p.embedding)))
 
-        if resp.status_code != 200:
+        job_id = str(uuid.uuid4())
+        with _transcribe_jobs_lock:
+            _transcribe_jobs[job_id] = {
+                'owner': request.user.username,
+                'cancelled': False,
+                'status': 'running',
+                'result': None,
+                'error': None,
+            }
+        t = threading.Thread(target=_run_transcribe_job, args=(job_id, url, data, files), daemon=True)
+        t.start()
+        return Response(
+            {'job_id': job_id, 'status': 'running', 'status_url': f'/api/transcribe/status/{job_id}/'},
+            status=status.HTTP_202_ACCEPTED,
+        )
+
+
+class TranscribeJobStatusAPIView(APIView):
+    """GET 查询转录任务状态与结果；DELETE 取消任务（仅任务创建者可操作）。"""
+    permission_classes = [IsAuthenticated]
+
+    def _get_job(self, job_id):
+        with _transcribe_jobs_lock:
+            return _transcribe_jobs.get(job_id)
+
+    def get(self, request, job_id):
+        job = self._get_job(job_id)
+        if not job:
+            return Response({'error': '任务不存在或已过期'}, status=status.HTTP_404_NOT_FOUND)
+        if job.get('owner') != request.user.username:
+            return Response({'error': '无权查看该任务'}, status=status.HTTP_403_FORBIDDEN)
+        out = {'status': job.get('status', 'running')}
+        if job.get('result') is not None:
+            out['utterances'] = job['result'].get('utterances', [])
+        if job.get('error'):
+            out['error'] = job['error']
+        return Response(out)
+
+    def delete(self, request, job_id):
+        job = self._get_job(job_id)
+        if not job:
+            return Response(status=status.HTTP_204_NO_CONTENT)
+        if job.get('owner') != request.user.username:
+            return Response({'error': '无权取消该任务'}, status=status.HTTP_403_FORBIDDEN)
+        with _transcribe_jobs_lock:
+            job['cancelled'] = True
+            proc = job.get('process')
+        if proc is not None and proc.is_alive():
             try:
-                detail = resp.json().get('detail', resp.text)
+                proc.terminate()
+                proc.join(timeout=2)
+                if proc.is_alive():
+                    proc.kill()
             except Exception:
-                detail = resp.text or f'HTTP {resp.status_code}'
-            return Response(
-                {'error': f'转录服务返回错误：{detail}'},
-                status=status.HTTP_502_BAD_GATEWAY,
-            )
-
-        try:
-            body = resp.json()
-            utterances = body.get('utterances', [])
-        except (ValueError, TypeError):
-            return Response(
-                {'error': '转录服务响应格式无效'},
-                status=status.HTTP_502_BAD_GATEWAY,
-            )
-
-        return Response({'utterances': utterances}, status=status.HTTP_200_OK)
+                pass
+            logger.info("转录任务 %s 用户取消，已终止请求子进程", job_id)
+        return Response(status=status.HTTP_204_NO_CONTENT)

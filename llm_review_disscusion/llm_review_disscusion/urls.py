@@ -24,6 +24,7 @@ from accounts.views import (
     VoiceUploadAPIView,
     TranscribeGroupMembersAPIView,
     TranscribeDiscussionAPIView,
+    TranscribeJobStatusAPIView,
 )
 
 urlpatterns = [
@@ -34,6 +35,7 @@ urlpatterns = [
     path('api/voice/upload/', VoiceUploadAPIView.as_view(), name='voice-upload'),
     path('api/transcribe/group-members/', TranscribeGroupMembersAPIView.as_view(), name='transcribe-group-members'),
     path('api/transcribe/', TranscribeDiscussionAPIView.as_view(), name='transcribe-discussion'),
+    path('api/transcribe/status/<str:job_id>/', TranscribeJobStatusAPIView.as_view(), name='transcribe-job-status'),
     path('api/discussions/', include('discussions.urls')),
     path('api-auth/', include('rest_framework.urls')),
     path('api/', include('djoser.urls')),

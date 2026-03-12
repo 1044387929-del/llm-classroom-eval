@@ -37,6 +37,13 @@
 .transcribe-utterances li { padding: 10px 12px; margin-bottom: 8px; background: #fff; border-radius: 8px; border-left: 3px solid #0d6efd; font-size: 14px; }
 .transcribe-utterances .utt-meta { color: #6b7280; font-size: 12px; margin-bottom: 4px; }
 .transcribe-utterances .utt-text { color: #182235; }
+.submit-wrap--transcribe { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.transcribe-cancel-btn {
+    padding: 12px 24px; font-size: 15px; font-weight: 600; color: #64748b;
+    background: #fff; border: 2px solid #e2e8f0; border-radius: 10px;
+    cursor: pointer; transition: border-color 0.2s, color 0.2s;
+}
+.transcribe-cancel-btn:hover { border-color: #cbd5e1; color: #475569; }
 </style>
 {% endblock %}
 
@@ -55,8 +62,9 @@
             <p id="membersLoading">加载中…</p>
             <ul id="membersList"></ul>
         </div>
-        <div class="submit-wrap">
+        <div class="submit-wrap submit-wrap--transcribe">
             <button type="submit" id="transcribeSubmitBtn">开始转录</button>
+            <button type="button" id="transcribeCancelBtn" class="transcribe-cancel-btn" style="display: none;">取消转录</button>
         </div>
     </form>
     <div id="transcribeResult" class="transcribe-result">
@@ -78,6 +86,7 @@
 
     var form = document.getElementById('transcribeForm');
     var submitBtn = document.getElementById('transcribeSubmitBtn');
+    var cancelBtn = document.getElementById('transcribeCancelBtn');
     var audioInput = document.getElementById('transcribeAudio');
     var membersLoading = document.getElementById('membersLoading');
     var membersList = document.getElementById('membersList');
@@ -137,6 +146,80 @@
         });
     }
 
+    var pollTimerId = null;
+    var currentJobId = null;
+
+    function resetTranscribeUI() {
+        submitBtn.disabled = false;
+        submitBtn.textContent = '开始转录';
+        if (cancelBtn) cancelBtn.style.display = 'none';
+        if (pollTimerId != null) {
+            clearTimeout(pollTimerId);
+            pollTimerId = null;
+        }
+        currentJobId = null;
+    }
+
+    function renderUtterances(utterances) {
+        utterancesList.innerHTML = '';
+        if (!utterances || !utterances.length) {
+            utterancesList.innerHTML = '<li>未识别到发言内容</li>';
+        } else {
+            utterances.forEach(function (u, i) {
+                var li = document.createElement('li');
+                var start = typeof u.start === 'number' ? u.start : parseFloat(u.start) || 0;
+                var end = typeof u.end === 'number' ? u.end : parseFloat(u.end) || 0;
+                var meta = '#' + (i + 1) + ' ' + (u.speaker || u.student_id || '?') + ' · ' + secToTime(start) + ' - ' + secToTime(end);
+                li.innerHTML = '<div class="utt-meta">' + meta + '</div><div class="utt-text">' + (u.text || '').replace(/</g, '&lt;') + '</div>';
+                utterancesList.appendChild(li);
+            });
+        }
+        resultEl.classList.add('visible');
+    }
+
+    function pollStatus(jobId) {
+        if (currentJobId !== jobId) return;
+        fetch('/api/transcribe/status/' + jobId + '/', {
+            headers: { 'Authorization': 'JWT ' + accessToken },
+            credentials: 'same-origin'
+        })
+        .then(function (r) {
+            if (r.status === 401) { window.location.href = '/login/'; return; }
+            return r.json().then(function (data) { return { data: data, httpStatus: r.status }; });
+        })
+        .then(function (out) {
+            var data = out && out.data;
+            if (currentJobId !== jobId) return;
+            if (out.httpStatus === 404 || (data && data.error && data.status !== 'running')) {
+                resetTranscribeUI();
+                if (typeof showToast === 'function') showToast(data && data.error ? data.error : '任务不存在或已过期', 'error');
+                return;
+            }
+            var status = data && data.status;
+            if (status === 'done') {
+                resetTranscribeUI();
+                if (data.error) {
+                    if (typeof showToast === 'function') showToast(data.error, 'error');
+                    return;
+                }
+                if (typeof showToast === 'function') showToast('转录完成', 'success');
+                renderUtterances(data.utterances || []);
+                return;
+            }
+            if (status === 'cancelled') {
+                resetTranscribeUI();
+                if (typeof showToast === 'function') showToast('已取消转录', 'info');
+                return;
+            }
+            pollTimerId = setTimeout(function () { pollStatus(jobId); }, 1500);
+        })
+        .catch(function () {
+            if (currentJobId !== jobId) return;
+            resetTranscribeUI();
+            if (typeof showToast === 'function') showToast('查询状态失败，请重试', 'error');
+        });
+    }
+
     if (form) {
         form.addEventListener('submit', function (e) {
             e.preventDefault();
@@ -153,6 +236,7 @@
             }
             submitBtn.disabled = true;
             submitBtn.textContent = '转录中…';
+            if (cancelBtn) cancelBtn.style.display = 'inline-flex';
 
             var fd = new FormData();
             fd.append('audio', file);
@@ -172,35 +256,44 @@
                 });
             })
             .then(function (result) {
-                submitBtn.disabled = false;
-                submitBtn.textContent = '开始转录';
-                if (result.status !== 200) {
-                    var msg = (result.data && result.data.error) ? result.data.error : '转录失败，请重试';
+                if (result.status !== 202) {
+                    resetTranscribeUI();
+                    var msg = (result.data && result.data.error) ? result.data.error : '提交失败，请重试';
                     if (typeof showToast === 'function') showToast(msg, 'error');
                     return;
                 }
-                if (typeof showToast === 'function') showToast('转录完成', 'success');
-                var utterances = result.data.utterances || [];
-                utterancesList.innerHTML = '';
-                if (!utterances.length) {
-                    utterancesList.innerHTML = '<li>未识别到发言内容</li>';
-                } else {
-                    utterances.forEach(function (u, i) {
-                        var li = document.createElement('li');
-                        var start = typeof u.start === 'number' ? u.start : parseFloat(u.start) || 0;
-                        var end = typeof u.end === 'number' ? u.end : parseFloat(u.end) || 0;
-                        var meta = '#' + (i + 1) + ' ' + (u.speaker || u.student_id || '?') + ' · ' + secToTime(start) + ' - ' + secToTime(end);
-                        li.innerHTML = '<div class="utt-meta">' + meta + '</div><div class="utt-text">' + (u.text || '').replace(/</g, '&lt;') + '</div>';
-                        utterancesList.appendChild(li);
-                    });
+                var jobId = result.data && result.data.job_id;
+                if (!jobId) {
+                    resetTranscribeUI();
+                    if (typeof showToast === 'function') showToast('服务器未返回任务 ID', 'error');
+                    return;
                 }
-                resultEl.classList.add('visible');
+                currentJobId = jobId;
+                pollStatus(jobId);
             })
             .catch(function () {
-                submitBtn.disabled = false;
-                submitBtn.textContent = '开始转录';
+                resetTranscribeUI();
                 if (typeof showToast === 'function') showToast('网络错误，请重试', 'error');
             });
+
+            if (cancelBtn) {
+                cancelBtn.onclick = function () {
+                    if (!currentJobId) return;
+                    var jobToCancel = currentJobId;
+                    fetch('/api/transcribe/status/' + jobToCancel + '/', {
+                        method: 'DELETE',
+                        headers: { 'Authorization': 'JWT ' + accessToken },
+                        credentials: 'same-origin'
+                    }).then(function () {
+                        currentJobId = null;
+                        resetTranscribeUI();
+                        if (typeof showToast === 'function') showToast('已取消转录', 'info');
+                    }).catch(function () {
+                        resetTranscribeUI();
+                        if (typeof showToast === 'function') showToast('取消失败，请重试', 'error');
+                    });
+                };
+            }
         });
     }
 })();
