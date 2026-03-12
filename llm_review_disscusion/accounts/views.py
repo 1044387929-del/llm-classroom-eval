@@ -836,8 +836,8 @@ class SaveJobRefinedAPIView(APIView):
         }, status=status.HTTP_201_CREATED)
 
 
-def _run_refine_and_save(job_id_str, parent_layer, parent_node_index, context_size=3):
-    """后台线程：从 DB 取父节点 → 调精修服务 → 写入新节点。与请求生命周期解耦，关掉浏览器也会完成。"""
+def _run_refine_and_save(job_id_str, parent_layer, parent_node_index, context_size=3, next_node_index=None):
+    """后台线程：从 DB 取父节点 → 调精修服务 → 写入新节点。next_node_index 由调用方预先计算并传入，保证 202 返回的占位与最终一致。"""
     try:
         job = TranscriptionJob.objects.get(id=job_id_str)
     except TranscriptionJob.DoesNotExist:
@@ -884,9 +884,10 @@ def _run_refine_and_save(job_id_str, parent_layer, parent_node_index, context_si
         return
     job = TranscriptionJob.objects.get(id=job_id_str)
     new_layer = parent_layer + 1
-    next_node_index = (
-        job.utterances.filter(layer=new_layer).aggregate(mx=Max('node_index'))['mx'] or 0
-    ) + 1
+    if next_node_index is None:
+        next_node_index = (
+            job.utterances.filter(layer=new_layer).aggregate(mx=Max('node_index'))['mx'] or 0
+        ) + 1
     for i, u in enumerate(utterances):
         if not isinstance(u, dict):
             continue
@@ -940,18 +941,27 @@ class RefineAndSaveJobAPIView(APIView):
             )
         job_id_str = str(job_id)
         context_size = max(1, min(10, int(request.data.get('context_size') or 3)))
+        new_layer = parent_layer + 1
+        next_node_index = (
+            job.utterances.filter(layer=new_layer).aggregate(mx=Max('node_index'))['mx'] or 0
+        ) + 1
         t = threading.Thread(
             target=_run_refine_and_save,
             args=(job_id_str, parent_layer, parent_node_index),
-            kwargs={'context_size': context_size},
+            kwargs={'context_size': context_size, 'next_node_index': next_node_index},
             daemon=True,
         )
         t.start()
         return Response(
             {
                 'status': 'accepted',
-                'message': '精修任务已提交，正在后台执行。可关闭本页或稍后刷新任务详情查看结果。',
+                'message': '精修任务已提交，正在后台执行。',
                 'job_id': job_id_str,
+                'pending_node': {
+                    'layer': new_layer,
+                    'node_index': next_node_index,
+                    'label': f'{new_layer}-{next_node_index}',
+                },
             },
             status=status.HTTP_202_ACCEPTED,
         )

@@ -90,6 +90,18 @@
 .page-transcribe-job-detail .version-node[data-layer="0"]::before { background: #2563eb; }
 .page-transcribe-job-detail .version-node[data-layer="1"]::before { background: #059669; }
 .page-transcribe-job-detail .version-node[data-layer="2"]::before { background: #7c3aed; }
+.page-transcribe-job-detail .version-node--pending {
+    color: #64748b;
+    font-style: italic;
+}
+.page-transcribe-job-detail .version-node--pending::before {
+    background: #94a3b8;
+    animation: version-node-pulse 1.2s ease-in-out infinite;
+}
+@keyframes version-node-pulse {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.4; }
+}
 
 .page-transcribe-job-detail .detail-main {
     flex: 1;

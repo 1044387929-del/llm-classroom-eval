@@ -74,6 +74,8 @@
     var versionNodes = [];
     var currentLayer = 0;
     var currentNodeIndex = 1;
+    var pendingRefine = null;
+    var pollTimer = null;
 
     function renderUtterances(listEl, utterances) {
         if (window.AppUtils && window.AppUtils.renderUtterances) {
@@ -107,7 +109,7 @@
         versionTree.innerHTML = '';
         versionNodes.forEach(function (node) {
             var li = document.createElement('li');
-            li.className = 'version-node';
+            li.className = 'version-node' + (node.isPending ? ' version-node--pending' : '');
             li.setAttribute('data-layer', node.layer);
             li.setAttribute('data-node-index', node.node_index);
             li.style.paddingLeft = (node.layer * 16 + 8) + 'px';
@@ -121,6 +123,14 @@
             var first = versionNodes[0];
             selectNode(first.layer, first.node_index);
         }
+    }
+
+    function stopPolling() {
+        if (pollTimer) {
+            clearInterval(pollTimer);
+            pollTimer = null;
+        }
+        pendingRefine = null;
     }
 
     function doRefine() {
@@ -151,13 +161,26 @@
                 return;
             }
             refinedError.style.display = 'none';
-            if (out.status === 202) {
-                refinedError.style.display = 'block';
-                refinedError.style.color = '#059669';
-                refinedError.textContent = '精修已提交，正在后台执行。可关闭本页，稍后刷新任务详情查看新版本。';
-                setTimeout(function () { loadDetail(); }, 4000);
+            if (out.status === 202 && out.data && out.data.pending_node) {
+                var p = out.data.pending_node;
+                stopPolling();
+                versionNodes.push({
+                    layer: p.layer,
+                    node_index: p.node_index,
+                    label: p.label + ' (精修中)',
+                    isPending: true,
+                    utterances: []
+                });
+                versionNodes.sort(function (a, b) {
+                    if (a.layer !== b.layer) return a.layer - b.layer;
+                    return a.node_index - b.node_index;
+                });
+                pendingRefine = { layer: p.layer, node_index: p.node_index };
+                renderVersionTree();
+                selectNode(p.layer, p.node_index);
+                pollTimer = setInterval(function () { loadDetail(true); }, 3000);
             } else {
-                loadDetail();
+                loadDetail(false);
             }
         })
         .catch(function () {
@@ -167,7 +190,8 @@
         });
     }
 
-    function loadDetail() {
+    function loadDetail(isPolling) {
+        if (!isPolling) stopPolling();
         fetch('/api/transcribe/group-members/', {
             headers: { 'Authorization': 'JWT ' + accessToken },
             credentials: 'same-origin'
@@ -202,7 +226,45 @@
                 return;
             }
             var job = out.data;
-            versionNodes = job.version_nodes || [];
+            var serverNodes = job.version_nodes || [];
+            if (pendingRefine) {
+                var done = serverNodes.find(function (n) {
+                    return n.layer === pendingRefine.layer && n.node_index === pendingRefine.node_index && n.utterances && n.utterances.length > 0;
+                });
+                if (done) {
+                    stopPolling();
+                    versionNodes = serverNodes;
+                    var completedLayer = pendingRefine.layer;
+                    var completedNodeIndex = pendingRefine.node_index;
+                    pendingRefine = null;
+                    var roughForDone = findNode(0, 1);
+                    var roughUttsDone = roughForDone ? roughForDone.utterances : (job.result && job.result.utterances) ? job.result.utterances : [];
+                    renderUtterances(roughList, roughUttsDone);
+                    roughListTitle.textContent = '0-1 粗糙';
+                    renderVersionTree();
+                    selectNode(completedLayer, completedNodeIndex);
+                    if (btnRefine) btnRefine.onclick = doRefine;
+                    return;
+                } else {
+                    var withoutPending = serverNodes.filter(function (n) {
+                        return !(n.layer === pendingRefine.layer && n.node_index === pendingRefine.node_index);
+                    });
+                    versionNodes = withoutPending.slice();
+                    versionNodes.push({
+                        layer: pendingRefine.layer,
+                        node_index: pendingRefine.node_index,
+                        label: pendingRefine.layer + '-' + pendingRefine.node_index + ' (精修中)',
+                        isPending: true,
+                        utterances: []
+                    });
+                    versionNodes.sort(function (a, b) {
+                        if (a.layer !== b.layer) return a.layer - b.layer;
+                        return a.node_index - b.node_index;
+                    });
+                }
+            } else {
+                versionNodes = serverNodes;
+            }
             var rough = findNode(0, 1);
             var roughUtts = rough ? rough.utterances : (job.result && job.result.utterances) ? job.result.utterances : [];
             renderUtterances(roughList, roughUtts);
