@@ -1,0 +1,370 @@
+{% extends "base.html" %}
+{% load static %}
+
+{% block title %}转录任务{% endblock %}
+{% block body_class %}page-transcribe-jobs{% endblock %}
+
+{% block extra_css %}
+<style>
+.page-transcribe-jobs .voice-upload-wrapper { max-width: 960px; }
+.transcribe-result { margin-top: 24px; padding: 16px; background: #f8fafc; border-radius: 12px; border: 1px solid #e2e8f0; display: none; }
+.transcribe-result.visible { display: block; }
+.transcribe-result-cols { display: flex; gap: 24px; align-items: flex-start; flex-wrap: wrap; }
+.transcribe-result-col { flex: 1; min-width: 280px; }
+.transcribe-result h3 { font-size: 15px; color: #182235; margin: 0 0 12px; }
+.transcribe-utterances { list-style: none; margin: 0; padding: 0; max-height: 400px; overflow-y: auto; }
+.transcribe-utterances li { padding: 10px 12px; margin-bottom: 8px; background: #fff; border-radius: 8px; border-left: 3px solid #0d6efd; font-size: 14px; display: flex; align-items: flex-start; gap: 10px; }
+.transcribe-utterances .utt-avatar { flex-shrink: 0; width: 32px; height: 32px; border-radius: 50%; object-fit: cover; }
+.transcribe-utterances .utt-avatar-placeholder { flex-shrink: 0; width: 32px; height: 32px; border-radius: 50%; background: #e2e8f0; }
+.transcribe-utterances .utt-body { flex: 1; min-width: 0; }
+.transcribe-utterances .utt-meta { color: #6b7280; font-size: 12px; margin-bottom: 4px; }
+.transcribe-utterances .utt-text { color: #182235; }
+.transcribe-result-refined { padding: 0; }
+.transcribe-result-refined h3 { font-size: 15px; color: #182235; margin: 0 0 12px; }
+.transcribe-refined-loading { color: #64748b; font-size: 14px; padding: 8px 0; }
+.transcribe-refined-error { color: #dc2626; font-size: 14px; padding: 8px 0; }
+.transcribe-jobs-section { margin-top: 24px; padding: 20px; background: #f8fafc; border-radius: 12px; border: 1px solid #e2e8f0; }
+.transcribe-jobs-section h2 { font-size: 18px; color: #182235; margin: 0 0 16px; }
+.transcribe-jobs-new-link { display: inline-block; padding: 8px 16px; font-size: 14px; font-weight: 500; color: #0d6efd; background: #fff; border: 1px solid #0d6efd; border-radius: 8px; text-decoration: none; margin-bottom: 16px; }
+.transcribe-jobs-new-link:hover { background: #e7f1ff; }
+.transcribe-jobs-list-wrap { margin-top: 12px; overflow-x: auto; }
+.transcribe-jobs-table { width: 100%; border-collapse: collapse; font-size: 14px; background: #fff; border-radius: 8px; overflow: hidden; box-shadow: 0 1px 3px rgba(0,0,0,0.06); }
+.transcribe-jobs-table th { text-align: left; padding: 12px 14px; background: #f1f5f9; color: #475569; font-weight: 600; }
+.transcribe-jobs-table td { padding: 12px 14px; border-top: 1px solid #e2e8f0; color: #334155; }
+.transcribe-jobs-table tr:hover td { background: #f8fafc; }
+.transcribe-jobs-table .col-status { white-space: nowrap; }
+.transcribe-jobs-table .status-running { color: #0d6efd; }
+.transcribe-jobs-table .status-done { color: #059669; }
+.transcribe-jobs-table .status-cancelled { color: #64748b; }
+.transcribe-jobs-table .btn-view { padding: 6px 14px; font-size: 13px; color: #0d6efd; background: #fff; border: 1px solid #0d6efd; border-radius: 6px; cursor: pointer; }
+.transcribe-jobs-table .btn-view:hover { background: #e7f1ff; }
+.transcribe-jobs-table .btn-view:disabled { opacity: 0.6; cursor: not-allowed; }
+.transcribe-jobs-loading { color: #64748b; padding: 16px 0; }
+.transcribe-jobs-empty { color: #64748b; padding: 16px 0; }
+.transcribe-jobs-pagination { margin-top: 12px; display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.transcribe-jobs-pagination button { padding: 6px 12px; font-size: 13px; border: 1px solid #e2e8f0; border-radius: 6px; background: #fff; cursor: pointer; }
+.transcribe-jobs-pagination button:hover:not(:disabled) { background: #f1f5f9; }
+.transcribe-jobs-pagination button:disabled { opacity: 0.5; cursor: not-allowed; }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="voice-upload-wrapper">
+    <h1>转录任务</h1>
+    <p class="hint">查看历史转录任务，点击「查看」可查看转录结果与再次精修。新建转录请到讨论转录页。</p>
+    <a href="{% url 'transcribe' %}" class="transcribe-jobs-new-link">新建转录</a>
+    <section class="transcribe-jobs-section" id="transcribeJobsSection">
+        <h2>任务列表</h2>
+        <div class="transcribe-jobs-list-wrap" id="transcribeJobsListWrap">
+            <p class="transcribe-jobs-loading" id="transcribeJobsLoading">加载中…</p>
+            <table class="transcribe-jobs-table" id="transcribeJobsTable" style="display: none;">
+                <thead>
+                    <tr>
+                        <th>音频文件</th>
+                        <th>状态</th>
+                        <th>创建时间</th>
+                        <th>操作</th>
+                    </tr>
+                </thead>
+                <tbody id="transcribeJobsTbody"></tbody>
+            </table>
+            <p class="transcribe-jobs-empty" id="transcribeJobsEmpty" style="display: none;">暂无转录任务</p>
+            <div class="transcribe-jobs-pagination" id="transcribeJobsPagination" style="display: none;"></div>
+        </div>
+    </section>
+    <div id="transcribeResult" class="transcribe-result">
+        <div class="transcribe-result-cols">
+            <div class="transcribe-result-col">
+                <h3>转录结果（粗糙文本）</h3>
+                <ul id="utterancesList" class="transcribe-utterances"></ul>
+            </div>
+            <div class="transcribe-result-col">
+                <div id="refinedSection" class="transcribe-result-refined" style="display: none;">
+                    <h3>精修后文本</h3>
+                    <p id="refinedLoading" class="transcribe-refined-loading" style="display: none;">精修中…</p>
+                    <p id="refinedError" class="transcribe-refined-error" style="display: none;"></p>
+                    <ul id="refinedList" class="transcribe-utterances"></ul>
+                </div>
+            </div>
+        </div>
+    </div>
+    <a href="/" class="back">← 返回首页</a>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+(function () {
+    var accessToken = localStorage.getItem('accessToken');
+    if (!accessToken) {
+        window.location.href = '/login/';
+        return;
+    }
+
+    var resultEl = document.getElementById('transcribeResult');
+    var utterancesList = document.getElementById('utterancesList');
+    var refinedSection = document.getElementById('refinedSection');
+    var refinedLoading = document.getElementById('refinedLoading');
+    var refinedError = document.getElementById('refinedError');
+    var refinedList = document.getElementById('refinedList');
+    var speakerToAvatar = {};
+    var jobsCurrentPage = 1;
+    var jobsTotal = 0;
+    var jobsPageSize = 10;
+
+    function escapeHtml(s) {
+        if (s == null) return '';
+        var div = document.createElement('div');
+        div.textContent = s;
+        return div.innerHTML;
+    }
+
+    function secToTime(sec) {
+        var m = Math.floor(sec / 60);
+        var s = Math.floor(sec % 60);
+        return (m < 10 ? '0' : '') + m + ':' + (s < 10 ? '0' : '') + s;
+    }
+
+    function avatarBlock(speaker) {
+        var s = (speaker || '').trim();
+        if (s && s !== 'unknown' && s !== '?' && speakerToAvatar[s]) {
+            return '<img class="utt-avatar" src="' + escapeHtml(speakerToAvatar[s]) + '" alt="">';
+        }
+        return '<span class="utt-avatar-placeholder"></span>';
+    }
+
+    function renderUtterances(utterances) {
+        utterancesList.innerHTML = '';
+        if (!utterances || !utterances.length) {
+            utterancesList.innerHTML = '<li>未识别到发言内容</li>';
+        } else {
+            utterances.forEach(function (u, i) {
+                var li = document.createElement('li');
+                var start = typeof u.start === 'number' ? u.start : parseFloat(u.start) || 0;
+                var end = typeof u.end === 'number' ? u.end : parseFloat(u.end) || 0;
+                var speaker = u.speaker || u.student_id || '?';
+                var meta = '#' + (i + 1) + ' ' + speaker + ' · ' + secToTime(start) + ' - ' + secToTime(end);
+                li.innerHTML = avatarBlock(speaker) + '<div class="utt-body"><div class="utt-meta">' + escapeHtml(meta) + '</div><div class="utt-text">' + (u.text || '').replace(/</g, '&lt;') + '</div></div>';
+                utterancesList.appendChild(li);
+            });
+        }
+        resultEl.classList.add('visible');
+    }
+
+    function renderRefinedUtterances(utterances) {
+        refinedList.innerHTML = '';
+        refinedError.style.display = 'none';
+        if (!utterances || !utterances.length) {
+            refinedList.innerHTML = '<li>无精修结果</li>';
+        } else {
+            utterances.forEach(function (u, i) {
+                var li = document.createElement('li');
+                var start = typeof u.start === 'number' ? u.start : parseFloat(u.start) || 0;
+                var end = typeof u.end === 'number' ? u.end : parseFloat(u.end) || 0;
+                var speaker = u.speaker || u.student_id || '?';
+                var meta = '#' + (i + 1) + ' ' + speaker + ' · ' + secToTime(start) + ' - ' + secToTime(end);
+                li.innerHTML = avatarBlock(speaker) + '<div class="utt-body"><div class="utt-meta">' + escapeHtml(meta) + '</div><div class="utt-text">' + (u.text || '').replace(/</g, '&lt;') + '</div></div>';
+                refinedList.appendChild(li);
+            });
+        }
+        refinedSection.style.display = 'block';
+    }
+
+    function fetchRefine(utterances) {
+        if (!utterances || !utterances.length) return;
+        refinedSection.style.display = 'block';
+        refinedLoading.style.display = 'block';
+        refinedError.style.display = 'none';
+        refinedList.innerHTML = '';
+        fetch('/api/transcribe/refine/', {
+            method: 'POST',
+            headers: {
+                'Authorization': 'JWT ' + accessToken,
+                'Content-Type': 'application/json'
+            },
+            credentials: 'same-origin',
+            body: JSON.stringify({ utterances: utterances })
+        })
+        .then(function (r) {
+            if (r.status === 401) { window.location.href = '/login/'; return; }
+            return r.json().then(function (data) { return { data: data, status: r.status }; });
+        })
+        .then(function (out) {
+            refinedLoading.style.display = 'none';
+            if (out.status !== 200) {
+                refinedError.textContent = (out.data && out.data.error) ? out.data.error : '精修失败，请重试';
+                refinedError.style.display = 'block';
+                return;
+            }
+            renderRefinedUtterances(out.data && out.data.utterances);
+        })
+        .catch(function () {
+            refinedLoading.style.display = 'none';
+            refinedError.textContent = '精修请求失败，请重试';
+            refinedError.style.display = 'block';
+        });
+    }
+
+    function formatJobDate(isoStr) {
+        if (!isoStr) return '—';
+        var d = new Date(isoStr);
+        if (isNaN(d.getTime())) return isoStr;
+        var y = d.getFullYear();
+        var m = String(d.getMonth() + 1).padStart(2, '0');
+        var day = String(d.getDate()).padStart(2, '0');
+        var h = String(d.getHours()).padStart(2, '0');
+        var min = String(d.getMinutes()).padStart(2, '0');
+        return y + '-' + m + '-' + day + ' ' + h + ':' + min;
+    }
+
+    function statusText(status) {
+        var map = { running: '进行中', done: '已完成', cancelled: '已取消' };
+        return map[status] || status || '—';
+    }
+
+    function loadJobsList(page) {
+        page = page || 1;
+        var loading = document.getElementById('transcribeJobsLoading');
+        var table = document.getElementById('transcribeJobsTable');
+        var tbody = document.getElementById('transcribeJobsTbody');
+        var empty = document.getElementById('transcribeJobsEmpty');
+        var pagination = document.getElementById('transcribeJobsPagination');
+        if (!loading) return;
+        loading.style.display = 'block';
+        table.style.display = 'none';
+        empty.style.display = 'none';
+        pagination.style.display = 'none';
+        fetch('/api/transcribe/jobs/?page=' + page + '&page_size=' + jobsPageSize, {
+            headers: { 'Authorization': 'JWT ' + accessToken },
+            credentials: 'same-origin'
+        })
+        .then(function (r) {
+            if (r.status === 401) { window.location.href = '/login/'; return; }
+            return r.json();
+        })
+        .then(function (data) {
+            loading.style.display = 'none';
+            if (!data || !data.results) {
+                empty.style.display = 'block';
+                empty.textContent = '加载失败，请重试';
+                return;
+            }
+            var results = data.results;
+            jobsTotal = data.total || 0;
+            jobsCurrentPage = data.page || 1;
+            if (!results.length) {
+                empty.style.display = 'block';
+                empty.textContent = '暂无转录任务';
+                return;
+            }
+            tbody.innerHTML = '';
+            results.forEach(function (job) {
+                var tr = document.createElement('tr');
+                var canView = job.status === 'done' || job.status === 'running';
+                tr.innerHTML =
+                    '<td>' + escapeHtml(job.audio_filename || '—') + '</td>' +
+                    '<td class="col-status status-' + escapeHtml(job.status) + '">' + escapeHtml(statusText(job.status)) + '</td>' +
+                    '<td>' + escapeHtml(formatJobDate(job.created_at)) + '</td>' +
+                    '<td><button type="button" class="btn-view" data-job-id="' + escapeHtml(job.id) + '" ' + (canView ? '' : 'disabled') + '>查看</button></td>';
+                tbody.appendChild(tr);
+            });
+            table.style.display = 'table';
+            var totalPages = Math.max(1, Math.ceil((jobsTotal || 0) / jobsPageSize));
+            pagination.innerHTML = '';
+            pagination.style.display = 'flex';
+            var prevBtn = document.createElement('button');
+            prevBtn.textContent = '上一页';
+            prevBtn.disabled = jobsCurrentPage <= 1;
+            prevBtn.onclick = function () { if (jobsCurrentPage > 1) loadJobsList(jobsCurrentPage - 1); };
+            pagination.appendChild(prevBtn);
+            var info = document.createElement('span');
+            info.textContent = '第 ' + jobsCurrentPage + ' / ' + totalPages + ' 页，共 ' + jobsTotal + ' 条';
+            info.style.color = '#64748b';
+            info.style.fontSize = '13px';
+            pagination.appendChild(info);
+            var nextBtn = document.createElement('button');
+            nextBtn.textContent = '下一页';
+            nextBtn.disabled = jobsCurrentPage >= totalPages;
+            nextBtn.onclick = function () { if (jobsCurrentPage < totalPages) loadJobsList(jobsCurrentPage + 1); };
+            pagination.appendChild(nextBtn);
+            tbody.querySelectorAll('.btn-view:not([disabled])').forEach(function (btn) {
+                btn.addEventListener('click', function () {
+                    var id = btn.getAttribute('data-job-id');
+                    if (id) viewJobDetail(id);
+                });
+            });
+        })
+        .catch(function () {
+            loading.style.display = 'none';
+            empty.style.display = 'block';
+            empty.textContent = '加载失败，请重试';
+        });
+    }
+
+    function viewJobDetail(jobId) {
+        if (!resultEl) return;
+        refinedSection.style.display = 'none';
+        refinedList.innerHTML = '';
+        fetch('/api/transcribe/jobs/' + jobId + '/', {
+            headers: { 'Authorization': 'JWT ' + accessToken },
+            credentials: 'same-origin'
+        })
+        .then(function (r) {
+            if (r.status === 401) { window.location.href = '/login/'; return; }
+            return r.json().then(function (data) { return { status: r.status, data: data }; });
+        })
+        .then(function (out) {
+            if (out.status === 404 || (out.data && out.data.error)) {
+                if (typeof showToast === 'function') showToast(out.data && out.data.error ? out.data.error : '任务不存在或无权查看', 'error');
+                return;
+            }
+            var job = out.data;
+            var utterances = (job.result && job.result.utterances) ? job.result.utterances : [];
+            if (job.error) {
+                utterances = [];
+                if (typeof showToast === 'function') showToast(job.error, 'error');
+            }
+            renderUtterances(utterances);
+            if (utterances.length === 0 && !job.error && job.status === 'running') {
+                if (utterancesList && utterancesList.firstChild) utterancesList.firstChild.textContent = '任务进行中，请稍后刷新任务列表再查看。';
+            }
+            if (utterances.length > 0) {
+                refinedSection.style.display = 'block';
+                refinedLoading.style.display = 'none';
+                refinedError.style.display = 'none';
+                refinedList.innerHTML = '<li><button type="button" style="margin:0; padding:6px 12px; border:1px solid #0d6efd; border-radius:6px; background:#fff; color:#0d6efd; cursor:pointer;">再次精修</button></li>';
+                refinedList.querySelector('button').onclick = function () { fetchRefine(utterances); };
+            }
+            resultEl.classList.add('visible');
+            resultEl.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        })
+        .catch(function () {
+            if (typeof showToast === 'function') showToast('加载任务详情失败，请重试', 'error');
+        });
+    }
+
+    fetch('/api/transcribe/group-members/', {
+        headers: { 'Authorization': 'JWT ' + accessToken },
+        credentials: 'same-origin'
+    })
+    .then(function (r) {
+        if (r.status === 401) { window.location.href = '/login/'; return; }
+        return r.json();
+    })
+    .then(function (data) {
+        if (data && data.members) {
+            data.members.forEach(function (m) {
+                if (m.avatar_url) {
+                    speakerToAvatar[m.student_id] = m.avatar_url;
+                    if (m.student_name) speakerToAvatar[m.student_name] = m.avatar_url;
+                }
+            });
+        }
+        loadJobsList(1);
+    })
+    .catch(function () {
+        loadJobsList(1);
+    });
+})();
+</script>
+{% endblock %}

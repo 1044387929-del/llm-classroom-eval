@@ -8,7 +8,7 @@ __pycache__/
 *.pywz
 *.pyzw
 *.pyzwz
-
+*.log
 *.sql
 
 data/

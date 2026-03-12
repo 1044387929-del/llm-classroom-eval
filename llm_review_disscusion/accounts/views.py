@@ -16,6 +16,7 @@ from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 from rest_framework import status
 
+from accounts.models import User, TranscriptionJob
 from school.models import Student, StudentVoiceProfile
 
 logger = logging.getLogger(__name__)
@@ -23,10 +24,23 @@ logger = logging.getLogger(__name__)
 # 与 pyannote 一致的音频后缀白名单
 VOICE_UPLOAD_ALLOWED_EXT = {".wav", ".mp3", ".ogg", ".flac", ".m4a", ".webm"}
 
-# 讨论转录任务：job_id -> { owner, cancelled, status, result, error, process? }
+# 讨论转录任务：job_id -> { owner, cancelled, status, result, error, process? }（进行中的任务；完成后可从 DB 查）
 _transcribe_jobs = {}
 _transcribe_jobs_lock = threading.Lock()
 POLL_INTERVAL = 0.5
+
+
+def _persist_job_status(job_id, status, result=None, error=None):
+    """将任务状态写入数据库，便于关浏览器后仍可查看。"""
+    try:
+        updates = {'status': status}
+        if result is not None:
+            updates['result'] = result
+        if error is not None:
+            updates['error'] = error
+        TranscriptionJob.objects.filter(id=job_id).update(**updates)
+    except Exception as e:
+        logger.exception("持久化转录任务状态失败 %s: %s", job_id, e)
 
 
 def _transcribe_worker(url, data, files, result_path):
@@ -75,6 +89,7 @@ def _run_transcribe_job(job_id, url, data, files):
                         pass
                     if j.get("status") == "running":
                         j["status"] = "cancelled"
+                    _persist_job_status(job_id, 'cancelled')
                     logger.info("转录任务 %s 已取消并终止子进程，FastAPI 将收到连接断开", job_id)
                     return
         if not result_path.exists():
@@ -83,6 +98,7 @@ def _run_transcribe_job(job_id, url, data, files):
                 if j and not j.get("cancelled"):
                     j["error"] = "转录未返回结果"
                     j["status"] = "done"
+                    _persist_job_status(job_id, 'done', error=j.get("error"))
             return
         raw = result_path.read_text(encoding="utf-8")
         result_path.unlink(missing_ok=True)
@@ -97,9 +113,11 @@ def _run_transcribe_job(job_id, url, data, files):
             if out.get("error"):
                 j["error"] = out["error"]
                 j["status"] = "done"
+                _persist_job_status(job_id, 'done', error=j["error"])
             else:
                 j["result"] = {"utterances": out.get("utterances", [])}
                 j["status"] = "done"
+                _persist_job_status(job_id, 'done', result=j["result"])
     except Exception as e:
         logger.exception("转录任务 %s 异常: %s", job_id, e)
         with _transcribe_jobs_lock:
@@ -107,6 +125,7 @@ def _run_transcribe_job(job_id, url, data, files):
             if j and not j.get("cancelled"):
                 j["error"] = str(e)
                 j["status"] = "done"
+                _persist_job_status(job_id, 'done', error=str(e))
     finally:
         with _transcribe_jobs_lock:
             j = _transcribe_jobs.get(job_id)
@@ -192,6 +211,15 @@ class TranscribePageView(APIView):
 
     def get(self, request):
         html = render_to_string("transcribe.html", {})
+        return HttpResponse(html, content_type="text/html; charset=utf-8")
+
+
+class TranscribeJobsPageView(APIView):
+    """GET 返回转录任务列表页（从 header「转录任务」进入）。"""
+    permission_classes = [AllowAny]
+
+    def get(self, request):
+        html = render_to_string("transcribe_jobs.html", {})
         return HttpResponse(html, content_type="text/html; charset=utf-8")
 
 
@@ -387,8 +415,22 @@ class TranscribeGroupMembersAPIView(APIView):
                 student_id__in=[g['student_id'] for g in group]
             ).values_list('student_id', flat=True)
         )
+        # 学号 -> 头像 URL（用于转录结果展示发言人头像）
+        student_ids = [g['student_id'] for g in group]
+        avatar_map = {}
+        for u in User.objects.filter(username__in=student_ids):
+            if getattr(u, 'avatar', None) and u.avatar:
+                try:
+                    avatar_map[u.username] = request.build_absolute_uri(u.avatar.url)
+                except Exception:
+                    pass
         members = [
-            {'student_id': g['student_id'], 'student_name': g['student_name'] or g['student_id'], 'has_voice': g['student_id'] in with_voice}
+            {
+                'student_id': g['student_id'],
+                'student_name': g['student_name'] or g['student_id'],
+                'has_voice': g['student_id'] in with_voice,
+                'avatar_url': avatar_map.get(g['student_id']) or None,
+            }
             for g in group
         ]
         return Response({'members': members})
@@ -487,30 +529,51 @@ class TranscribeDiscussionAPIView(APIView):
             data.append(('name', p.student.student_name or p.student_id))
             data.append(('embedding', _json_module.dumps(p.embedding)))
 
-        job_id = str(uuid.uuid4())
+        job_id = uuid.uuid4()
+        job_id_str = str(job_id)
+        TranscriptionJob.objects.create(
+            id=job_id,
+            owner=request.user,
+            status='running',
+            audio_filename=audio_file.name or '',
+            student_ids=student_ids,
+        )
         with _transcribe_jobs_lock:
-            _transcribe_jobs[job_id] = {
+            _transcribe_jobs[job_id_str] = {
                 'owner': request.user.username,
                 'cancelled': False,
                 'status': 'running',
                 'result': None,
                 'error': None,
             }
-        t = threading.Thread(target=_run_transcribe_job, args=(job_id, url, data, files), daemon=True)
+        t = threading.Thread(target=_run_transcribe_job, args=(job_id_str, url, data, files), daemon=True)
         t.start()
         return Response(
-            {'job_id': job_id, 'status': 'running', 'status_url': f'/api/transcribe/status/{job_id}/'},
+            {'job_id': job_id_str, 'status': 'running', 'status_url': f'/api/transcribe/status/{job_id_str}/'},
             status=status.HTTP_202_ACCEPTED,
         )
 
 
 class TranscribeJobStatusAPIView(APIView):
-    """GET 查询转录任务状态与结果；DELETE 取消任务（仅任务创建者可操作）。"""
+    """GET 查询转录任务状态与结果（内存优先，否则查库）；DELETE 取消任务（仅任务创建者可操作）。"""
     permission_classes = [IsAuthenticated]
 
     def _get_job(self, job_id):
         with _transcribe_jobs_lock:
-            return _transcribe_jobs.get(job_id)
+            mem = _transcribe_jobs.get(job_id)
+        if mem is not None:
+            return mem
+        try:
+            job = TranscriptionJob.objects.get(id=job_id)
+        except TranscriptionJob.DoesNotExist:
+            return None
+        return {
+            'owner': job.owner.username,
+            'status': job.status,
+            'result': job.result,
+            'error': job.error or '',
+            'cancelled': job.status == 'cancelled',
+        }
 
     def get(self, request, job_id):
         job = self._get_job(job_id)
@@ -532,8 +595,10 @@ class TranscribeJobStatusAPIView(APIView):
         if job.get('owner') != request.user.username:
             return Response({'error': '无权取消该任务'}, status=status.HTTP_403_FORBIDDEN)
         with _transcribe_jobs_lock:
-            job['cancelled'] = True
-            proc = job.get('process')
+            if job_id in _transcribe_jobs:
+                _transcribe_jobs[job_id]['cancelled'] = True
+            proc = _transcribe_jobs.get(job_id, {}).get('process') if job_id in _transcribe_jobs else None
+        TranscriptionJob.objects.filter(id=job_id).update(status='cancelled')
         if proc is not None and proc.is_alive():
             try:
                 proc.terminate()
@@ -544,3 +609,103 @@ class TranscribeJobStatusAPIView(APIView):
                 pass
             logger.info("转录任务 %s 用户取消，已终止请求子进程", job_id)
         return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+class TranscriptionJobListView(APIView):
+    """GET /api/transcribe/jobs/ 当前用户的转录任务列表（分页，不含 result 大字段）。"""
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        page = max(1, int(request.query_params.get('page', 1)))
+        page_size = max(1, min(100, int(request.query_params.get('page_size', 20))))
+        qs = TranscriptionJob.objects.filter(owner=request.user).order_by('-created_at')
+        total = qs.count()
+        start = (page - 1) * page_size
+        jobs = list(qs.values('id', 'status', 'audio_filename', 'student_ids', 'created_at', 'updated_at')[start:start + page_size])
+        for j in jobs:
+            j['id'] = str(j['id'])
+            if j.get('created_at'):
+                j['created_at'] = j['created_at'].isoformat()
+            if j.get('updated_at'):
+                j['updated_at'] = j['updated_at'].isoformat()
+        return Response({
+            'total': total,
+            'page': page,
+            'page_size': page_size,
+            'results': jobs,
+        })
+
+
+class TranscriptionJobDetailView(APIView):
+    """GET /api/transcribe/jobs/<job_id>/ 当前用户某条转录任务详情（含 result、error）。"""
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request, job_id):
+        try:
+            job = TranscriptionJob.objects.get(id=job_id, owner=request.user)
+        except TranscriptionJob.DoesNotExist:
+            return Response({'error': '任务不存在或无权查看'}, status=status.HTTP_404_NOT_FOUND)
+        return Response({
+            'id': str(job.id),
+            'status': job.status,
+            'audio_filename': job.audio_filename or '',
+            'student_ids': job.student_ids or [],
+            'result': job.result,
+            'error': job.error or '',
+            'created_at': job.created_at.isoformat() if job.created_at else None,
+            'updated_at': job.updated_at.isoformat() if job.updated_at else None,
+        })
+
+
+class RefineTranscriptionAPIView(APIView):
+    """POST 将粗糙转录结果发给 FastAPI /refinements 做精修（推断说话人、合并碎片、纠错标点），返回精修后的 utterances。"""
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request):
+        base_url = (getattr(settings, 'TRANSCRIPTION_SERVICE_URL', None) or '').rstrip('/')
+        if not base_url:
+            return Response(
+                {'error': '转录服务未配置（TRANSCRIPTION_SERVICE_URL）'},
+                status=status.HTTP_503_SERVICE_UNAVAILABLE,
+            )
+        utterances = request.data.get('utterances') if request.data else None
+        if not isinstance(utterances, list):
+            return Response(
+                {'error': '请提供 utterances 数组'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        body = {
+            'utterances': utterances,
+            'infer_speakers': request.data.get('infer_speakers', True),
+            'merge': request.data.get('merge', True),
+            'correct_text': request.data.get('correct_text', True),
+            'context_size': max(1, min(10, int(request.data.get('context_size') or 3))),
+        }
+        if request.data.get('allowed_speakers') is not None:
+            body['allowed_speakers'] = request.data['allowed_speakers']
+        url = f"{base_url}/refinements"
+        try:
+            resp = requests.post(url, json=body, timeout=120)
+        except requests.RequestException as e:
+            logger.exception("调用精修服务失败: %s", e)
+            return Response(
+                {'error': f'精修服务请求失败：{str(e)}'},
+                status=status.HTTP_502_BAD_GATEWAY,
+            )
+        if resp.status_code != 200:
+            try:
+                detail = resp.json().get('detail', resp.text)
+            except Exception:
+                detail = resp.text or f'HTTP {resp.status_code}'
+            return Response(
+                {'error': f'精修服务返回错误：{detail}'},
+                status=status.HTTP_502_BAD_GATEWAY,
+            )
+        try:
+            data = resp.json()
+            return Response(data)
+        except (ValueError, TypeError):
+            return Response(
+                {'error': '精修服务响应格式无效'},
+                status=status.HTTP_502_BAD_GATEWAY,
+            )

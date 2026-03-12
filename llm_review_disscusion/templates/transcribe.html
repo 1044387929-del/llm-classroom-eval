@@ -7,7 +7,7 @@
 {% block extra_css %}
 <link rel="stylesheet" href="{% static 'css/voice_upload.css' %}">
 <style>
-.page-transcribe .voice-upload-wrapper { max-width: 640px; }
+.page-transcribe .voice-upload-wrapper { max-width: 960px; }
 .page-transcribe .form-row { margin-bottom: 20px; }
 .page-transcribe .audio-upload-btn-wrap { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
 .page-transcribe .audio-upload-btn-wrap input[type="file"] { position: absolute; width: 0.1px; height: 0.1px; opacity: 0; overflow: hidden; z-index: -1; }
@@ -32,11 +32,20 @@
 .transcribe-members .no-voice { color: #9ca3af; }
 .transcribe-result { margin-top: 24px; padding: 16px; background: #f8fafc; border-radius: 12px; border: 1px solid #e2e8f0; display: none; }
 .transcribe-result.visible { display: block; }
+.transcribe-result-cols { display: flex; gap: 24px; align-items: flex-start; flex-wrap: wrap; }
+.transcribe-result-col { flex: 1; min-width: 280px; }
 .transcribe-result h3 { font-size: 15px; color: #182235; margin: 0 0 12px; }
 .transcribe-utterances { list-style: none; margin: 0; padding: 0; max-height: 400px; overflow-y: auto; }
-.transcribe-utterances li { padding: 10px 12px; margin-bottom: 8px; background: #fff; border-radius: 8px; border-left: 3px solid #0d6efd; font-size: 14px; }
+.transcribe-utterances li { padding: 10px 12px; margin-bottom: 8px; background: #fff; border-radius: 8px; border-left: 3px solid #0d6efd; font-size: 14px; display: flex; align-items: flex-start; gap: 10px; }
+.transcribe-utterances .utt-avatar { flex-shrink: 0; width: 32px; height: 32px; border-radius: 50%; object-fit: cover; }
+.transcribe-utterances .utt-avatar-placeholder { flex-shrink: 0; width: 32px; height: 32px; border-radius: 50%; background: #e2e8f0; }
+.transcribe-utterances .utt-body { flex: 1; min-width: 0; }
 .transcribe-utterances .utt-meta { color: #6b7280; font-size: 12px; margin-bottom: 4px; }
 .transcribe-utterances .utt-text { color: #182235; }
+.transcribe-result-refined { padding: 0; }
+.transcribe-result-refined h3 { font-size: 15px; color: #182235; margin: 0 0 12px; }
+.transcribe-refined-loading { color: #64748b; font-size: 14px; padding: 8px 0; }
+.transcribe-refined-error { color: #dc2626; font-size: 14px; padding: 8px 0; }
 .submit-wrap--transcribe { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
 .transcribe-cancel-btn {
     padding: 12px 24px; font-size: 15px; font-weight: 600; color: #64748b;
@@ -68,8 +77,20 @@
         </div>
     </form>
     <div id="transcribeResult" class="transcribe-result">
-        <h3>转录结果（粗糙文本）</h3>
-        <ul id="utterancesList" class="transcribe-utterances"></ul>
+        <div class="transcribe-result-cols">
+            <div class="transcribe-result-col">
+                <h3>转录结果（粗糙文本）</h3>
+                <ul id="utterancesList" class="transcribe-utterances"></ul>
+            </div>
+            <div class="transcribe-result-col">
+                <div id="refinedSection" class="transcribe-result-refined" style="display: none;">
+                    <h3>精修后文本</h3>
+                    <p id="refinedLoading" class="transcribe-refined-loading" style="display: none;">精修中…</p>
+                    <p id="refinedError" class="transcribe-refined-error" style="display: none;"></p>
+                    <ul id="refinedList" class="transcribe-utterances"></ul>
+                </div>
+            </div>
+        </div>
     </div>
     <a href="/" class="back">← 返回首页</a>
 </div>
@@ -92,6 +113,18 @@
     var membersList = document.getElementById('membersList');
     var resultEl = document.getElementById('transcribeResult');
     var utterancesList = document.getElementById('utterancesList');
+    var refinedSection = document.getElementById('refinedSection');
+    var refinedLoading = document.getElementById('refinedLoading');
+    var refinedError = document.getElementById('refinedError');
+    var refinedList = document.getElementById('refinedList');
+    var speakerToAvatar = {};
+
+    function escapeHtml(s) {
+        if (s == null) return '';
+        var div = document.createElement('div');
+        div.textContent = s;
+        return div.innerHTML;
+    }
 
     function secToTime(sec) {
         var m = Math.floor(sec / 60);
@@ -113,7 +146,12 @@
             membersList.innerHTML = '<li>暂无同组成员数据</li>';
             return;
         }
+        speakerToAvatar = {};
         data.members.forEach(function (m) {
+            if (m.avatar_url) {
+                speakerToAvatar[m.student_id] = m.avatar_url;
+                if (m.student_name) speakerToAvatar[m.student_name] = m.avatar_url;
+            }
             var li = document.createElement('li');
             var label = document.createElement('label');
             var cb = document.createElement('input');
@@ -160,6 +198,14 @@
         currentJobId = null;
     }
 
+    function avatarBlock(speaker) {
+        var s = (speaker || '').trim();
+        if (s && s !== 'unknown' && s !== '?' && speakerToAvatar[s]) {
+            return '<img class="utt-avatar" src="' + escapeHtml(speakerToAvatar[s]) + '" alt="">';
+        }
+        return '<span class="utt-avatar-placeholder"></span>';
+    }
+
     function renderUtterances(utterances) {
         utterancesList.innerHTML = '';
         if (!utterances || !utterances.length) {
@@ -169,12 +215,67 @@
                 var li = document.createElement('li');
                 var start = typeof u.start === 'number' ? u.start : parseFloat(u.start) || 0;
                 var end = typeof u.end === 'number' ? u.end : parseFloat(u.end) || 0;
-                var meta = '#' + (i + 1) + ' ' + (u.speaker || u.student_id || '?') + ' · ' + secToTime(start) + ' - ' + secToTime(end);
-                li.innerHTML = '<div class="utt-meta">' + meta + '</div><div class="utt-text">' + (u.text || '').replace(/</g, '&lt;') + '</div>';
+                var speaker = u.speaker || u.student_id || '?';
+                var meta = '#' + (i + 1) + ' ' + speaker + ' · ' + secToTime(start) + ' - ' + secToTime(end);
+                li.innerHTML = avatarBlock(speaker) + '<div class="utt-body"><div class="utt-meta">' + escapeHtml(meta) + '</div><div class="utt-text">' + (u.text || '').replace(/</g, '&lt;') + '</div></div>';
                 utterancesList.appendChild(li);
             });
         }
         resultEl.classList.add('visible');
+    }
+
+    function renderRefinedUtterances(utterances) {
+        refinedList.innerHTML = '';
+        refinedError.style.display = 'none';
+        if (!utterances || !utterances.length) {
+            refinedList.innerHTML = '<li>无精修结果</li>';
+        } else {
+            utterances.forEach(function (u, i) {
+                var li = document.createElement('li');
+                var start = typeof u.start === 'number' ? u.start : parseFloat(u.start) || 0;
+                var end = typeof u.end === 'number' ? u.end : parseFloat(u.end) || 0;
+                var speaker = u.speaker || u.student_id || '?';
+                var meta = '#' + (i + 1) + ' ' + speaker + ' · ' + secToTime(start) + ' - ' + secToTime(end);
+                li.innerHTML = avatarBlock(speaker) + '<div class="utt-body"><div class="utt-meta">' + escapeHtml(meta) + '</div><div class="utt-text">' + (u.text || '').replace(/</g, '&lt;') + '</div></div>';
+                refinedList.appendChild(li);
+            });
+        }
+        refinedSection.style.display = 'block';
+    }
+
+    function fetchRefine(utterances) {
+        if (!utterances || !utterances.length) return;
+        refinedSection.style.display = 'block';
+        refinedLoading.style.display = 'block';
+        refinedError.style.display = 'none';
+        refinedList.innerHTML = '';
+        fetch('/api/transcribe/refine/', {
+            method: 'POST',
+            headers: {
+                'Authorization': 'JWT ' + accessToken,
+                'Content-Type': 'application/json'
+            },
+            credentials: 'same-origin',
+            body: JSON.stringify({ utterances: utterances })
+        })
+        .then(function (r) {
+            if (r.status === 401) { window.location.href = '/login/'; return; }
+            return r.json().then(function (data) { return { data: data, status: r.status }; });
+        })
+        .then(function (out) {
+            refinedLoading.style.display = 'none';
+            if (out.status !== 200) {
+                refinedError.textContent = (out.data && out.data.error) ? out.data.error : '精修失败，请重试';
+                refinedError.style.display = 'block';
+                return;
+            }
+            renderRefinedUtterances(out.data && out.data.utterances);
+        })
+        .catch(function () {
+            refinedLoading.style.display = 'none';
+            refinedError.textContent = '精修请求失败，请重试';
+            refinedError.style.display = 'block';
+        });
     }
 
     function pollStatus(jobId) {
@@ -203,7 +304,9 @@
                     return;
                 }
                 if (typeof showToast === 'function') showToast('转录完成', 'success');
-                renderUtterances(data.utterances || []);
+                var rawUtterances = data.utterances || [];
+                renderUtterances(rawUtterances);
+                if (rawUtterances.length) fetchRefine(rawUtterances);
                 return;
             }
             if (status === 'cancelled') {

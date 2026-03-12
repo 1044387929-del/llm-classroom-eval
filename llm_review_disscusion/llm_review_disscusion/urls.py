@@ -25,6 +25,9 @@ from accounts.views import (
     TranscribeGroupMembersAPIView,
     TranscribeDiscussionAPIView,
     TranscribeJobStatusAPIView,
+    TranscriptionJobListView,
+    TranscriptionJobDetailView,
+    RefineTranscriptionAPIView,
 )
 
 urlpatterns = [
@@ -36,6 +39,9 @@ urlpatterns = [
     path('api/transcribe/group-members/', TranscribeGroupMembersAPIView.as_view(), name='transcribe-group-members'),
     path('api/transcribe/', TranscribeDiscussionAPIView.as_view(), name='transcribe-discussion'),
     path('api/transcribe/status/<str:job_id>/', TranscribeJobStatusAPIView.as_view(), name='transcribe-job-status'),
+    path('api/transcribe/jobs/', TranscriptionJobListView.as_view(), name='transcribe-job-list'),
+    path('api/transcribe/jobs/<uuid:job_id>/', TranscriptionJobDetailView.as_view(), name='transcribe-job-detail'),
+    path('api/transcribe/refine/', RefineTranscriptionAPIView.as_view(), name='transcribe-refine'),
     path('api/discussions/', include('discussions.urls')),
     path('api-auth/', include('rest_framework.urls')),
     path('api/', include('djoser.urls')),
