@@ -8,6 +8,7 @@ urlpatterns = [
     path("docs/", views.ReferenceDocsPageView.as_view(), name="reference-docs"),
     path("profile/", views.ProfilePageView.as_view(), name="profile"),
     path("voice-upload/", views.VoiceUploadPageView.as_view(), name="voice-upload"),
+    path("transcribe/", views.TranscribePageView.as_view(), name="transcribe"),
     path("browse-history/", views.BrowseHistoryPageView.as_view(), name="browse-history"),
     path("discussions/student/mine/", views.MyDiscussionsPageView.as_view(), name="my-discussions-page"),
     path("discussions/student/mine/<str:discussion_id>/", views.DiscussionDetailPageView.as_view(), name="discussion-detail-page"),

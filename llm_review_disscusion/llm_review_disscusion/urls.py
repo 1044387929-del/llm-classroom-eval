@@ -19,7 +19,12 @@ from django.conf.urls.static import static
 from django.contrib import admin
 from django.urls import path, include
 
-from accounts.views import AvatarUploadAPIView, VoiceUploadAPIView
+from accounts.views import (
+    AvatarUploadAPIView,
+    VoiceUploadAPIView,
+    TranscribeGroupMembersAPIView,
+    TranscribeDiscussionAPIView,
+)
 
 urlpatterns = [
     path('admin/', admin.site.urls),
@@ -27,6 +32,8 @@ urlpatterns = [
     path('', include('accounts.urls')),
     path('api/users/me/avatar/', AvatarUploadAPIView.as_view(), name='avatar-upload'),
     path('api/voice/upload/', VoiceUploadAPIView.as_view(), name='voice-upload'),
+    path('api/transcribe/group-members/', TranscribeGroupMembersAPIView.as_view(), name='transcribe-group-members'),
+    path('api/transcribe/', TranscribeDiscussionAPIView.as_view(), name='transcribe-discussion'),
     path('api/discussions/', include('discussions.urls')),
     path('api-auth/', include('rest_framework.urls')),
     path('api/', include('djoser.urls')),

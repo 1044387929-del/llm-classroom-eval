@@ -103,7 +103,8 @@ body.page-voice-upload .site-footer {
     white-space: nowrap;
 }
 
-.voice-upload-form input[type="file"] {
+/* 仅声纹上传页的拖拽区域内的 file 使用全幅透明覆盖；讨论转录页的 file 在 .form-row 内，保持正常不覆盖下方区域 */
+.voice-upload-form .file-zone-wrap input[type="file"] {
     position: absolute;
     left: 0;
     top: 0;

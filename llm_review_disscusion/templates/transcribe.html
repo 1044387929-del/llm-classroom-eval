@@ -1,0 +1,208 @@
+{% extends "base.html" %}
+{% load static %}
+
+{% block title %}讨论转录{% endblock %}
+{% block body_class %}page-transcribe{% endblock %}
+
+{% block extra_css %}
+<link rel="stylesheet" href="{% static 'css/voice_upload.css' %}">
+<style>
+.page-transcribe .voice-upload-wrapper { max-width: 640px; }
+.page-transcribe .form-row { margin-bottom: 20px; }
+.page-transcribe .audio-upload-btn-wrap { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+.page-transcribe .audio-upload-btn-wrap input[type="file"] { position: absolute; width: 0.1px; height: 0.1px; opacity: 0; overflow: hidden; z-index: -1; }
+.page-transcribe .audio-upload-btn {
+    display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+    padding: 12px 24px; font-size: 15px; font-weight: 600; color: #fff;
+    background: linear-gradient(180deg, #0d6efd 0%, #0b5ed7 100%);
+    border: none; border-radius: 10px; cursor: pointer;
+    box-shadow: 0 2px 8px rgba(13, 110, 253, 0.35);
+    transition: transform 0.15s ease, box-shadow 0.15s ease;
+}
+.page-transcribe .audio-upload-btn:hover { transform: translateY(-1px); box-shadow: 0 4px 14px rgba(13, 110, 253, 0.4); }
+.page-transcribe .audio-upload-btn:active { transform: translateY(0); }
+.page-transcribe .audio-file-name { font-size: 14px; color: #0d6efd; font-weight: 500; max-width: 280px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.page-transcribe .audio-file-name.empty { color: #94a3b8; font-weight: normal; }
+.transcribe-members { margin: 16px 0; padding: 12px; background: #f8fafc; border-radius: 8px; }
+.transcribe-members h3 { font-size: 14px; color: #374151; margin: 0 0 10px; }
+.transcribe-members ul { list-style: none; margin: 0; padding: 0; }
+.transcribe-members li { margin: 6px 0; }
+.transcribe-members label { display: flex; align-items: center; gap: 8px; cursor: pointer; font-size: 14px; }
+.transcribe-members input[type="checkbox"] { width: 18px; height: 18px; }
+.transcribe-members .no-voice { color: #9ca3af; }
+.transcribe-result { margin-top: 24px; padding: 16px; background: #f8fafc; border-radius: 12px; border: 1px solid #e2e8f0; display: none; }
+.transcribe-result.visible { display: block; }
+.transcribe-result h3 { font-size: 15px; color: #182235; margin: 0 0 12px; }
+.transcribe-utterances { list-style: none; margin: 0; padding: 0; max-height: 400px; overflow-y: auto; }
+.transcribe-utterances li { padding: 10px 12px; margin-bottom: 8px; background: #fff; border-radius: 8px; border-left: 3px solid #0d6efd; font-size: 14px; }
+.transcribe-utterances .utt-meta { color: #6b7280; font-size: 12px; margin-bottom: 4px; }
+.transcribe-utterances .utt-text { color: #182235; }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="voice-upload-wrapper">
+    <h1>讨论转录</h1>
+    <p class="hint">上传讨论录音，并勾选参与讨论的小组成员（需已上传声纹），获取按说话人区分的粗糙转录文本。仅学生可用。</p>
+    <form class="voice-upload-form" id="transcribeForm">
+        <div class="form-row audio-upload-btn-wrap">
+            <input type="file" id="transcribeAudio" name="audio" accept=".wav,.mp3,.ogg,.flac,.m4a,.webm" required>
+            <label for="transcribeAudio" class="audio-upload-btn">选择讨论音频</label>
+            <span id="audioFileName" class="audio-file-name empty">未选择文件</span>
+        </div>
+        <div class="transcribe-members">
+            <h3>小组成员（勾选参与本段录音的成员，至少一人且需已上传声纹）</h3>
+            <p id="membersLoading">加载中…</p>
+            <ul id="membersList"></ul>
+        </div>
+        <div class="submit-wrap">
+            <button type="submit" id="transcribeSubmitBtn">开始转录</button>
+        </div>
+    </form>
+    <div id="transcribeResult" class="transcribe-result">
+        <h3>转录结果（粗糙文本）</h3>
+        <ul id="utterancesList" class="transcribe-utterances"></ul>
+    </div>
+    <a href="/" class="back">← 返回首页</a>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+(function () {
+    var accessToken = localStorage.getItem('accessToken');
+    if (!accessToken) {
+        window.location.href = '/login/';
+        return;
+    }
+
+    var form = document.getElementById('transcribeForm');
+    var submitBtn = document.getElementById('transcribeSubmitBtn');
+    var audioInput = document.getElementById('transcribeAudio');
+    var membersLoading = document.getElementById('membersLoading');
+    var membersList = document.getElementById('membersList');
+    var resultEl = document.getElementById('transcribeResult');
+    var utterancesList = document.getElementById('utterancesList');
+
+    function secToTime(sec) {
+        var m = Math.floor(sec / 60);
+        var s = Math.floor(sec % 60);
+        return (m < 10 ? '0' : '') + m + ':' + (s < 10 ? '0' : '') + s;
+    }
+
+    fetch('/api/transcribe/group-members/', {
+        headers: { 'Authorization': 'JWT ' + accessToken },
+        credentials: 'same-origin'
+    })
+    .then(function (r) {
+        if (r.status === 401) { window.location.href = '/login/'; return; }
+        return r.json();
+    })
+    .then(function (data) {
+        membersLoading.style.display = 'none';
+        if (!data || !data.members || !data.members.length) {
+            membersList.innerHTML = '<li>暂无同组成员数据</li>';
+            return;
+        }
+        data.members.forEach(function (m) {
+            var li = document.createElement('li');
+            var label = document.createElement('label');
+            var cb = document.createElement('input');
+            cb.type = 'checkbox';
+            cb.value = m.student_id;
+            cb.disabled = !m.has_voice;
+            if (m.has_voice) cb.name = 'member';
+            label.appendChild(cb);
+            label.appendChild(document.createTextNode(m.student_name + '（' + m.student_id + '）' + (m.has_voice ? '' : ' [未上传声纹]')));
+            if (!m.has_voice) label.classList.add('no-voice');
+            li.appendChild(label);
+            membersList.appendChild(li);
+        });
+    })
+    .catch(function () {
+        membersLoading.textContent = '加载失败，请刷新重试';
+    });
+
+    var audioFileNameEl = document.getElementById('audioFileName');
+    if (audioInput && audioFileNameEl) {
+        audioInput.addEventListener('change', function () {
+            var file = audioInput.files && audioInput.files[0];
+            if (file) {
+                audioFileNameEl.textContent = file.name;
+                audioFileNameEl.classList.remove('empty');
+            } else {
+                audioFileNameEl.textContent = '未选择文件';
+                audioFileNameEl.classList.add('empty');
+            }
+        });
+    }
+
+    if (form) {
+        form.addEventListener('submit', function (e) {
+            e.preventDefault();
+            var checked = document.querySelectorAll('#membersList input[name="member"]:checked');
+            if (!checked.length) {
+                if (typeof showToast === 'function') showToast('请至少勾选一名已上传声纹的小组成员', 'error');
+                return;
+            }
+            var studentIds = [].map.call(checked, function (c) { return c.value; });
+            var file = audioInput && audioInput.files && audioInput.files[0];
+            if (!file) {
+                if (typeof showToast === 'function') showToast('请选择讨论音频文件', 'error');
+                return;
+            }
+            submitBtn.disabled = true;
+            submitBtn.textContent = '转录中…';
+
+            var fd = new FormData();
+            fd.append('audio', file);
+            fd.append('student_ids', JSON.stringify(studentIds));
+
+            fetch('/api/transcribe/', {
+                method: 'POST',
+                headers: { 'Authorization': 'JWT ' + accessToken },
+                credentials: 'same-origin',
+                body: fd
+            })
+            .then(function (res) {
+                return res.json().then(function (data) {
+                    return { status: res.status, data: data };
+                }).catch(function () {
+                    return { status: res.status, data: {} };
+                });
+            })
+            .then(function (result) {
+                submitBtn.disabled = false;
+                submitBtn.textContent = '开始转录';
+                if (result.status !== 200) {
+                    var msg = (result.data && result.data.error) ? result.data.error : '转录失败，请重试';
+                    if (typeof showToast === 'function') showToast(msg, 'error');
+                    return;
+                }
+                if (typeof showToast === 'function') showToast('转录完成', 'success');
+                var utterances = result.data.utterances || [];
+                utterancesList.innerHTML = '';
+                if (!utterances.length) {
+                    utterancesList.innerHTML = '<li>未识别到发言内容</li>';
+                } else {
+                    utterances.forEach(function (u, i) {
+                        var li = document.createElement('li');
+                        var start = typeof u.start === 'number' ? u.start : parseFloat(u.start) || 0;
+                        var end = typeof u.end === 'number' ? u.end : parseFloat(u.end) || 0;
+                        var meta = '#' + (i + 1) + ' ' + (u.speaker || u.student_id || '?') + ' · ' + secToTime(start) + ' - ' + secToTime(end);
+                        li.innerHTML = '<div class="utt-meta">' + meta + '</div><div class="utt-text">' + (u.text || '').replace(/</g, '&lt;') + '</div>';
+                        utterancesList.appendChild(li);
+                    });
+                }
+                resultEl.classList.add('visible');
+            })
+            .catch(function () {
+                submitBtn.disabled = false;
+                submitBtn.textContent = '开始转录';
+                if (typeof showToast === 'function') showToast('网络错误，请重试', 'error');
+            });
+        });
+    }
+})();
+</script>
+{% endblock %}
