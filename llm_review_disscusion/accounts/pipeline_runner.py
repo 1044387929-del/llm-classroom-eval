@@ -1,10 +1,12 @@
 """
 流水线异步执行器：在后台线程中顺序执行 转录→精修→标注→指标→评价，
 每步完成后立即写库，支持断点续跑。用户关浏览器/退出登录不影响执行。
+每步成功后将 output 同步到中间表（utterances / metrics / eval），便于查询与索引。
 """
 import json
 import logging
 import threading
+from decimal import Decimal
 from pathlib import Path
 
 import requests
@@ -15,6 +17,12 @@ from accounts.models import (
     PipelineTask,
     PipelineStepRun,
     PipelineStepRunChunk,
+    PipelineStepRunUtterance,
+    PipelineStepRunMetricsSummary,
+    PipelineStepRunMetricsParticipant,
+    PipelineStepRunMetricsGroup,
+    PipelineStepRunEvalGroup,
+    PipelineStepRunEvalParticipant,
     PIPELINE_STEP_TRANSCRIBE,
     PIPELINE_STEP_REFINE,
     PIPELINE_STEP_LABEL,
@@ -305,6 +313,187 @@ def _run_step_evaluation(task, step_run, prev_output, base_url):
     return r.json()
 
 
+def _get_step_run_output_from_normalized_tables(step_run):
+    """从中间表组装 output 字典（与 views 一致），用于断点续跑时取 prev_output。无数据时返回 None。"""
+    step_order = step_run.step_order
+    if step_order in (PIPELINE_STEP_TRANSCRIBE, PIPELINE_STEP_REFINE, PIPELINE_STEP_LABEL):
+        uts = list(step_run.utterances.order_by("utterance_order"))
+        if not uts:
+            return None
+        return {
+            "utterances": [
+                {
+                    "start": float(u.start),
+                    "end": float(u.end),
+                    "speaker": u.speaker,
+                    "student_id": u.student_id,
+                    "text": u.text,
+                    "label": u.label or None,
+                    "reason": u.reason or None,
+                }
+                for u in uts
+            ]
+        }
+    if step_order == PIPELINE_STEP_METRICS:
+        try:
+            summary = step_run.metrics_summary
+        except Exception:
+            return None
+        participants = list(step_run.metrics_participants.order_by("participant_order"))
+        try:
+            group = step_run.metrics_group
+        except Exception:
+            group = None
+        return {
+            "summary": {
+                "total_utterances": summary.total_utterances,
+                "total_participants": summary.total_participants,
+            },
+            "participants": [
+                {
+                    "speaker": p.speaker,
+                    "student_id": p.student_id,
+                    "surface": {
+                        "utterance_count": p.utterance_count,
+                        "frequency_ratio": float(p.frequency_ratio),
+                        "total_duration_sec": float(p.total_duration_sec),
+                        "avg_duration_sec": float(p.avg_duration_sec),
+                        "total_chars": p.total_chars,
+                        "speech_rate_chars_per_sec": float(p.speech_rate_chars_per_sec),
+                    },
+                    "cognitive": {
+                        "labeled_count": p.labeled_count,
+                        "BE": float(p.BE),
+                        "CDI": float(p.CDI),
+                        "IDI": float(p.IDI),
+                        "MDI": float(p.MDI),
+                        "KCI": float(p.KCI),
+                        "CCI": float(p.CCI),
+                        "label_counts": p.label_counts or {},
+                    },
+                    "entropy": {
+                        "H_raw": float(p.entropy_raw),
+                        "H_normalized": float(p.entropy_normalized),
+                    },
+                }
+                for p in participants
+            ],
+            "group": {
+                "total_utterances": group.total_utterances if group else 0,
+                "total_labeled": group.total_labeled if group else 0,
+                "label_counts": (group.label_counts or {}) if group else {},
+                "entropy_raw": float(group.entropy_raw) if group else 0.0,
+                "entropy_normalized": float(group.entropy_normalized) if group else 0.0,
+            },
+        }
+    if step_order == PIPELINE_STEP_EVALUATION:
+        try:
+            eval_group = step_run.eval_group
+        except Exception:
+            return None
+        participants = list(step_run.eval_participants.order_by("participant_order"))
+        return {
+            "group_evaluation": eval_group.group_evaluation,
+            "participants_evaluation": [
+                {"speaker": p.speaker, "student_id": p.student_id, "evaluation": p.evaluation, "suggestion": p.suggestion}
+                for p in participants
+            ],
+        }
+    return None
+
+
+def _sync_step_output_to_normalized_tables(step_run, output, step_order):
+    """将本步 output 同步到中间表（utterances / metrics / eval），与现有业务等价。"""
+    if not output or not isinstance(output, dict):
+        return
+    if step_order in (PIPELINE_STEP_TRANSCRIBE, PIPELINE_STEP_REFINE, PIPELINE_STEP_LABEL):
+        utterances = output.get("utterances") or []
+        if not isinstance(utterances, list):
+            return
+        step_run.utterances.all().delete()
+        for i, u in enumerate(utterances):
+            if not isinstance(u, dict):
+                continue
+            step_run.utterances.create(
+                utterance_order=i,
+                start=Decimal(str(u.get("start") or 0)),
+                end=Decimal(str(u.get("end") or 0)),
+                speaker=str(u.get("speaker") or "")[:128],
+                student_id=str(u.get("student_id") or "")[:64],
+                text=str(u.get("text") or ""),
+                label=str(u.get("label") or "")[:16],
+                reason=str(u.get("reason") or ""),
+            )
+        return
+    if step_order == PIPELINE_STEP_METRICS:
+        summary = output.get("summary") or {}
+        participants = output.get("participants") or []
+        group = output.get("group") or {}
+        PipelineStepRunMetricsSummary.objects.filter(step_run=step_run).delete()
+        PipelineStepRunMetricsParticipant.objects.filter(step_run=step_run).delete()
+        PipelineStepRunMetricsGroup.objects.filter(step_run=step_run).delete()
+        PipelineStepRunMetricsSummary.objects.create(
+            step_run=step_run,
+            total_utterances=int(summary.get("total_utterances") or 0),
+            total_participants=int(summary.get("total_participants") or 0),
+        )
+        for i, p in enumerate(participants):
+            if not isinstance(p, dict):
+                continue
+            surf = p.get("surface") or {}
+            cog = p.get("cognitive") or {}
+            ent = p.get("entropy") or {}
+            PipelineStepRunMetricsParticipant.objects.create(
+                step_run=step_run,
+                participant_order=i,
+                speaker=str(p.get("speaker") or "")[:128],
+                student_id=str(p.get("student_id") or "")[:64],
+                utterance_count=int(surf.get("utterance_count") or 0),
+                frequency_ratio=Decimal(str(surf.get("frequency_ratio") or 0)),
+                total_duration_sec=Decimal(str(surf.get("total_duration_sec") or 0)),
+                avg_duration_sec=Decimal(str(surf.get("avg_duration_sec") or 0)),
+                total_chars=int(surf.get("total_chars") or 0),
+                speech_rate_chars_per_sec=Decimal(str(surf.get("speech_rate_chars_per_sec") or 0)),
+                labeled_count=int(cog.get("labeled_count") or 0),
+                BE=Decimal(str(cog.get("BE") or 0)),
+                CDI=Decimal(str(cog.get("CDI") or 0)),
+                IDI=Decimal(str(cog.get("IDI") or 0)),
+                MDI=Decimal(str(cog.get("MDI") or 0)),
+                KCI=Decimal(str(cog.get("KCI") or 0)),
+                CCI=Decimal(str(cog.get("CCI") or 0)),
+                entropy_raw=Decimal(str(ent.get("H_raw") or 0)),
+                entropy_normalized=Decimal(str(ent.get("H_normalized") or 0)),
+                label_counts=dict(cog.get("label_counts")) if isinstance(cog.get("label_counts"), dict) else {},
+            )
+        PipelineStepRunMetricsGroup.objects.create(
+            step_run=step_run,
+            total_utterances=int(group.get("total_utterances") or 0),
+            total_labeled=int(group.get("total_labeled") or 0),
+            entropy_raw=Decimal(str(group.get("entropy_raw") or 0)),
+            entropy_normalized=Decimal(str(group.get("entropy_normalized") or 0)),
+            label_counts=dict(group.get("label_counts")) if isinstance(group.get("label_counts"), dict) else {},
+        )
+        return
+    if step_order == PIPELINE_STEP_EVALUATION:
+        PipelineStepRunEvalGroup.objects.filter(step_run=step_run).delete()
+        PipelineStepRunEvalParticipant.objects.filter(step_run=step_run).delete()
+        PipelineStepRunEvalGroup.objects.create(
+            step_run=step_run,
+            group_evaluation=str(output.get("group_evaluation") or ""),
+        )
+        for i, pe in enumerate(output.get("participants_evaluation") or []):
+            if not isinstance(pe, dict):
+                continue
+            PipelineStepRunEvalParticipant.objects.create(
+                step_run=step_run,
+                participant_order=i,
+                speaker=str(pe.get("speaker") or "")[:128],
+                student_id=str(pe.get("student_id") or "")[:64],
+                evaluation=str(pe.get("evaluation") or ""),
+                suggestion=str(pe.get("suggestion") or ""),
+            )
+
+
 def run_pipeline(task_id: str) -> None:
     """
     执行流水线：转录→精修→标注→指标→评价。
@@ -338,8 +527,8 @@ def run_pipeline(task_id: str) -> None:
         step_run = step_runs.get(step_order)
         if not step_run:
             continue
-        if step_run.status == "success" and step_run.output:
-            prev_output = step_run.output
+        if step_run.status == "success":
+            prev_output = _get_step_run_output_from_normalized_tables(step_run) or step_run.output
             task.current_step = step_order
             task.save(update_fields=["current_step", "updated_at"])
             logger.info("任务 %s 步骤 %s 已成功，跳过", task_id, step_order)
@@ -364,8 +553,20 @@ def run_pipeline(task_id: str) -> None:
             else:
                 raise ValueError(f"未知步骤: {step_order}")
 
+            try:
+                _sync_step_output_to_normalized_tables(step_run, output, step_order)
+            except Exception as sync_err:
+                logger.warning("同步中间表失败: %s", sync_err)
+                step_run.status = "failed"
+                step_run.error_message = str(sync_err)
+                step_run.finished_at = timezone.now()
+                step_run.save(update_fields=["status", "error_message", "finished_at"])
+                task.status = "failed"
+                task.error_message = str(sync_err)
+                task.save(update_fields=["status", "error_message", "updated_at"])
+                return
             step_run.status = "success"
-            step_run.output = output
+            step_run.output = None
             step_run.finished_at = timezone.now()
             step_run.save(update_fields=["status", "output", "finished_at"])
             prev_output = output

@@ -208,3 +208,163 @@ class PipelineStepRunChunk(models.Model):
         verbose_name_plural = "流水线步骤流式块"
         ordering = ["step_run", "chunk_order"]
         unique_together = [("step_run", "chunk_order")]
+
+
+# ---------------------------------------------------------------------------
+# 中间表：将 step_run 的 JSON 破开为行存，便于查询与索引（与 pyannote pipeline 结构一致）
+# ---------------------------------------------------------------------------
+
+class PipelineStepRunUtterance(models.Model):
+    """步骤 1/2/3 的发言列表：每步 run 的每条 utterance 一行，替代 output.utterances 大 JSON。"""
+    step_run = models.ForeignKey(
+        PipelineStepRun,
+        on_delete=models.CASCADE,
+        db_column="step_run_id",
+        related_name="utterances",
+    )
+    utterance_order = models.PositiveIntegerField(db_column="utterance_order", help_text="顺序，从 0 起")
+    start = models.DecimalField(
+        max_digits=10, decimal_places=3, default=0, db_column="start", help_text="开始时间（秒）"
+    )
+    end = models.DecimalField(
+        max_digits=10, decimal_places=3, default=0, db_column="end", help_text="结束时间（秒）"
+    )
+    speaker = models.CharField(max_length=128, blank=True, db_column="speaker")
+    student_id = models.CharField(max_length=64, blank=True, db_column="student_id")
+    text = models.TextField(blank=True, db_column="text")
+    label = models.CharField(max_length=16, blank=True, db_column="label", help_text="T-SEDA 编码，标注步才有")
+    reason = models.TextField(blank=True, db_column="reason", help_text="标注理由")
+
+    class Meta:
+        db_table = "pipeline_step_run_utterances"
+        verbose_name = "步骤发言"
+        verbose_name_plural = "步骤发言"
+        ordering = ["step_run", "utterance_order"]
+        unique_together = [("step_run", "utterance_order")]
+
+
+class PipelineStepRunMetricsSummary(models.Model):
+    """步骤 4 指标：讨论整体汇总，一条/step_run。"""
+    step_run = models.OneToOneField(
+        PipelineStepRun,
+        on_delete=models.CASCADE,
+        db_column="step_run_id",
+        related_name="metrics_summary",
+    )
+    total_utterances = models.PositiveIntegerField(default=0, db_column="total_utterances")
+    total_participants = models.PositiveIntegerField(default=0, db_column="total_participants")
+
+    class Meta:
+        db_table = "pipeline_step_run_metrics_summary"
+        verbose_name = "步骤指标汇总"
+        verbose_name_plural = "步骤指标汇总"
+
+
+class PipelineStepRunMetricsParticipant(models.Model):
+    """步骤 4 指标：每位参与者的 surface/cognitive/entropy，展平为列。"""
+    step_run = models.ForeignKey(
+        PipelineStepRun,
+        on_delete=models.CASCADE,
+        db_column="step_run_id",
+        related_name="metrics_participants",
+    )
+    participant_order = models.PositiveIntegerField(db_column="participant_order")
+    speaker = models.CharField(max_length=128, blank=True, db_column="speaker")
+    student_id = models.CharField(max_length=64, blank=True, db_column="student_id")
+    utterance_count = models.PositiveIntegerField(default=0, db_column="utterance_count")
+    frequency_ratio = models.DecimalField(
+        max_digits=8, decimal_places=4, default=0, db_column="frequency_ratio"
+    )
+    total_duration_sec = models.DecimalField(
+        max_digits=10, decimal_places=2, default=0, db_column="total_duration_sec"
+    )
+    avg_duration_sec = models.DecimalField(
+        max_digits=10, decimal_places=2, default=0, db_column="avg_duration_sec"
+    )
+    total_chars = models.PositiveIntegerField(default=0, db_column="total_chars")
+    speech_rate_chars_per_sec = models.DecimalField(
+        max_digits=8, decimal_places=2, default=0, db_column="speech_rate_chars_per_sec"
+    )
+    labeled_count = models.PositiveIntegerField(default=0, db_column="labeled_count")
+    BE = models.DecimalField(max_digits=8, decimal_places=4, default=0, db_column="BE")
+    CDI = models.DecimalField(max_digits=8, decimal_places=4, default=0, db_column="CDI")
+    IDI = models.DecimalField(max_digits=8, decimal_places=4, default=0, db_column="IDI")
+    MDI = models.DecimalField(max_digits=8, decimal_places=4, default=0, db_column="MDI")
+    KCI = models.DecimalField(max_digits=8, decimal_places=4, default=0, db_column="KCI")
+    CCI = models.DecimalField(max_digits=8, decimal_places=4, default=0, db_column="CCI")
+    entropy_raw = models.DecimalField(
+        max_digits=10, decimal_places=4, default=0, db_column="entropy_raw"
+    )
+    entropy_normalized = models.DecimalField(
+        max_digits=8, decimal_places=4, default=0, db_column="entropy_normalized"
+    )
+    label_counts = models.JSONField(default=dict, blank=True, db_column="label_counts")
+
+    class Meta:
+        db_table = "pipeline_step_run_metrics_participants"
+        verbose_name = "步骤指标参与者"
+        verbose_name_plural = "步骤指标参与者"
+        ordering = ["step_run", "participant_order"]
+        unique_together = [("step_run", "participant_order")]
+
+
+class PipelineStepRunMetricsGroup(models.Model):
+    """步骤 4 指标：小组层面，一条/step_run。"""
+    step_run = models.OneToOneField(
+        PipelineStepRun,
+        on_delete=models.CASCADE,
+        db_column="step_run_id",
+        related_name="metrics_group",
+    )
+    total_utterances = models.PositiveIntegerField(default=0, db_column="total_utterances")
+    total_labeled = models.PositiveIntegerField(default=0, db_column="total_labeled")
+    entropy_raw = models.DecimalField(
+        max_digits=10, decimal_places=4, default=0, db_column="entropy_raw"
+    )
+    entropy_normalized = models.DecimalField(
+        max_digits=8, decimal_places=4, default=0, db_column="entropy_normalized"
+    )
+    label_counts = models.JSONField(default=dict, blank=True, db_column="label_counts")
+
+    class Meta:
+        db_table = "pipeline_step_run_metrics_group"
+        verbose_name = "步骤指标小组"
+        verbose_name_plural = "步骤指标小组"
+
+
+class PipelineStepRunEvalGroup(models.Model):
+    """步骤 5 评价：小组整体评价，一条/step_run。"""
+    step_run = models.OneToOneField(
+        PipelineStepRun,
+        on_delete=models.CASCADE,
+        db_column="step_run_id",
+        related_name="eval_group",
+    )
+    group_evaluation = models.TextField(blank=True, db_column="group_evaluation")
+
+    class Meta:
+        db_table = "pipeline_step_run_eval_group"
+        verbose_name = "步骤评价小组"
+        verbose_name_plural = "步骤评价小组"
+
+
+class PipelineStepRunEvalParticipant(models.Model):
+    """步骤 5 评价：每位参与者的评价与建议。"""
+    step_run = models.ForeignKey(
+        PipelineStepRun,
+        on_delete=models.CASCADE,
+        db_column="step_run_id",
+        related_name="eval_participants",
+    )
+    participant_order = models.PositiveIntegerField(db_column="participant_order")
+    speaker = models.CharField(max_length=128, blank=True, db_column="speaker")
+    student_id = models.CharField(max_length=64, blank=True, db_column="student_id")
+    evaluation = models.TextField(blank=True, db_column="evaluation")
+    suggestion = models.TextField(blank=True, db_column="suggestion")
+
+    class Meta:
+        db_table = "pipeline_step_run_eval_participants"
+        verbose_name = "步骤评价参与者"
+        verbose_name_plural = "步骤评价参与者"
+        ordering = ["step_run", "participant_order"]
+        unique_together = [("step_run", "participant_order")]
