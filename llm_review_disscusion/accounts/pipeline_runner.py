@@ -14,6 +14,7 @@ from django.utils import timezone
 from accounts.models import (
     PipelineTask,
     PipelineStepRun,
+    PipelineStepRunChunk,
     PIPELINE_STEP_TRANSCRIBE,
     PIPELINE_STEP_REFINE,
     PIPELINE_STEP_LABEL,
@@ -21,6 +22,37 @@ from accounts.models import (
     PIPELINE_STEP_EVALUATION,
 )
 from school.models import Student, StudentVoiceProfile
+
+
+def _parse_sse_line(line):
+    """解析 pyannote 流式响应的 SSE 行：每行为 'data: ' + JSON，与 scripts/test/pipeline 一致。"""
+    if not line:
+        return None
+    s = line.decode("utf-8").strip() if isinstance(line, bytes) else line.strip()
+    if not s.startswith("data: "):
+        return None
+    try:
+        return json.loads(s[6:].strip())
+    except (json.JSONDecodeError, ValueError):
+        return None
+
+
+def _merge_chunks_to_output(chunks):
+    """将流式块列表合并为单次 output 结构（与 views._merge_step_run_output 一致）。"""
+    merged = {}
+    utterances_acc = []
+    for p in chunks:
+        if not isinstance(p, dict):
+            continue
+        if "utterances" in p:
+            u = p.get("utterances") or []
+            if isinstance(u, list):
+                utterances_acc.extend(u)
+        else:
+            merged = dict(p)
+    if utterances_acc:
+        merged["utterances"] = utterances_acc
+    return merged
 
 logger = logging.getLogger(__name__)
 
@@ -61,7 +93,7 @@ def _get_speakers_for_task(task):
 
 
 def _run_step_transcribe(task, step_run, base_url):
-    """执行步骤 1：转录。需要音频文件 + speakers。"""
+    """执行步骤 1：转录。流式时与 pyannote scripts/test/pipeline 一致：SSE 解析，逐条写 chunk。"""
     if not task.audio:
         raise ValueError("任务无音频文件")
     speakers = _get_speakers_for_task(task)
@@ -69,19 +101,25 @@ def _run_step_transcribe(task, step_run, base_url):
         missing = set(task.student_ids or []) - {s["student_id"] for s in speakers}
         raise ValueError(f"以下学号无声纹，请先上传声纹：{', '.join(sorted(missing))}")
 
+    data = [("language", task.language or "zh")]
+    for s in speakers:
+        data.append(("student_id", s["student_id"]))
+        data.append(("name", s["name"]))
+        data.append(("embedding", json.dumps(s["embedding"], ensure_ascii=False)))
+    is_streaming = getattr(task, "is_streaming", False)
+    if is_streaming:
+        data.append(("stream", "true"))
+
     path = task.audio.path if hasattr(task.audio, "path") else None
     if path and Path(path).exists():
         with open(path, "rb") as f:
             files = {"audio": (task.audio_filename or "audio.wav", f, "audio/wav")}
-            data = [("language", task.language or "zh")]
-            for s in speakers:
-                data.append(("student_id", s["student_id"]))
-                data.append(("name", s["name"]))
-                data.append(("embedding", json.dumps(s["embedding"], ensure_ascii=False)))
             url = f"{base_url}/transcriptions"
-            r = requests.post(url, data=data, files=files, timeout=600)
+            if is_streaming:
+                r = requests.post(url, data=data, files=files, timeout=600, stream=True)
+            else:
+                r = requests.post(url, data=data, files=files, timeout=600)
     else:
-        # 无本地 path 时（如远程存储）读入内存
         task.audio.open("rb")
         try:
             audio_bytes = task.audio.read()
@@ -89,19 +127,50 @@ def _run_step_transcribe(task, step_run, base_url):
             task.audio.close()
         if not audio_bytes:
             raise ValueError("音频文件为空或无法读取")
-        data = [("language", task.language or "zh")]
-        for s in speakers:
-            data.append(("student_id", s["student_id"]))
-            data.append(("name", s["name"]))
-            data.append(("embedding", json.dumps(s["embedding"], ensure_ascii=False)))
         url = f"{base_url}/transcriptions"
-        r = requests.post(
-            url,
-            data=data,
-            files={"audio": (task.audio_filename or "audio.wav", audio_bytes, "audio/wav")},
-            timeout=600,
-        )
+        if is_streaming:
+            r = requests.post(
+                url,
+                data=data,
+                files={"audio": (task.audio_filename or "audio.wav", audio_bytes, "audio/wav")},
+                timeout=600,
+                stream=True,
+            )
+        else:
+            r = requests.post(
+                url,
+                data=data,
+                files={"audio": (task.audio_filename or "audio.wav", audio_bytes, "audio/wav")},
+                timeout=600,
+            )
     r.raise_for_status()
+
+    if is_streaming:
+        out_utterances = []
+        chunk_order = 0
+        for line in r.iter_lines():
+            obj = _parse_sse_line(line)
+            if obj is None:
+                continue
+            if obj.get("status") == "done":
+                continue
+            if obj.get("type") == "raw":
+                continue
+            if obj.get("type") == "refined":
+                u = {k: v for k, v in obj.items() if k != "type"}
+                out_utterances.append(u)
+                PipelineStepRunChunk.objects.create(
+                    step_run=step_run, chunk_order=chunk_order, payload={"utterances": [u]}
+                )
+                chunk_order += 1
+                continue
+            out_utterances.append(obj)
+            PipelineStepRunChunk.objects.create(
+                step_run=step_run, chunk_order=chunk_order, payload={"utterances": [obj]}
+            )
+            chunk_order += 1
+        return {"utterances": out_utterances}
+
     utterances = r.json().get("utterances", [])
     return {"utterances": utterances}
 
@@ -112,13 +181,14 @@ def _run_step_refine(task, step_run, prev_output, base_url):
     if not utterances:
         raise ValueError("上一步无 utterances")
     url = f"{base_url}/refinements"
+    is_streaming = getattr(task, "is_streaming", False)
     body = {
         "utterances": utterances,
         "infer_speakers": True,
         "merge": True,
         "correct_text": True,
         "context_size": 5,
-        "stream": False,
+        "stream": is_streaming,
     }
     speakers = _get_speakers_for_task(task)
     if speakers:
@@ -126,6 +196,29 @@ def _run_step_refine(task, step_run, prev_output, base_url):
             {"speaker": s["name"] or s["student_id"], "student_id": s["student_id"]}
             for s in speakers
         ]
+    if is_streaming:
+        r = requests.post(url, json=body, timeout=600, stream=True)
+        r.raise_for_status()
+        out_utterances = []
+        chunk_order = 0
+        for line in r.iter_lines():
+            obj = _parse_sse_line(line)
+            if obj is None:
+                continue
+            if obj.get("stage") == "error":
+                raise RuntimeError(obj.get("detail", "refine error"))
+            if obj.get("stage") == "utterance":
+                u = obj.get("utterance")
+                if u is not None:
+                    out_utterances.append(u)
+                    PipelineStepRunChunk.objects.create(
+                        step_run=step_run, chunk_order=chunk_order, payload={"utterances": [u]}
+                    )
+                    chunk_order += 1
+            if obj.get("stage") == "done" and "utterances" in obj:
+                out_utterances = obj["utterances"]
+                break
+        return {"utterances": out_utterances}
     r = requests.post(url, json=body, timeout=600)
     r.raise_for_status()
     out = r.json().get("utterances", [])
@@ -133,12 +226,46 @@ def _run_step_refine(task, step_run, prev_output, base_url):
 
 
 def _run_step_label(task, step_run, prev_output, base_url):
-    """步骤 3：标注。"""
+    """步骤 3：标注。流式时按行写 chunk，最后合并返回。"""
     utterances = prev_output.get("utterances", []) if isinstance(prev_output, dict) else []
     if not utterances:
         raise ValueError("上一步无 utterances")
     url = f"{base_url}/labels"
     payload = [{"text": u.get("text", ""), "speaker": u.get("speaker", "")} for u in utterances]
+    is_streaming = getattr(task, "is_streaming", False)
+    if is_streaming:
+        r = requests.post(
+            url,
+            json={"utterances": payload, "context_window": 3, "stream": True},
+            timeout=300,
+            stream=True,
+        )
+        r.raise_for_status()
+        result_list = []
+        chunk_order = 0
+        for line in r.iter_lines():
+            obj = _parse_sse_line(line)
+            if obj is None:
+                continue
+            if obj.get("done"):
+                break
+            if "error" in obj:
+                raise RuntimeError(obj.get("error", "label error"))
+            if "utterance" in obj:
+                u = obj["utterance"]
+                result_list.append(u)
+                PipelineStepRunChunk.objects.create(
+                    step_run=step_run, chunk_order=chunk_order, payload={"utterances": [u]}
+                )
+                chunk_order += 1
+        result = []
+        for i, u in enumerate(utterances):
+            m = dict(u)
+            if i < len(result_list) and isinstance(result_list[i], dict):
+                m["label"] = result_list[i].get("label")
+                m["reason"] = result_list[i].get("reason")
+            result.append(m)
+        return {"utterances": result}
     r = requests.post(
         url,
         json={"utterances": payload, "context_window": 3, "stream": False},

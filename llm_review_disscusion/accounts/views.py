@@ -11,8 +11,14 @@ from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 from rest_framework import status
 
-from accounts.models import User, PipelineTask, PipelineStepRun
+from django.db.models import Prefetch
+from accounts.models import User, PipelineTask, PipelineStepRun, PipelineStepRunChunk
 from accounts.pipeline_runner import start_pipeline_thread
+
+STEP_RUNS_PREFETCH = Prefetch(
+    "chunks",
+    queryset=PipelineStepRunChunk.objects.order_by("chunk_order"),
+)
 from school.models import Student, StudentVoiceProfile, ClassTeacher, Teacher
 from discussions.models import Discussion
 
@@ -377,12 +383,41 @@ def _serialize_pipeline_task(task):
     return data
 
 
+def _merge_step_run_output(step_run):
+    """流式步骤：从 chunks 按序合并为 output；非流式或无 chunks 时直接返回 step_run.output。"""
+    try:
+        chunk_list = list(step_run.chunks.all())
+    except Exception:
+        chunk_list = []
+    if not chunk_list:
+        return step_run.output
+    chunks = [c.payload for c in sorted(chunk_list, key=lambda c: c.chunk_order)]
+    if not chunks:
+        return step_run.output
+    # 合并：utterances 类步骤把各块的 utterances 拼成一条列表；其他取最后一块或浅合并
+    merged = {}
+    utterances_acc = []
+    for p in chunks:
+        if not isinstance(p, dict):
+            continue
+        if "utterances" in p:
+            u = p.get("utterances") or []
+            if isinstance(u, list):
+                utterances_acc.extend(u)
+        else:
+            merged = dict(p)
+    if utterances_acc:
+        merged["utterances"] = utterances_acc
+    return merged if merged else step_run.output
+
+
 def _serialize_step_run(step_run):
-    """将 PipelineStepRun 转为 API 响应用字典。"""
+    """将 PipelineStepRun 转为 API 响应用字典；有 chunks 时合并为 output 供前端实时展示。"""
+    output = _merge_step_run_output(step_run)
     return {
         'step_order': step_run.step_order,
         'status': step_run.status,
-        'output': step_run.output,
+        'output': output,
         'error_message': step_run.error_message or '',
         'started_at': step_run.started_at.isoformat() if step_run.started_at else None,
         'finished_at': step_run.finished_at.isoformat() if step_run.finished_at else None,
@@ -408,7 +443,7 @@ class PipelineTaskListCreateView(APIView):
         })
 
     def post(self, request):
-        task = PipelineTask.objects.create(owner=request.user, status='draft')
+        task = PipelineTask.objects.create(owner=request.user, status='draft', is_streaming=False)
         try:
             me = Student.objects.get(student_id=request.user.username)
             uf = []
@@ -437,7 +472,7 @@ class PipelineTaskDetailUpdateView(APIView):
         except PipelineTask.DoesNotExist:
             return Response({'error': '任务不存在或无权查看'}, status=status.HTTP_404_NOT_FOUND)
         data = _serialize_pipeline_task(task)
-        data['step_runs'] = [_serialize_step_run(s) for s in task.step_runs.all().order_by('step_order')]
+        data['step_runs'] = [_serialize_step_run(s) for s in task.step_runs.prefetch_related(STEP_RUNS_PREFETCH).order_by('step_order')]
         return Response(data)
 
     def patch(self, request, task_id):
@@ -488,6 +523,9 @@ class PipelineTaskDetailUpdateView(APIView):
             else:
                 task.school_class_id = sid
             update_fields.append('school_class_id')
+        if 'is_streaming' in data:
+            task.is_streaming = str(data['is_streaming']).lower() in ('true', '1', 'yes')
+            update_fields.append('is_streaming')
         if 'discussion_id' in data:
             did = (data.get('discussion_id') or '').strip()
             ts = (str(data.get('discussion_timestamp') or '')[:20]).strip()
@@ -518,7 +556,7 @@ class PipelineTaskDetailUpdateView(APIView):
         if update_fields:
             task.save(update_fields=set(update_fields))
         data = _serialize_pipeline_task(task)
-        data['step_runs'] = [_serialize_step_run(s) for s in task.step_runs.all().order_by('step_order')]
+        data['step_runs'] = [_serialize_step_run(s) for s in task.step_runs.prefetch_related(STEP_RUNS_PREFETCH).order_by('step_order')]
         return Response(data)
 
     def delete(self, request, task_id):
@@ -561,7 +599,12 @@ class PipelineTaskStartView(APIView):
 
         if task.status == 'draft':
             task.status = 'pending'
-            task.save(update_fields=['status', 'updated_at'])
+            uf = ['status', 'updated_at']
+            raw = (request.data or {}).get('is_streaming')
+            if raw is not None:
+                task.is_streaming = str(raw).lower() in ('true', '1', 'yes')
+                uf.append('is_streaming')
+            task.save(update_fields=uf)
         started = start_pipeline_thread(str(task.id))
         task.refresh_from_db()
         return Response(

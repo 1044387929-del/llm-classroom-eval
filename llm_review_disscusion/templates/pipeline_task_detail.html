@@ -49,13 +49,19 @@
                 <label>教师工号</label>
                 <select id="fieldTeacherId"><option value="">选填</option></select>
             </div>
+            <div class="form-row form-row-checkbox">
+                <label class="checkbox-label">
+                    <input type="checkbox" id="fieldIsStreaming" value="1">
+                    <span>流式执行（可在详情页实时查看每步结果，选定后不可更改）</span>
+                </label>
+            </div>
             <div class="form-actions">
                 <button type="button" id="btnSave" class="btn-secondary">保存</button>
                 <button type="button" id="btnStart" class="btn-primary">开始执行</button>
             </div>
         </div>
         <div id="runningPanel" style="display: none;">
-            <p class="pipeline-status-line">状态：<strong id="statusText"></strong>，当前步骤 <span id="currentStepText"></span>/5</p>
+            <p class="pipeline-status-line">状态：<strong id="statusText"></strong>，当前步骤 <span id="currentStepText"></span>/5 <span id="streamingBadge" class="streaming-badge" style="display: none;">流式</span></p>
             <button type="button" id="btnResume" class="btn-secondary" style="display: none;">断点续跑</button>
             <div id="stepRuns" class="step-runs"></div>
         </div>
@@ -100,6 +106,8 @@
     var currentStepText = document.getElementById('currentStepText');
     var btnResume = document.getElementById('btnResume');
     var btnDeleteTask = document.getElementById('btnDeleteTask');
+    var fieldIsStreaming = document.getElementById('fieldIsStreaming');
+    var streamingBadge = document.getElementById('streamingBadge');
     var stepRuns = document.getElementById('stepRuns');
 
     function escapeHtml(s) {
@@ -157,6 +165,7 @@
                 loadOptions(function () {
                     fieldSubject.value = data.subject || '';
                     fieldTeacherId.value = data.teacher_id || '';
+                    if (fieldIsStreaming) fieldIsStreaming.checked = !!data.is_streaming;
                     if (data.discussion_id && data.discussion_timestamp) {
                         fieldDiscussionId.value = data.discussion_id;
                         fieldDiscussionTimestamp.value = data.discussion_timestamp;
@@ -171,11 +180,13 @@
                 runningPanel.style.display = 'block';
                 statusText.textContent = statusLabel(data.status);
                 currentStepText.textContent = data.current_step || '0';
+                if (streamingBadge) streamingBadge.style.display = data.is_streaming ? 'inline' : 'none';
                 if (data.status === 'running') btnResume.style.display = 'inline-block';
                 renderStepRuns(data.step_runs || []);
                 if (data.status === 'running' || data.status === 'pending') {
                     if (window._pollTimer) clearInterval(window._pollTimer);
-                    window._pollTimer = setInterval(loadTask, 5000);
+                    var pollMs = data.is_streaming ? 2000 : 5000;
+                    window._pollTimer = setInterval(loadTask, pollMs);
                 } else if (window._pollTimer) {
                     clearInterval(window._pollTimer);
                     window._pollTimer = null;
@@ -280,26 +291,32 @@
         return map[st] || st;
     }
 
-    function renderStepOutput(stepOrder, output) {
+    function utteranceItemHtml(u, addStreamIn) {
+        var speaker = escapeHtml(u.speaker || '—');
+        var text = escapeHtml(u.text || '');
+        var label = u.label != null ? escapeHtml(String(u.label)) : '';
+        var reason = u.reason != null ? escapeHtml(String(u.reason)) : '';
+        var html = '<div class="utterance-item' + (addStreamIn ? ' stream-in' : '') + '">';
+        html += '<span class="utterance-speaker">' + speaker + '</span>';
+        html += '<span class="utterance-text">' + text + '</span>';
+        if (label || reason) {
+            html += '<div class="utterance-meta">';
+            if (label) html += '<span class="utterance-label">' + label + '</span>';
+            if (reason) html += '<span class="utterance-reason">' + reason + '</span>';
+            html += '</div>';
+        }
+        html += '</div>';
+        return html;
+    }
+
+    function renderStepOutput(stepOrder, output, newFromIndex) {
         if (output == null) return '<p class="step-result-empty">暂无输出</p>';
         var utterances = output.utterances;
         if (Array.isArray(utterances) && utterances.length > 0) {
             var html = '<div class="step-result-utterances">';
             utterances.forEach(function (u, i) {
-                var speaker = escapeHtml(u.speaker || '—');
-                var text = escapeHtml(u.text || '');
-                var label = u.label != null ? escapeHtml(String(u.label)) : '';
-                var reason = u.reason != null ? escapeHtml(String(u.reason)) : '';
-                html += '<div class="utterance-item">';
-                html += '<span class="utterance-speaker">' + speaker + '</span>';
-                html += '<span class="utterance-text">' + text + '</span>';
-                if (label || reason) {
-                    html += '<div class="utterance-meta">';
-                    if (label) html += '<span class="utterance-label">' + label + '</span>';
-                    if (reason) html += '<span class="utterance-reason">' + reason + '</span>';
-                    html += '</div>';
-                }
-                html += '</div>';
+                var isNew = typeof newFromIndex === 'number' && newFromIndex > 0 && i >= newFromIndex;
+                html += utteranceItemHtml(u, isNew);
             });
             html += '</div>';
             return html;
@@ -314,24 +331,72 @@
 
     function renderStepRuns(runs) {
         var stepNames = { 1: '转录', 2: '精修', 3: '标注', 4: '指标', 5: '评价' };
+        window._prevStepUtteranceCount = window._prevStepUtteranceCount || {};
         if (!runs || runs.length === 0) {
             stepRuns.innerHTML = '<p class="step-runs-empty">暂无步骤记录</p>';
             return;
         }
+        var existingContainer = stepRuns.querySelector('.step-cards');
+        var existingCards = existingContainer ? existingContainer.querySelectorAll('.step-card[data-step-order]') : [];
+        var canIncremental = existingContainer && existingCards.length === runs.length;
+
+        if (canIncremental) {
+            for (var i = 0; i < runs.length; i++) {
+                var s = runs[i];
+                var card = existingContainer.querySelector('.step-card[data-step-order="' + s.step_order + '"]');
+                if (!card) { canIncremental = false; break; }
+                var statusEl = card.querySelector('.step-card-status');
+                var bodyEl = card.querySelector('.step-card-body');
+                if (statusEl) {
+                    statusEl.className = 'step-card-status step-status-' + s.status;
+                    statusEl.textContent = stepStatusLabel(s.status);
+                }
+                card.classList.toggle('step-card-failed', s.status === 'failed');
+                var utteranceCount = (s.output && s.output.utterances) ? s.output.utterances.length : 0;
+                if (s.error_message) {
+                    bodyEl.innerHTML = '<div class="step-result-error">' + escapeHtml(s.error_message) + '</div>' +
+                        (s.output && s.output.utterances && s.output.utterances.length ? renderStepOutput(s.step_order, s.output, 0) : '');
+                } else if (s.output && s.output.utterances && s.output.utterances.length > 0) {
+                    var container = bodyEl.querySelector('.step-result-utterances');
+                    if (container) {
+                        var currentCount = container.querySelectorAll('.utterance-item').length;
+                        if (utteranceCount > currentCount) {
+                            for (var j = currentCount; j < utteranceCount; j++) {
+                                container.insertAdjacentHTML('beforeend', utteranceItemHtml(s.output.utterances[j], true));
+                            }
+                            container.scrollTop = container.scrollHeight;
+                        }
+                    } else {
+                        bodyEl.innerHTML = renderStepOutput(s.step_order, s.output, 0);
+                    }
+                } else if (s.output != null) {
+                    bodyEl.innerHTML = renderStepOutput(s.step_order, s.output, 0);
+                } else {
+                    bodyEl.innerHTML = '<p class="step-result-empty">' + (s.status === 'running' ? '执行中…' : s.status === 'pending' ? '待执行' : '暂无输出') + '</p>';
+                }
+                window._prevStepUtteranceCount[s.step_order] = utteranceCount;
+            }
+            if (canIncremental) return;
+        }
+
         var container = document.createElement('div');
         container.className = 'step-cards';
         runs.forEach(function (s, idx) {
-            var card = document.createElement('div');
-            card.className = 'step-card' + (s.status === 'failed' ? ' step-card-failed' : '');
+            var prevLen = window._prevStepUtteranceCount[s.step_order] || 0;
             var bodyHtml = '';
             if (s.error_message) {
                 bodyHtml += '<div class="step-result-error">' + escapeHtml(s.error_message) + '</div>';
             }
             if (s.output != null) {
-                bodyHtml += renderStepOutput(s.step_order, s.output);
+                bodyHtml += renderStepOutput(s.step_order, s.output, prevLen);
             } else if (!s.error_message) {
                 bodyHtml = '<p class="step-result-empty">' + (s.status === 'running' ? '执行中…' : s.status === 'pending' ? '待执行' : '暂无输出') + '</p>';
             }
+            var utteranceCount = (s.output && s.output.utterances) ? s.output.utterances.length : 0;
+            window._prevStepUtteranceCount[s.step_order] = utteranceCount;
+            var card = document.createElement('div');
+            card.className = 'step-card' + (s.status === 'failed' ? ' step-card-failed' : '');
+            card.setAttribute('data-step-order', String(s.step_order));
             card.innerHTML =
                 '<div class="step-card-header" role="button" tabindex="0" aria-expanded="false" data-step-index="' + idx + '">' +
                 '  <span class="step-card-title">' + (stepNames[s.step_order] || '步骤' + s.step_order) + '</span>' +
@@ -346,11 +411,13 @@
         stepRuns.querySelectorAll('.step-card-header').forEach(function (h) {
             h.addEventListener('click', function () {
                 var card = this.closest('.step-card');
-                var body = card.querySelector('.step-card-body');
                 var open = this.getAttribute('aria-expanded') === 'true';
                 this.setAttribute('aria-expanded', !open);
                 card.classList.toggle('step-card-open', !open);
             });
+        });
+        stepRuns.querySelectorAll('.step-result-utterances').forEach(function (el) {
+            if (el.querySelector('.stream-in')) el.scrollTop = el.scrollHeight;
         });
     }
 
@@ -378,6 +445,7 @@
             fd.append('discussion_id', fieldDiscussionId.value || '');
             fd.append('discussion_timestamp', fieldDiscussionTimestamp.value || '');
             fd.append('teacher_id', fieldTeacherId.value || '');
+            fd.append('is_streaming', fieldIsStreaming && fieldIsStreaming.checked ? 'true' : 'false');
             btnSave.disabled = true;
             fetch('/api/pipeline/tasks/' + taskId + '/', {
                 method: 'PATCH',
@@ -417,6 +485,7 @@
             fd.append('discussion_id', fieldDiscussionId.value || '');
             fd.append('discussion_timestamp', fieldDiscussionTimestamp.value || '');
             fd.append('teacher_id', fieldTeacherId.value || '');
+            fd.append('is_streaming', fieldIsStreaming && fieldIsStreaming.checked ? 'true' : 'false');
             fetch('/api/pipeline/tasks/' + taskId + '/', {
                 method: 'PATCH',
                 headers: { 'Authorization': 'JWT ' + accessToken },

@@ -73,6 +73,11 @@ class PipelineTask(models.Model):
         default="draft",
         db_column="status",
     )
+    is_streaming = models.BooleanField(
+        default=False,
+        db_column="is_streaming",
+        help_text="是否流式执行；仅草稿时可设置，开始后不可更改，便于详情页实时查看每步结果",
+    )
     current_step = models.PositiveSmallIntegerField(
         default=0,
         db_column="current_step",
@@ -181,3 +186,25 @@ class PipelineStepRun(models.Model):
         verbose_name_plural = "流水线步骤"
         ordering = ["task", "step_order"]
         unique_together = [("task", "step_order")]
+
+
+class PipelineStepRunChunk(models.Model):
+    """流式步骤的增量输出：按 chunk_order 追加存储，便于边收边写、详情页实时拉取，无需整块 JSON 读改写。"""
+    step_run = models.ForeignKey(
+        PipelineStepRun,
+        on_delete=models.CASCADE,
+        db_column="step_run_id",
+        related_name="chunks",
+    )
+    chunk_order = models.PositiveIntegerField(db_column="chunk_order", help_text="块序号，从 0 递增")
+    payload = models.JSONField(
+        db_column="payload",
+        help_text="本块数据，如 {\"utterances\": [单条或若干条]} 或指标/评价片段",
+    )
+
+    class Meta:
+        db_table = "pipeline_step_run_chunks"
+        verbose_name = "流水线步骤流式块"
+        verbose_name_plural = "流水线步骤流式块"
+        ordering = ["step_run", "chunk_order"]
+        unique_together = [("step_run", "chunk_order")]
