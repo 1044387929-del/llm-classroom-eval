@@ -30,6 +30,10 @@ from accounts.views import (
     RefineTranscriptionAPIView,
     SaveJobRefinedAPIView,
     RefineAndSaveJobAPIView,
+    PipelineRunCreateView,
+    PipelineRunDetailView,
+    PipelineRunPauseView,
+    PipelineRunStepExecuteView,
 )
 
 urlpatterns = [
@@ -45,6 +49,10 @@ urlpatterns = [
     path('api/transcribe/jobs/<uuid:job_id>/', TranscriptionJobDetailView.as_view(), name='transcribe-job-detail'),
     path('api/transcribe/jobs/<uuid:job_id>/refined/', SaveJobRefinedAPIView.as_view(), name='transcribe-job-save-refined'),
     path('api/transcribe/jobs/<uuid:job_id>/refine-and-save/', RefineAndSaveJobAPIView.as_view(), name='transcribe-job-refine-and-save'),
+    path('api/transcribe/jobs/<uuid:job_id>/pipeline/', PipelineRunCreateView.as_view(), name='pipeline-run-create'),
+    path('api/transcribe/pipeline/<uuid:run_id>/', PipelineRunDetailView.as_view(), name='pipeline-run-detail'),
+    path('api/transcribe/pipeline/<uuid:run_id>/pause/', PipelineRunPauseView.as_view(), name='pipeline-run-pause'),  # PATCH 暂停
+    path('api/transcribe/pipeline/<uuid:run_id>/step/<int:step_order>/run/', PipelineRunStepExecuteView.as_view(), name='pipeline-run-step-execute'),
     path('api/transcribe/refine/', RefineTranscriptionAPIView.as_view(), name='transcribe-refine'),
     path('api/discussions/', include('discussions.urls')),
     path('api-auth/', include('rest_framework.urls')),

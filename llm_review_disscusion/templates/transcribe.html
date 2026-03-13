@@ -146,6 +146,72 @@
         refinedSection.style.display = 'block';
     }
 
+    // 创建流水线并依次执行精修→标注→指标→评价
+    function runFullPipeline(jobId) {
+        if (!jobId) return;
+        fetch('/api/transcribe/jobs/' + jobId + '/pipeline/', {
+            method: 'POST',
+            headers: {
+                'Authorization': 'JWT ' + accessToken,
+                'Content-Type': 'application/json'
+            },
+            credentials: 'same-origin',
+            body: JSON.stringify({})
+        })
+        .then(function (r) {
+            if (r.status === 401) { window.location.href = '/login/'; return; }
+            return r.json().then(function (data) { return { status: r.status, data: data }; });
+        })
+        .then(function (out) {
+            if (!out || out.status >= 400 || !out.data || !out.data.id) {
+                if (typeof showToast === 'function') showToast('创建流水线失败', 'error');
+                return;
+            }
+            var runId = out.data.id;
+            var steps = [2, 3, 4, 5]; // 1 为转录步，这里从精修开始
+            function runStepAt(idx) {
+                if (idx >= steps.length) {
+                    if (typeof showToast === 'function') showToast('流水线执行完成', 'success');
+                    return;
+                }
+                var stepOrder = steps[idx];
+                fetch('/api/transcribe/pipeline/' + runId + '/step/' + stepOrder + '/run/', {
+                    method: 'POST',
+                    headers: {
+                        'Authorization': 'JWT ' + accessToken,
+                        'Content-Type': 'application/json'
+                    },
+                    credentials: 'same-origin',
+                    body: JSON.stringify({})
+                })
+                .then(function (r) {
+                    if (r.status === 401) { window.location.href = '/login/'; return; }
+                    return r.json().then(function (data) { return { status: r.status, data: data }; });
+                })
+                .then(function (res) {
+                    if (!res) return;
+                    if (res.status >= 400) {
+                        if (typeof showToast === 'function') {
+                            var msg = (res.data && res.data.error) ? res.data.error : ('步骤 ' + stepOrder + ' 执行失败');
+                            showToast(msg, 'error');
+                        }
+                        return;
+                    }
+                    runStepAt(idx + 1);
+                })
+                .catch(function () {
+                    if (typeof showToast === 'function') {
+                        showToast('步骤 ' + stepOrder + ' 执行失败', 'error');
+                    }
+                });
+            }
+            runStepAt(0);
+        })
+        .catch(function () {
+            if (typeof showToast === 'function') showToast('创建流水线失败', 'error');
+        });
+    }
+
     function fetchRefine(utterances) {
         if (!utterances || !utterances.length) return;
         refinedSection.style.display = 'block';
@@ -210,6 +276,8 @@
                 var rawUtterances = data.utterances || [];
                 renderUtterances(rawUtterances);
                 if (rawUtterances.length) fetchRefine(rawUtterances);
+                // 后台按流水线跑完精修→标注→指标→评价
+                runFullPipeline(jobId);
                 return;
             }
             if (status === 'cancelled') {

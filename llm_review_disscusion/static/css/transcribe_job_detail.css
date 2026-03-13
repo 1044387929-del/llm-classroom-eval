@@ -1,22 +1,26 @@
-/* 转录任务详情页：左侧版本树 + 右侧双栏 */
+/* 转录任务详情页：左侧版本树 + 右侧双栏，铺满、字体加大 */
+.page-transcribe-job-detail .site-main {
+    max-width: none;
+}
 .page-transcribe-job-detail .detail-wrapper {
-    max-width: 1400px;
+    max-width: 100%;
     margin: 0 auto;
-    padding: 32px 24px 48px;
+    padding: 24px 20px 48px;
+    box-sizing: border-box;
 }
 .page-transcribe-job-detail .detail-header {
-    margin-bottom: 24px;
+    margin-bottom: 20px;
 }
 .page-transcribe-job-detail .detail-header h1 {
-    font-size: 24px;
+    font-size: 28px;
     font-weight: 700;
     color: #0f172a;
     margin: 0 0 8px;
 }
 .page-transcribe-job-detail .detail-back {
-    font-size: 14px;
+    font-size: 16px;
     color: #64748b;
-    margin-bottom: 24px;
+    margin-bottom: 20px;
     display: inline-block;
 }
 .page-transcribe-job-detail .detail-back:hover { color: #2563eb; }
@@ -25,18 +29,18 @@
     padding: 48px 24px;
     text-align: center;
     color: #64748b;
-    font-size: 15px;
+    font-size: 17px;
 }
 .page-transcribe-job-detail .detail-error { color: #dc2626; }
 
 /* 状态栏：转录进行中 / 精修中 */
 .page-transcribe-job-detail .detail-status-bar {
-    padding: 10px 16px;
-    margin-bottom: 16px;
+    padding: 12px 18px;
+    margin-bottom: 18px;
     background: #eff6ff;
     border: 1px solid #bfdbfe;
     border-radius: 10px;
-    font-size: 14px;
+    font-size: 16px;
     color: #1e40af;
     display: flex;
     align-items: center;
@@ -51,39 +55,52 @@
     animation: version-node-pulse 1.2s ease-in-out infinite;
 }
 
-/* 主布局：左侧树 + 右侧双栏 */
+/* 主布局：左侧树 + 右侧双栏，铺满宽度 */
 .page-transcribe-job-detail .detail-layout {
     display: flex;
-    gap: 24px;
+    gap: 20px;
     align-items: flex-start;
 }
 .page-transcribe-job-detail .detail-tree-wrap {
     flex-shrink: 0;
-    width: 180px;
+    width: 200px;
     background: #fff;
     border-radius: 16px;
     box-shadow: 0 1px 3px rgba(0,0,0,0.06), 0 4px 12px rgba(0,0,0,0.04);
     border: 1px solid #e2e8f0;
-    padding: 16px;
+    padding: 18px;
 }
 .page-transcribe-job-detail .detail-tree-title {
-    font-size: 14px;
+    font-size: 17px;
     font-weight: 600;
     color: #0f172a;
-    margin: 0 0 12px;
-    padding-bottom: 8px;
+    margin: 0 0 14px;
+    padding-bottom: 10px;
     border-bottom: 1px solid #f1f5f9;
 }
+/* 版本树：左侧竖线 + 每层横线表示父子关系 */
 .page-transcribe-job-detail .version-tree {
     list-style: none;
     margin: 0;
     padding: 0;
+    position: relative;
+    padding-left: 8px;
+}
+.page-transcribe-job-detail .version-tree::before {
+    content: '';
+    position: absolute;
+    left: 0;
+    top: 0;
+    bottom: 0;
+    width: 2px;
+    background: #cbd5e1;
+    border-radius: 1px;
 }
 .page-transcribe-job-detail .version-node {
-    padding: 8px 10px;
-    margin-bottom: 4px;
+    padding: 10px 12px;
+    margin-bottom: 6px;
     border-radius: 8px;
-    font-size: 13px;
+    font-size: 15px;
     color: #475569;
     cursor: pointer;
     position: relative;
@@ -98,6 +115,19 @@
     color: #2563eb;
     font-weight: 500;
 }
+/* 横线：从左侧竖线连到当前节点圆点 */
+.page-transcribe-job-detail .version-node::after {
+    content: '';
+    position: absolute;
+    left: 0;
+    top: 50%;
+    margin-top: -1px;
+    width: calc(28px + var(--tree-layer, 0) * 18px);
+    height: 2px;
+    background: #cbd5e1;
+    border-radius: 1px;
+    pointer-events: none;
+}
 .page-transcribe-job-detail .version-node::before {
     content: '';
     position: absolute;
@@ -108,6 +138,7 @@
     height: 6px;
     border-radius: 50%;
     background: currentColor;
+    z-index: 1;
 }
 .page-transcribe-job-detail .version-node[data-layer="0"]::before { background: #2563eb; }
 .page-transcribe-job-detail .version-node[data-layer="1"]::before { background: #059669; }
@@ -129,7 +160,7 @@
     flex: 1;
     min-width: 0;
     display: flex;
-    gap: 24px;
+    gap: 20px;
 }
 .page-transcribe-job-detail .detail-col {
     flex: 1;
@@ -144,19 +175,19 @@
     margin-bottom: 24px;
 }
 .page-transcribe-job-detail .detail-card h2 {
-    font-size: 16px;
+    font-size: 20px;
     font-weight: 600;
     color: #0f172a;
-    margin: 0 0 16px;
+    margin: 0 0 18px;
     padding-bottom: 12px;
     border-bottom: 1px solid #f1f5f9;
 }
 .page-transcribe-job-detail .detail-refine-actions {
-    margin-bottom: 12px;
+    margin-bottom: 14px;
 }
 .page-transcribe-job-detail .btn-refine {
-    padding: 8px 16px;
-    font-size: 13px;
+    padding: 10px 20px;
+    font-size: 15px;
     font-weight: 500;
     color: #2563eb;
     background: #eff6ff;
@@ -166,32 +197,32 @@
 }
 .page-transcribe-job-detail .btn-refine:hover { background: #dbeafe; }
 .page-transcribe-job-detail .refined-loading,
-.page-transcribe-job-detail .refined-error { font-size: 14px; padding: 8px 0; }
+.page-transcribe-job-detail .refined-error { font-size: 16px; padding: 10px 0; }
 .page-transcribe-job-detail .refined-error { color: #dc2626; }
 
 .page-transcribe-job-detail .transcribe-utterances {
     list-style: none;
     margin: 0;
     padding: 0;
-    max-height: 420px;
+    max-height: 55vh;
     overflow-y: auto;
 }
 .page-transcribe-job-detail .transcribe-utterances li {
-    padding: 12px 14px;
-    margin-bottom: 8px;
+    padding: 16px 18px;
+    margin-bottom: 10px;
     background: #f8fafc;
-    border-radius: 10px;
-    border-left: 3px solid #2563eb;
-    font-size: 14px;
+    border-radius: 12px;
+    border-left: 4px solid #2563eb;
+    font-size: 17px;
     display: flex;
     align-items: flex-start;
-    gap: 12px;
+    gap: 14px;
 }
 .page-transcribe-job-detail .transcribe-utterances .utt-avatar,
 .page-transcribe-job-detail .transcribe-utterances .utt-avatar-placeholder {
     flex-shrink: 0;
-    width: 36px;
-    height: 36px;
+    width: 44px;
+    height: 44px;
     border-radius: 50%;
     object-fit: cover;
 }
@@ -199,13 +230,136 @@
 .page-transcribe-job-detail .transcribe-utterances .utt-body { flex: 1; min-width: 0; }
 .page-transcribe-job-detail .transcribe-utterances .utt-meta {
     color: #64748b;
-    font-size: 12px;
-    margin-bottom: 4px;
+    font-size: 14px;
+    margin-bottom: 6px;
 }
-.page-transcribe-job-detail .transcribe-utterances .utt-text { color: #0f172a; line-height: 1.5; }
+.page-transcribe-job-detail .transcribe-utterances .utt-text {
+    color: #0f172a;
+    font-size: 17px;
+    line-height: 1.6;
+}
 
 @media (max-width: 900px) {
     .page-transcribe-job-detail .detail-layout { flex-direction: column; }
     .page-transcribe-job-detail .detail-tree-wrap { width: 100%; }
     .page-transcribe-job-detail .detail-main { flex-direction: column; }
+}
+
+/* ---------- 流水线样式 ---------- */
+.page-transcribe-job-detail .pipeline-panel {
+    margin-bottom: 24px;
+}
+.page-transcribe-job-detail .pipeline-panel-title {
+    font-size: 18px;
+    font-weight: 600;
+    color: #0f172a;
+    margin: 0 0 16px;
+}
+.page-transcribe-job-detail .pipeline-steps {
+    display: flex;
+    align-items: center;
+    gap: 0;
+    margin-bottom: 24px;
+    flex-wrap: wrap;
+}
+.page-transcribe-job-detail .pipeline-step {
+    display: flex;
+    align-items: center;
+    flex: 0 0 auto;
+}
+.page-transcribe-job-detail .pipeline-step-node {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    min-width: 100px;
+    padding: 14px 16px;
+    background: #fff;
+    border: 2px solid #e2e8f0;
+    border-radius: 12px;
+    cursor: pointer;
+    transition: border-color 0.2s, background 0.2s, box-shadow 0.2s;
+}
+.page-transcribe-job-detail .pipeline-step-node:hover {
+    border-color: #94a3b8;
+    background: #f8fafc;
+}
+.page-transcribe-job-detail .pipeline-step-node.active {
+    border-color: #2563eb;
+    background: #eff6ff;
+    box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.2);
+}
+.page-transcribe-job-detail .pipeline-step-node .step-name {
+    font-size: 15px;
+    font-weight: 600;
+    color: #0f172a;
+    margin-bottom: 6px;
+}
+.page-transcribe-job-detail .pipeline-step-node .step-status {
+    font-size: 12px;
+    padding: 2px 8px;
+    border-radius: 6px;
+    font-weight: 500;
+}
+.page-transcribe-job-detail .pipeline-step-node .step-summary {
+    font-size: 12px;
+    color: #64748b;
+    margin-top: 4px;
+    max-width: 120px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.page-transcribe-job-detail .pipeline-step--pending .step-status {
+    background: #f1f5f9;
+    color: #64748b;
+}
+.page-transcribe-job-detail .pipeline-step--running .step-status {
+    background: #dbeafe;
+    color: #1d4ed8;
+    animation: version-node-pulse 1.2s ease-in-out infinite;
+}
+.page-transcribe-job-detail .pipeline-step--success .step-status {
+    background: #d1fae5;
+    color: #047857;
+}
+.page-transcribe-job-detail .pipeline-step--failed .step-status {
+    background: #fee2e2;
+    color: #b91c1c;
+}
+.page-transcribe-job-detail .pipeline-connector {
+    width: 24px;
+    height: 2px;
+    background: #cbd5e1;
+    flex-shrink: 0;
+}
+.page-transcribe-job-detail .pipeline-connector.done {
+    background: #34d399;
+}
+.page-transcribe-job-detail .pipeline-content {
+    margin-top: 8px;
+}
+.page-transcribe-job-detail .pipeline-step-content-title {
+    font-size: 20px;
+    font-weight: 600;
+    color: #0f172a;
+    margin: 0 0 8px;
+    padding-bottom: 12px;
+    border-bottom: 1px solid #f1f5f9;
+}
+.page-transcribe-job-detail .pipeline-step-summary {
+    font-size: 15px;
+    color: #64748b;
+    margin: 0 0 16px;
+}
+.page-transcribe-job-detail .pipeline-step-body {
+    min-height: 120px;
+}
+.page-transcribe-job-detail .pipeline-step-body .transcribe-utterances {
+    max-height: 50vh;
+}
+@media (max-width: 700px) {
+    .page-transcribe-job-detail .pipeline-steps { flex-wrap: wrap; gap: 12px; }
+    .page-transcribe-job-detail .pipeline-connector { display: none; }
+    .page-transcribe-job-detail .pipeline-step-node { min-width: 80px; padding: 10px 12px; }
+    .page-transcribe-job-detail .pipeline-step-node .step-name { font-size: 14px; }
 }

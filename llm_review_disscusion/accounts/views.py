@@ -9,6 +9,7 @@ from pathlib import Path
 import requests
 from django.conf import settings
 from django.db.models import Max
+from django.utils import timezone
 from django.core.files.storage import default_storage
 from django.http import HttpResponse
 from django.template.loader import render_to_string
@@ -17,7 +18,18 @@ from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 from rest_framework import status
 
-from accounts.models import User, TranscriptionJob, TranscriptionUtterance
+from accounts.models import (
+    User,
+    TranscriptionJob,
+    TranscriptionUtterance,
+    PipelineRun,
+    PipelineRunStep,
+    PIPELINE_STEP_TRANSCRIBE,
+    PIPELINE_STEP_REFINE,
+    PIPELINE_STEP_LABEL,
+    PIPELINE_STEP_METRICS,
+    PIPELINE_STEP_EVALUATION,
+)
 from school.models import Student, StudentVoiceProfile
 
 logger = logging.getLogger(__name__)
@@ -47,10 +59,9 @@ def _job_result_for_response(job):
 
 
 def _build_version_nodes(job):
-    """从 TranscriptionUtterance 按 (layer, node_index) 组装版本树节点列表。"""
+    """从 TranscriptionUtterance 按 (layer, node_index) 组装版本树节点列表（兼容旧数据，无流水线时使用）。"""
     if not job or not hasattr(job, 'utterances'):
         return []
-    # 所有有数据的 (layer, node_index)，按 layer、node_index 排序
     rows = (
         job.utterances.values('layer', 'node_index')
         .distinct()
@@ -73,6 +84,28 @@ def _build_version_nodes(job):
             'utterances': utterances,
         })
     return nodes
+
+
+def _serialize_pipeline_run(run):
+    """流水线执行 + 步骤列表，供前端展示与操控。"""
+    if not run:
+        return None
+    steps = list(run.steps.order_by('step_order').values(
+        'step_order', 'step_type', 'status', 'output', 'error_message', 'started_at', 'finished_at'
+    ))
+    for s in steps:
+        if s.get('started_at'):
+            s['started_at'] = s['started_at'].isoformat()
+        if s.get('finished_at'):
+            s['finished_at'] = s['finished_at'].isoformat()
+    return {
+        'id': str(run.id),
+        'status': run.status,
+        'current_step_index': run.current_step_index,
+        'steps': steps,
+        'created_at': run.created_at.isoformat() if run.created_at else None,
+        'updated_at': run.updated_at.isoformat() if run.updated_at else None,
+    }
 
 
 def _persist_job_status(job_id, status, result=None, error=None):
@@ -710,7 +743,7 @@ class TranscriptionJobListView(APIView):
 
 
 class TranscriptionJobDetailView(APIView):
-    """GET /api/transcribe/jobs/<job_id>/ 当前用户某条转录任务详情（含 result、error）。"""
+    """GET /api/transcribe/jobs/<job_id>/ 当前用户某条转录任务详情。有流水线时返回 pipeline_run + steps，否则返回 version_nodes（兼容）。"""
     permission_classes = [IsAuthenticated]
 
     def get(self, request, job_id):
@@ -721,18 +754,26 @@ class TranscriptionJobDetailView(APIView):
         job_id_str = str(job.id)
         with _refine_in_progress_lock:
             refine_in_progress = list(_refine_in_progress.get(job_id_str, []))
-        return Response({
+        latest_run = job.pipeline_runs.order_by('-created_at').first()
+        payload = {
             'id': job_id_str,
             'status': job.status,
             'audio_filename': job.audio_filename or '',
             'student_ids': job.student_ids or [],
             'result': _job_result_for_response(job),
-            'version_nodes': _build_version_nodes(job),
-            'refine_in_progress': refine_in_progress,
             'error': job.error or '',
             'created_at': job.created_at.isoformat() if job.created_at else None,
             'updated_at': job.updated_at.isoformat() if job.updated_at else None,
-        })
+        }
+        if latest_run:
+            payload['pipeline_run'] = _serialize_pipeline_run(latest_run)
+            payload['version_nodes'] = []
+            payload['refine_in_progress'] = []
+        else:
+            payload['pipeline_run'] = None
+            payload['version_nodes'] = _build_version_nodes(job)
+            payload['refine_in_progress'] = refine_in_progress
+        return Response(payload)
 
 
 class RefineTranscriptionAPIView(APIView):
@@ -982,3 +1023,207 @@ class RefineAndSaveJobAPIView(APIView):
             },
             status=status.HTTP_202_ACCEPTED,
         )
+
+
+# ---------------------------------------------------------------------------
+# 流水线：创建、执行步骤、暂停
+# ---------------------------------------------------------------------------
+
+def _get_input_utterances_for_step(job, run, step_order):
+    """获取某步骤的输入 utterances（上一步输出或 job 的转录结果）。返回 list[dict] 或 None。"""
+    if step_order <= 1:
+        result = _job_result_for_response(job)
+        return (result.get('utterances') or None) if result else None
+    prev = run.steps.filter(step_order=step_order - 1).first()
+    if not prev or prev.status != 'success' or not prev.output:
+        return None
+    return prev.output.get('utterances') if isinstance(prev.output, dict) else None
+
+
+class PipelineRunCreateView(APIView):
+    """POST /api/transcribe/jobs/<job_id>/pipeline/ 为任务创建一条流水线执行（5 步均为 pending）。"""
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request, job_id):
+        try:
+            job = TranscriptionJob.objects.get(id=job_id, owner=request.user)
+        except TranscriptionJob.DoesNotExist:
+            return Response({'error': '任务不存在或无权操作'}, status=status.HTTP_404_NOT_FOUND)
+        run_id = uuid.uuid4()
+        run = PipelineRun.objects.create(id=run_id, job=job, status='pending', current_step_index=1)
+        for order, (step_type, _) in enumerate(
+            [
+                (PIPELINE_STEP_TRANSCRIBE, '转录'),
+                (PIPELINE_STEP_REFINE, '精修'),
+                (PIPELINE_STEP_LABEL, '标注'),
+                (PIPELINE_STEP_METRICS, '指标'),
+                (PIPELINE_STEP_EVALUATION, '评价'),
+            ],
+            start=1,
+        ):
+            PipelineRunStep.objects.create(run=run, step_type=step_type, step_order=order, status='pending')
+        return Response(
+            {'id': str(run.id), 'message': '流水线已创建', 'pipeline_run': _serialize_pipeline_run(run)},
+            status=status.HTTP_201_CREATED,
+        )
+
+
+class PipelineRunDetailView(APIView):
+    """GET /api/transcribe/pipeline/<run_id>/ 流水线执行详情（含步骤列表）。"""
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request, run_id):
+        try:
+            run = PipelineRun.objects.get(id=run_id, job__owner=request.user)
+        except PipelineRun.DoesNotExist:
+            return Response({'error': '流水线不存在或无权查看'}, status=status.HTTP_404_NOT_FOUND)
+        return Response(_serialize_pipeline_run(run))
+
+
+class PipelineRunPauseView(APIView):
+    """PATCH /api/transcribe/pipeline/<run_id>/ 暂停流水线（body: {"status": "paused"}）。"""
+    permission_classes = [IsAuthenticated]
+
+    def patch(self, request, run_id):
+        try:
+            run = PipelineRun.objects.get(id=run_id, job__owner=request.user)
+        except PipelineRun.DoesNotExist:
+            return Response({'error': '流水线不存在或无权操作'}, status=status.HTTP_404_NOT_FOUND)
+        new_status = (request.data or {}).get('status')
+        if new_status == 'paused':
+            run.status = 'paused'
+            run.save(update_fields=['status', 'updated_at'])
+            return Response(_serialize_pipeline_run(run))
+        return Response({'error': '仅支持 status=paused'}, status=status.HTTP_400_BAD_REQUEST)
+
+
+class PipelineRunStepExecuteView(APIView):
+    """POST /api/transcribe/pipeline/<run_id>/step/<step_order>/run/ 执行指定步骤（调用 FastAPI 并写入 output）。"""
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request, run_id, step_order):
+        step_order = int(step_order)
+        if step_order < 1 or step_order > 5:
+            return Response({'error': 'step_order 须为 1～5'}, status=status.HTTP_400_BAD_REQUEST)
+        try:
+            run = PipelineRun.objects.get(id=run_id, job__owner=request.user)
+        except PipelineRun.DoesNotExist:
+            return Response({'error': '流水线不存在或无权操作'}, status=status.HTTP_404_NOT_FOUND)
+        base_url = (getattr(settings, 'TRANSCRIPTION_SERVICE_URL', None) or '').rstrip('/')
+        if not base_url:
+            return Response(
+                {'error': '转录/精修服务未配置（TRANSCRIPTION_SERVICE_URL）'},
+                status=status.HTTP_503_SERVICE_UNAVAILABLE,
+            )
+        step = run.steps.filter(step_order=step_order).first()
+        if not step:
+            return Response({'error': '步骤不存在'}, status=status.HTTP_404_NOT_FOUND)
+        if step.status == 'success':
+            return Response({'message': '该步骤已完成', 'step': step_order}, status=status.HTTP_200_OK)
+
+        job = run.job
+        step.status = 'running'
+        step.started_at = timezone.now()
+        step.save(update_fields=['status', 'started_at'])
+
+        try:
+            if step_order == 1:
+                # 转录：结果已在 job 的 utterances 中，同步到 step output
+                result = _job_result_for_response(job)
+                if not result or not result.get('utterances'):
+                    step.status = 'failed'
+                    step.error_message = '无转录结果，请先完成转录任务'
+                    step.finished_at = timezone.now()
+                    step.save(update_fields=['status', 'error_message', 'finished_at'])
+                    return Response({'error': step.error_message}, status=status.HTTP_400_BAD_REQUEST)
+                step.output = result
+                step.status = 'success'
+                step.finished_at = timezone.now()
+                step.save(update_fields=['output', 'status', 'finished_at'])
+                run.current_step_index = 2
+                run.status = 'running'
+                run.save(update_fields=['current_step_index', 'status', 'updated_at'])
+                return Response({'message': '转录步骤已同步', 'output': step.output})
+
+            utterances = _get_input_utterances_for_step(job, run, step_order)
+            if not utterances:
+                step.status = 'failed'
+                step.error_message = '上一步未产出 utterances，无法执行本步'
+                step.finished_at = timezone.now()
+                step.save(update_fields=['status', 'error_message', 'finished_at'])
+                return Response({'error': step.error_message}, status=status.HTTP_400_BAD_REQUEST)
+
+            if step_order == 2:
+                url = f"{base_url}/refinements"
+                body = {'utterances': utterances, 'infer_speakers': True, 'merge': True, 'correct_text': True, 'context_size': 5}
+                resp = requests.post(url, json=body, timeout=600)
+            elif step_order == 3:
+                url = f"{base_url}/labels"
+                payload = [{'text': u.get('text', ''), 'speaker': u.get('speaker', '')} for u in utterances]
+                resp = requests.post(url, json={'utterances': payload, 'context_window': 3}, timeout=300)
+                if resp.status_code == 200:
+                    data = resp.json()
+                    labels_list = data.get('utterances') or []
+                    merged = []
+                    for i, u in enumerate(utterances):
+                        m = dict(u)
+                        if i < len(labels_list):
+                            m['label'] = labels_list[i].get('label')
+                            m['reason'] = labels_list[i].get('reason')
+                        merged.append(m)
+                    step.output = {'utterances': merged}
+                    step.status = 'success'
+                    step.finished_at = timezone.now()
+                    step.save(update_fields=['output', 'status', 'finished_at'])
+                    run.current_step_index = 4
+                    run.status = 'running'
+                    run.save(update_fields=['current_step_index', 'status', 'updated_at'])
+                    return Response({'message': '标注步骤执行成功', 'output': step.output})
+            elif step_order == 4:
+                url = f"{base_url}/metrics"
+                # 指标步骤输入为带 label 的 utterances（即 step 3 的 output.utterances）
+                resp = requests.post(url, json={'utterances': utterances}, timeout=30)
+            else:
+                # step_order == 5: evaluation，需要 metrics 结果
+                metrics_step = run.steps.filter(step_order=4).first()
+                if not metrics_step or metrics_step.status != 'success' or not metrics_step.output:
+                    step.status = 'failed'
+                    step.error_message = '指标步骤未成功，无法执行评价'
+                    step.finished_at = timezone.now()
+                    step.save(update_fields=['status', 'error_message', 'finished_at'])
+                    return Response({'error': step.error_message}, status=status.HTTP_400_BAD_REQUEST)
+                url = f"{base_url}/evaluation"
+                resp = requests.post(url, json={'metrics': metrics_step.output}, timeout=120)
+
+            if resp.status_code != 200:
+                step.status = 'failed'
+                step.error_message = resp.text or f'HTTP {resp.status_code}'
+                step.finished_at = timezone.now()
+                step.save(update_fields=['status', 'error_message', 'finished_at'])
+                return Response(
+                    {'error': step.error_message},
+                    status=status.HTTP_502_BAD_GATEWAY,
+                )
+            data = resp.json()
+            step.output = data
+            step.status = 'success'
+            step.finished_at = timezone.now()
+            step.save(update_fields=['output', 'status', 'finished_at'])
+            next_index = min(step_order + 1, 5)
+            run.current_step_index = next_index
+            run.status = 'completed' if step_order >= 5 else 'running'
+            run.save(update_fields=['current_step_index', 'status', 'updated_at'])
+            return Response({'message': f'步骤 {step_order} 执行成功', 'output': step.output})
+        except requests.RequestException as e:
+            step.status = 'failed'
+            step.error_message = str(e)
+            step.finished_at = timezone.now()
+            step.save(update_fields=['status', 'error_message', 'finished_at'])
+            return Response({'error': f'请求失败：{str(e)}'}, status=status.HTTP_502_BAD_GATEWAY)
+        except Exception as e:
+            logger.exception("PipelineRunStepExecuteView: step_order=%s error", step_order)
+            step.status = 'failed'
+            step.error_message = str(e)
+            step.finished_at = timezone.now()
+            step.save(update_fields=['status', 'error_message', 'finished_at'])
+            return Response({'error': str(e)}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)

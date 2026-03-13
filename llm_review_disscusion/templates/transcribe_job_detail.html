@@ -18,7 +18,20 @@
     <p class="detail-error" id="detailError" style="display: none;"></p>
     <div id="detailStatusBar" class="detail-status-bar" style="display: none;" aria-live="polite"></div>
     <div id="detailContent" style="display: none;">
-        <div class="detail-layout">
+        <!-- 流水线样式：有 pipeline_run 时显示 -->
+        <div id="pipelinePanel" class="pipeline-panel" style="display: none;">
+            <h2 class="pipeline-panel-title">流水线进度</h2>
+            <div class="pipeline-steps" id="pipelineSteps"></div>
+            <div class="pipeline-content">
+                <div class="detail-card">
+                    <h2 id="pipelineStepTitle" class="pipeline-step-content-title">—</h2>
+                    <p id="pipelineStepSummary" class="pipeline-step-summary"></p>
+                    <div id="pipelineStepBody" class="pipeline-step-body"></div>
+                </div>
+            </div>
+        </div>
+        <!-- 旧版：无流水线时显示 版本树 + 双栏 -->
+        <div id="legacyLayout" class="detail-layout">
             <aside class="detail-tree-wrap">
                 <h2 class="detail-tree-title">版本</h2>
                 <ul id="versionTree" class="version-tree"></ul>
@@ -78,6 +91,14 @@
     var currentNodeIndex = 1;
     var pendingRefine = null;
     var pollTimer = null;
+    var pipelinePanel = document.getElementById('pipelinePanel');
+    var legacyLayout = document.getElementById('legacyLayout');
+    var pipelineStepsEl = document.getElementById('pipelineSteps');
+    var pipelineStepTitleEl = document.getElementById('pipelineStepTitle');
+    var pipelineStepSummaryEl = document.getElementById('pipelineStepSummary');
+    var pipelineStepBodyEl = document.getElementById('pipelineStepBody');
+    var currentJob = null;
+    var pipelineStepNames = { 1: '转录同步', 2: '精修', 3: '标注', 4: '指标', 5: '评价' };
 
     function renderUtterances(listEl, utterances) {
         if (window.AppUtils && window.AppUtils.renderUtterances) {
@@ -114,7 +135,8 @@
             li.className = 'version-node' + (node.isPending ? ' version-node--pending' : '');
             li.setAttribute('data-layer', node.layer);
             li.setAttribute('data-node-index', node.node_index);
-            li.style.paddingLeft = (node.layer * 16 + 8) + 'px';
+            li.style.setProperty('--tree-layer', node.layer);
+            li.style.paddingLeft = (node.layer * 18 + 24) + 'px';
             li.textContent = node.label;
             li.addEventListener('click', function () {
                 selectNode(node.layer, node.node_index);
@@ -138,7 +160,9 @@
     function updateStatusBar(job) {
         if (!detailStatusBar) return;
         var parts = [];
-        if (job.status === 'running') {
+        if (job.pipeline_run && job.pipeline_run.status === 'running') {
+            parts.push('流水线执行中');
+        } else if (job.status === 'running') {
             parts.push('转录进行中');
         }
         if (job.refine_in_progress && job.refine_in_progress.length > 0) {
@@ -151,6 +175,105 @@
         } else {
             detailStatusBar.style.display = 'block';
             detailStatusBar.textContent = parts.join('　');
+        }
+    }
+
+    function stepSummary(step, job) {
+        if (step.status === 'success' && step.output) {
+            try {
+                var o = typeof step.output === 'string' ? JSON.parse(step.output) : step.output;
+                if (step.step_order === 1 && o.utterances) return o.utterances.length + ' 条发言';
+                if (step.step_order === 2 && o.utterances) return o.utterances.length + ' 条精修';
+                if (step.step_order === 3) return '已标注';
+                if (step.step_order === 4 && o.metrics) return '参与人数 ' + (o.metrics.participant_count || '-');
+                if (step.step_order === 5 && o.evaluation) return '已生成评价';
+            } catch (e) {}
+        }
+        if (step.status === 'failed' && step.error_message) return step.error_message.substring(0, 20);
+        return '';
+    }
+
+    function renderPipeline(run, job) {
+        if (!pipelineStepsEl || !run || !run.steps) return;
+        currentJob = job;
+        var steps = run.steps.slice().sort(function (a, b) { return (a.step_order || 0) - (b.step_order || 0); });
+        var html = '';
+        steps.forEach(function (step, i) {
+            var name = pipelineStepNames[step.step_order] || '步骤' + step.step_order;
+            var status = (step.status || 'pending').toLowerCase();
+            var summary = stepSummary(step, job);
+            if (i > 0) html += '<span class="pipeline-connector' + (status === 'success' ? ' done' : '') + '"></span>';
+            html += '<div class="pipeline-step pipeline-step--' + status + '" data-step-order="' + step.step_order + '">';
+            html += '<div class="pipeline-step-node" role="button" tabindex="0">';
+            html += '<span class="step-name">' + name + '</span>';
+            html += '<span class="step-status">' + (status === 'pending' ? '待执行' : status === 'running' ? '执行中' : status === 'success' ? '完成' : '失败') + '</span>';
+            if (summary) html += '<span class="step-summary">' + summary.replace(/</g, '&lt;') + '</span>';
+            html += '</div></div>';
+        });
+        pipelineStepsEl.innerHTML = html;
+        pipelineStepsEl.querySelectorAll('.pipeline-step-node').forEach(function (node) {
+            node.addEventListener('click', function () {
+                var order = parseInt(node.closest('.pipeline-step').getAttribute('data-step-order'), 10);
+                var step = steps.find(function (s) { return s.step_order === order; });
+                showPipelineStepContent(order, step, job);
+                pipelineStepsEl.querySelectorAll('.pipeline-step-node').forEach(function (n) { n.classList.remove('active'); });
+                node.classList.add('active');
+            });
+        });
+        var firstWithContent = steps.find(function (s) { return s.status === 'success' && s.output; }) || steps[0];
+        if (firstWithContent) {
+            var firstNode = pipelineStepsEl.querySelector('[data-step-order="' + firstWithContent.step_order + '"] .pipeline-step-node');
+            if (firstNode) {
+                firstNode.classList.add('active');
+                showPipelineStepContent(firstWithContent.step_order, firstWithContent, job);
+            }
+        } else {
+            pipelineStepTitleEl.textContent = '流水线';
+            pipelineStepSummaryEl.textContent = '点击上方节点查看该步骤进度与结果。';
+            pipelineStepBodyEl.innerHTML = '';
+        }
+    }
+
+    function showPipelineStepContent(stepOrder, step, job) {
+        var name = pipelineStepNames[stepOrder] || '步骤' + stepOrder;
+        pipelineStepTitleEl.textContent = name;
+        pipelineStepSummaryEl.textContent = '';
+        pipelineStepBodyEl.innerHTML = '';
+        if (step && step.status === 'success' && step.output) {
+            try {
+                var o = typeof step.output === 'string' ? JSON.parse(step.output) : step.output;
+                if (stepOrder <= 3 && o.utterances && o.utterances.length > 0) {
+                    pipelineStepSummaryEl.textContent = '共 ' + o.utterances.length + ' 条发言。';
+                    var ul = document.createElement('ul');
+                    ul.className = 'transcribe-utterances';
+                    o.utterances.forEach(function (u) {
+                        var li = document.createElement('li');
+                        li.innerHTML = '<span class="utt-meta">' + (u.speaker || u.student_id || '').replace(/</g, '&lt;') + '</span><span class="utt-text">' + (u.text || '').replace(/</g, '&lt;') + '</span>';
+                        ul.appendChild(li);
+                    });
+                    pipelineStepBodyEl.appendChild(ul);
+                } else if (stepOrder === 4 && o.metrics) {
+                    pipelineStepSummaryEl.textContent = '参与人数：' + (o.metrics.participant_count ?? '-') + '；发言条数：' + (o.metrics.utterance_count ?? '-');
+                    var pre = document.createElement('pre');
+                    pre.style.cssText = 'background:#f8fafc;padding:16px;border-radius:8px;overflow:auto;font-size:14px;';
+                    pre.textContent = JSON.stringify(o.metrics, null, 2);
+                    pipelineStepBodyEl.appendChild(pre);
+                } else if (stepOrder === 5 && o.evaluation) {
+                    pipelineStepSummaryEl.textContent = '评价已生成。';
+                    var div = document.createElement('div');
+                    div.style.cssText = 'font-size:16px;line-height:1.6;white-space:pre-wrap;';
+                    div.textContent = typeof o.evaluation === 'string' ? o.evaluation : JSON.stringify(o.evaluation, null, 2);
+                    pipelineStepBodyEl.appendChild(div);
+                } else {
+                    pipelineStepSummaryEl.textContent = '暂无详细输出';
+                }
+            } catch (e) {
+                pipelineStepSummaryEl.textContent = '解析输出失败';
+            }
+        } else if (step && step.status === 'failed') {
+            pipelineStepSummaryEl.textContent = step.error_message || '本步骤执行失败';
+        } else {
+            pipelineStepSummaryEl.textContent = '待执行或执行中，请稍后刷新查看。';
         }
     }
 
@@ -248,6 +371,18 @@
             }
             var job = out.data;
             updateStatusBar(job);
+            if (job.pipeline_run) {
+                if (pipelinePanel) pipelinePanel.style.display = 'block';
+                if (legacyLayout) legacyLayout.style.display = 'none';
+                renderPipeline(job.pipeline_run, job);
+                detailContent.style.display = 'block';
+                var needPoll = job.pipeline_run.status === 'running';
+                if (needPoll && !pollTimer) pollTimer = setInterval(function () { loadDetail(true); }, 3000);
+                if (!needPoll && pollTimer) { clearInterval(pollTimer); pollTimer = null; }
+                return;
+            }
+            if (pipelinePanel) pipelinePanel.style.display = 'none';
+            if (legacyLayout) legacyLayout.style.display = 'block';
             var serverNodes = job.version_nodes || [];
             if (pendingRefine) {
                 var done = serverNodes.find(function (n) {

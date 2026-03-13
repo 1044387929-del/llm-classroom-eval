@@ -1,4 +1,5 @@
 import re
+import uuid
 from django.db import models
 from django.contrib.auth.models import AbstractUser
 
@@ -57,7 +58,7 @@ class TranscriptionJob(models.Model):
 
 
 class TranscriptionUtterance(models.Model):
-    """转录发言，表 transcription_job_utterances。粗糙=layer=0, node_index=1。"""
+    """转录发言，表 transcription_job_utterances。粗糙=layer=0, node_index=1。流水线启用后仅转录步写入此处。"""
     job = models.ForeignKey(
         TranscriptionJob,
         on_delete=models.CASCADE,
@@ -79,3 +80,77 @@ class TranscriptionUtterance(models.Model):
         verbose_name_plural = '转录发言'
         ordering = ['job', 'layer', 'node_index', 'order']
         unique_together = [('job', 'layer', 'node_index', 'order')]
+
+
+# 流水线步骤类型（与 FastAPI 接口对应）
+PIPELINE_STEP_TRANSCRIBE = 'transcribe'
+PIPELINE_STEP_REFINE = 'refine'
+PIPELINE_STEP_LABEL = 'label'
+PIPELINE_STEP_METRICS = 'metrics'
+PIPELINE_STEP_EVALUATION = 'evaluation'
+PIPELINE_STEP_TYPES = [
+    (PIPELINE_STEP_TRANSCRIBE, '转录'),
+    (PIPELINE_STEP_REFINE, '精修'),
+    (PIPELINE_STEP_LABEL, '标注'),
+    (PIPELINE_STEP_METRICS, '指标'),
+    (PIPELINE_STEP_EVALUATION, '评价'),
+]
+
+
+class PipelineRun(models.Model):
+    """一次流水线执行：关联某转录任务，按步骤顺序执行（转录→精修→标注→指标→评价）。"""
+    STATUS_CHOICES = [
+        ('pending', '待执行'),
+        ('running', '执行中'),
+        ('paused', '已暂停'),
+        ('completed', '已完成'),
+        ('failed', '失败'),
+    ]
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False, db_column='pipeline_run_id')
+    job = models.ForeignKey(
+        TranscriptionJob,
+        on_delete=models.CASCADE,
+        db_column='job_id',
+        related_name='pipeline_runs',
+    )
+    status = models.CharField(max_length=20, choices=STATUS_CHOICES, default='pending', db_column='status')
+    current_step_index = models.PositiveIntegerField(default=0, db_column='current_step_index', help_text='下一待执行步骤序号，1-based')
+    created_at = models.DateTimeField(auto_now_add=True, db_column='created_at')
+    updated_at = models.DateTimeField(auto_now=True, db_column='updated_at')
+
+    class Meta:
+        db_table = 'pipeline_runs'
+        verbose_name = '流水线执行'
+        verbose_name_plural = '流水线执行'
+        ordering = ['-created_at']
+
+
+class PipelineRunStep(models.Model):
+    """流水线单步执行记录：类型、顺序、状态、输出 JSON。"""
+    STATUS_CHOICES = [
+        ('pending', '待执行'),
+        ('running', '执行中'),
+        ('success', '成功'),
+        ('failed', '失败'),
+        ('skipped', '已跳过'),
+    ]
+    run = models.ForeignKey(
+        PipelineRun,
+        on_delete=models.CASCADE,
+        db_column='run_id',
+        related_name='steps',
+    )
+    step_type = models.CharField(max_length=32, choices=PIPELINE_STEP_TYPES, db_column='step_type')
+    step_order = models.PositiveIntegerField(db_column='step_order', help_text='步骤顺序 1=转录 2=精修 3=标注 4=指标 5=评价')
+    status = models.CharField(max_length=20, choices=STATUS_CHOICES, default='pending', db_column='status')
+    output = models.JSONField(null=True, blank=True, db_column='output', help_text='该步输出摘要或完整 JSON')
+    error_message = models.TextField(blank=True, db_column='error_message')
+    started_at = models.DateTimeField(null=True, blank=True, db_column='started_at')
+    finished_at = models.DateTimeField(null=True, blank=True, db_column='finished_at')
+
+    class Meta:
+        db_table = 'pipeline_run_steps'
+        verbose_name = '流水线步骤'
+        verbose_name_plural = '流水线步骤'
+        ordering = ['run', 'step_order']
+        unique_together = [('run', 'step_order')]
