@@ -22,6 +22,11 @@ from django.urls import path, include
 from accounts.views import (
     AvatarUploadAPIView,
     VoiceUploadAPIView,
+    PipelineGroupMembersAPIView,
+    PipelineOptionsAPIView,
+    PipelineTaskListCreateView,
+    PipelineTaskDetailUpdateView,
+    PipelineTaskStartView,
 )
 
 urlpatterns = [
@@ -30,6 +35,11 @@ urlpatterns = [
     path('', include('accounts.urls')),
     path('api/users/me/avatar/', AvatarUploadAPIView.as_view(), name='avatar-upload'),
     path('api/voice/upload/', VoiceUploadAPIView.as_view(), name='voice-upload'),
+    path('api/pipeline/group-members/', PipelineGroupMembersAPIView.as_view(), name='pipeline-group-members'),
+    path('api/pipeline/options/', PipelineOptionsAPIView.as_view(), name='pipeline-options'),
+    path('api/pipeline/tasks/', PipelineTaskListCreateView.as_view(), name='pipeline-task-list-create'),
+    path('api/pipeline/tasks/<uuid:task_id>/', PipelineTaskDetailUpdateView.as_view(), name='pipeline-task-detail-update'),
+    path('api/pipeline/tasks/<uuid:task_id>/start/', PipelineTaskStartView.as_view(), name='pipeline-task-start'),
     path('api/discussions/', include('discussions.urls')),
     path('api-auth/', include('rest_framework.urls')),
     path('api/', include('djoser.urls')),

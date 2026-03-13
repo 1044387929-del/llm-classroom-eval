@@ -1,0 +1,460 @@
+/* 流水线列表与详情页 */
+body.page-pipeline-list,
+body.page-pipeline-detail {
+    position: relative;
+    min-height: 100vh;
+    background-image: url('../images/disscusion.png');
+    background-size: cover;
+    background-position: center;
+    background-repeat: no-repeat;
+    background-attachment: fixed;
+}
+
+body.page-pipeline-list::before,
+body.page-pipeline-detail::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background: rgba(0, 0, 0, 0.45);
+    z-index: 0;
+}
+
+body.page-pipeline-list .site-header,
+body.page-pipeline-list .site-main,
+body.page-pipeline-list .site-footer,
+body.page-pipeline-detail .site-header,
+body.page-pipeline-detail .site-main,
+body.page-pipeline-detail .site-footer {
+    position: relative;
+    z-index: 1;
+}
+
+.pipeline-list-wrapper,
+.pipeline-detail-wrapper {
+    max-width: 720px;
+}
+
+.pipeline-actions {
+    margin-bottom: 20px;
+}
+
+.pipeline-actions .btn-primary {
+    padding: 12px 24px;
+    font-size: 15px;
+    font-weight: 600;
+    color: #fff;
+    background: linear-gradient(180deg, #0d6efd 0%, #0b5ed7 100%);
+    border: none;
+    border-radius: 10px;
+    cursor: pointer;
+}
+
+.pipeline-actions .btn-primary:hover:not(:disabled) {
+    opacity: 0.95;
+}
+
+.pipeline-actions .btn-primary:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+}
+
+.pipeline-loading,
+.pipeline-empty {
+    color: #6b7280;
+    margin-bottom: 20px;
+}
+
+.pipeline-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 14px;
+}
+
+.pipeline-table th,
+.pipeline-table td {
+    padding: 10px 12px;
+    text-align: left;
+    border-bottom: 1px solid #e5e7eb;
+}
+
+.pipeline-table th {
+    font-weight: 600;
+    color: #374151;
+    background: #f9fafb;
+}
+
+.pipeline-table a {
+    color: #0d6efd;
+    text-decoration: none;
+}
+
+.pipeline-table a:hover {
+    text-decoration: underline;
+}
+
+.pipeline-error {
+    color: #dc2626;
+}
+
+.detail-actions {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    margin-top: 20px;
+    flex-wrap: wrap;
+}
+
+.btn-delete-link {
+    background: none;
+    border: none;
+    padding: 0;
+    font-size: 14px;
+    color: #b91c1c;
+    cursor: pointer;
+}
+
+.btn-delete-link:hover:not(:disabled) {
+    text-decoration: underline;
+}
+
+.btn-delete-link:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+}
+
+.pipeline-table .btn-delete-link {
+    margin-left: 8px;
+    color: #b91c1c;
+}
+
+/* 详情页表单 */
+.pipeline-form .form-row {
+    margin-bottom: 18px;
+}
+
+.pipeline-form .form-row label {
+    display: block;
+    font-size: 14px;
+    font-weight: 500;
+    color: #374151;
+    margin-bottom: 6px;
+}
+
+.discussion-id-row {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    flex-wrap: wrap;
+}
+
+.discussion-id-value,
+.discussion-time-value {
+    font-family: ui-monospace, monospace;
+    font-size: 14px;
+    color: #111827;
+    word-break: break-all;
+}
+
+.discussion-id-value {
+    min-height: 20px;
+}
+
+.btn-small {
+    padding: 6px 14px;
+    font-size: 13px;
+}
+
+.pipeline-form .form-row input[type="text"] {
+    width: 100%;
+    max-width: 400px;
+    padding: 10px 12px;
+    font-size: 14px;
+    border: 1px solid #d1d5db;
+    border-radius: 8px;
+}
+
+.pipeline-form .audio-upload-row {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+}
+
+.pipeline-form .audio-upload-row input[type="file"] {
+    font-size: 14px;
+}
+
+.pipeline-form .audio-file-name {
+    font-size: 14px;
+    color: #0d6efd;
+}
+
+.pipeline-form .audio-file-name.empty {
+    color: #9ca3af;
+}
+
+.members-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+}
+
+.members-list li {
+    margin: 6px 0;
+}
+
+.members-list label {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    cursor: pointer;
+    font-size: 14px;
+}
+
+.members-list label.no-voice {
+    color: #9ca3af;
+}
+
+.members-list input[type="checkbox"] {
+    width: 18px;
+    height: 18px;
+}
+
+.form-actions {
+    margin-top: 24px;
+    display: flex;
+    gap: 12px;
+}
+
+.btn-primary {
+    padding: 12px 24px;
+    font-size: 15px;
+    font-weight: 600;
+    color: #fff;
+    background: linear-gradient(180deg, #0d6efd 0%, #0b5ed7 100%);
+    border: none;
+    border-radius: 10px;
+    cursor: pointer;
+}
+
+.btn-primary:hover:not(:disabled) {
+    opacity: 0.95;
+}
+
+.btn-primary:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+}
+
+.btn-secondary {
+    padding: 12px 24px;
+    font-size: 15px;
+    font-weight: 600;
+    color: #374151;
+    background: #fff;
+    border: 2px solid #e5e7eb;
+    border-radius: 10px;
+    cursor: pointer;
+}
+
+.btn-secondary:hover:not(:disabled) {
+    border-color: #d1d5db;
+}
+
+.pipeline-status-line {
+    margin-bottom: 16px;
+    font-size: 15px;
+}
+
+.step-runs {
+    margin-top: 16px;
+}
+
+.step-runs-empty {
+    color: #6b7280;
+    font-size: 14px;
+}
+
+/* 可展开步骤卡片 */
+.step-cards {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.step-card {
+    background: #fff;
+    border: 1px solid #e5e7eb;
+    border-radius: 10px;
+    overflow: hidden;
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
+}
+
+.step-card-failed {
+    border-color: #fecaca;
+    background: #fef2f2;
+}
+
+.step-card-header {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 14px 16px;
+    cursor: pointer;
+    user-select: none;
+    transition: background 0.15s ease;
+}
+
+.step-card-header:hover {
+    background: #f9fafb;
+}
+
+.step-card-failed .step-card-header:hover {
+    background: #fee2e2;
+}
+
+.step-card-title {
+    font-weight: 600;
+    font-size: 15px;
+    color: #111827;
+    flex: 1;
+}
+
+.step-card-status {
+    font-size: 13px;
+    padding: 4px 10px;
+    border-radius: 20px;
+    font-weight: 500;
+}
+
+.step-status-pending {
+    background: #f3f4f6;
+    color: #6b7280;
+}
+
+.step-status-running {
+    background: #dbeafe;
+    color: #1d4ed8;
+}
+
+.step-status-success {
+    background: #d1fae5;
+    color: #047857;
+}
+
+.step-status-failed {
+    background: #fee2e2;
+    color: #b91c1c;
+}
+
+.step-status-skipped {
+    background: #fef3c7;
+    color: #b45309;
+}
+
+.step-card-toggle {
+    width: 0;
+    height: 0;
+    border-left: 6px solid transparent;
+    border-right: 6px solid transparent;
+    border-top: 6px solid #6b7280;
+    transition: transform 0.2s ease;
+}
+
+.step-card-open .step-card-toggle {
+    transform: rotate(180deg);
+}
+
+.step-card-body {
+    display: none;
+    padding: 0 16px 16px;
+    border-top: 1px solid #e5e7eb;
+}
+
+.step-card-open .step-card-body {
+    display: block;
+    padding-top: 14px;
+}
+
+.step-card-body .step-result-error {
+    color: #b91c1c;
+    font-size: 14px;
+    margin-bottom: 12px;
+    padding: 10px 12px;
+    background: #fef2f2;
+    border-radius: 8px;
+}
+
+.step-result-empty {
+    color: #9ca3af;
+    font-size: 14px;
+    margin: 0;
+}
+
+/* 话语列表（转录/精修/标注） */
+.step-result-utterances {
+    max-height: 400px;
+    overflow-y: auto;
+}
+
+.utterance-item {
+    padding: 10px 12px;
+    margin-bottom: 8px;
+    background: #f9fafb;
+    border-radius: 8px;
+    border-left: 3px solid #0d6efd;
+}
+
+.utterance-item:last-child {
+    margin-bottom: 0;
+}
+
+.utterance-speaker {
+    display: inline-block;
+    font-weight: 600;
+    color: #374151;
+    font-size: 13px;
+    margin-bottom: 4px;
+}
+
+.utterance-text {
+    display: block;
+    font-size: 14px;
+    color: #111827;
+    line-height: 1.5;
+}
+
+.utterance-meta {
+    margin-top: 6px;
+    font-size: 12px;
+    color: #6b7280;
+}
+
+.utterance-label {
+    display: inline-block;
+    margin-right: 8px;
+    padding: 2px 6px;
+    background: #e5e7eb;
+    border-radius: 4px;
+}
+
+.utterance-reason {
+    display: block;
+    margin-top: 4px;
+    color: #6b7280;
+}
+
+/* 指标/评价 JSON 展示 */
+.step-result-json {
+    margin: 0;
+    padding: 14px;
+    font-size: 13px;
+    line-height: 1.5;
+    background: #1f2937;
+    color: #e5e7eb;
+    border-radius: 8px;
+    overflow-x: auto;
+    max-height: 360px;
+    overflow-y: auto;
+    white-space: pre-wrap;
+    word-break: break-word;
+}

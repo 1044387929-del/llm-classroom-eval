@@ -1,0 +1,147 @@
+{% extends "base.html" %}
+{% load static %}
+
+{% block title %}流水线任务{% endblock %}
+{% block body_class %}page-pipeline-list{% endblock %}
+
+{% block extra_css %}
+<link rel="stylesheet" href="{% static 'css/voice_upload.css' %}">
+<link rel="stylesheet" href="{% static 'css/pipeline.css' %}">
+{% endblock %}
+
+{% block content %}
+<div class="voice-upload-wrapper pipeline-list-wrapper">
+    <h1>流水线任务</h1>
+    <p class="hint">创建草稿后进入编辑页填写音频与参与人，再开始执行。执行在后台进行，关浏览器也不影响。</p>
+    <div class="pipeline-actions">
+        <button type="button" id="btnCreateTask" class="btn-primary">新建流水线</button>
+    </div>
+    <div id="tasksLoading" class="pipeline-loading">加载中…</div>
+    <div id="tasksList" class="pipeline-tasks-list" style="display: none;"></div>
+    <div id="tasksEmpty" class="pipeline-empty" style="display: none;">暂无任务，点击「新建流水线」创建。</div>
+    <a href="/" class="back">← 返回首页</a>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+(function () {
+    var accessToken = localStorage.getItem('accessToken');
+    if (!accessToken) {
+        window.location.href = '/login/';
+        return;
+    }
+
+    var btnCreate = document.getElementById('btnCreateTask');
+    var tasksLoading = document.getElementById('tasksLoading');
+    var tasksList = document.getElementById('tasksList');
+    var tasksEmpty = document.getElementById('tasksEmpty');
+
+    function escapeHtml(s) {
+        if (s == null) return '';
+        var div = document.createElement('div');
+        div.textContent = s;
+        return div.innerHTML;
+    }
+
+    function statusText(status) {
+        var map = { draft: '草稿', pending: '待执行', running: '执行中', paused: '已暂停', completed: '已完成', failed: '失败' };
+        return map[status] || status;
+    }
+
+    function loadList() {
+        tasksLoading.style.display = 'block';
+        tasksList.style.display = 'none';
+        tasksEmpty.style.display = 'none';
+        fetch('/api/pipeline/tasks/?page_size=50', {
+            headers: { 'Authorization': 'JWT ' + accessToken },
+            credentials: 'same-origin'
+        })
+        .then(function (r) {
+            if (r.status === 401) { window.location.href = '/login/'; return; }
+            return r.json();
+        })
+        .then(function (data) {
+            tasksLoading.style.display = 'none';
+            var results = (data && data.results) ? data.results : [];
+            if (results.length === 0) {
+                tasksEmpty.style.display = 'block';
+                return;
+            }
+            tasksList.style.display = 'block';
+            var html = '<table class="pipeline-table"><thead><tr><th>创建时间</th><th>状态</th><th>当前步骤</th><th>音频</th><th>操作</th></tr></thead><tbody>';
+            results.forEach(function (t) {
+                var created = t.created_at ? (t.created_at.replace('T', ' ').substring(0, 19)) : '—';
+                var step = t.current_step ? (t.current_step + '/5') : '—';
+                html += '<tr data-task-id="' + escapeHtml(t.id) + '"><td>' + escapeHtml(created) + '</td><td>' + escapeHtml(statusText(t.status)) + '</td><td>' + step + '</td><td>' + escapeHtml(t.audio_filename || '—') + '</td><td><a href="/pipeline/' + escapeHtml(t.id) + '/">查看</a> <button type="button" class="btn-delete-link" data-task-id="' + escapeHtml(t.id) + '">删除</button></td></tr>';
+            });
+            html += '</tbody></table>';
+            tasksList.innerHTML = html;
+            tasksList.querySelectorAll('.btn-delete-link').forEach(function (btn) {
+                btn.addEventListener('click', function () {
+                    var id = this.getAttribute('data-task-id');
+                    if (!id) return;
+                    if (!confirm('确定要删除这条流水线任务吗？删除后无法恢复。')) return;
+                    var row = this.closest('tr');
+                    fetch('/api/pipeline/tasks/' + id + '/', {
+                        method: 'DELETE',
+                        headers: { 'Authorization': 'JWT ' + accessToken },
+                        credentials: 'same-origin'
+                    })
+                    .then(function (r) {
+                        if (r.status === 401) { window.location.href = '/login/'; return; }
+                        if (r.status === 204) {
+                            if (row && row.parentNode) row.remove();
+                            if (tasksList.querySelector('tbody tr') === null) {
+                                tasksList.style.display = 'none';
+                                tasksEmpty.style.display = 'block';
+                            }
+                            if (typeof showToast === 'function') showToast('已删除', 'success');
+                        } else {
+                            if (typeof showToast === 'function') showToast('删除失败', 'error');
+                        }
+                    })
+                    .catch(function () {
+                        if (typeof showToast === 'function') showToast('网络错误', 'error');
+                    });
+                });
+            });
+        })
+        .catch(function () {
+            tasksLoading.style.display = 'none';
+            tasksList.style.display = 'block';
+            tasksList.innerHTML = '<p class="pipeline-error">加载失败，请刷新重试。</p>';
+        });
+    }
+
+    if (btnCreate) {
+        btnCreate.addEventListener('click', function () {
+            btnCreate.disabled = true;
+            fetch('/api/pipeline/tasks/', {
+                method: 'POST',
+                headers: { 'Authorization': 'JWT ' + accessToken, 'Content-Type': 'application/json' },
+                credentials: 'same-origin'
+            })
+            .then(function (r) {
+                if (r.status === 401) { window.location.href = '/login/'; return null; }
+                return r.json();
+            })
+            .then(function (data) {
+                btnCreate.disabled = false;
+                if (data && data.id) {
+                    window.location.href = '/pipeline/' + data.id + '/';
+                } else {
+                    if (typeof showToast === 'function') showToast((data && data.error) || '创建失败', 'error');
+                }
+            })
+            .catch(function () {
+                btnCreate.disabled = false;
+                if (typeof showToast === 'function') showToast('网络错误', 'error');
+            });
+        });
+    }
+
+    loadList();
+})();
+</script>
+{% endblock %}

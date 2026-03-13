@@ -1,0 +1,495 @@
+{% extends "base.html" %}
+{% load static %}
+
+{% block title %}流水线任务详情{% endblock %}
+{% block body_class %}page-pipeline-detail{% endblock %}
+
+{% block extra_css %}
+<link rel="stylesheet" href="{% static 'css/voice_upload.css' %}">
+<link rel="stylesheet" href="{% static 'css/pipeline.css' %}">
+{% endblock %}
+
+{% block content %}
+<div class="voice-upload-wrapper pipeline-detail-wrapper">
+    <h1>流水线任务 <span id="taskIdShort"></span></h1>
+    <p id="taskStatusHint" class="hint"></p>
+    <div id="detailLoading" class="pipeline-loading">加载中…</div>
+    <div id="detailContent" style="display: none;">
+        <div id="draftForm" class="pipeline-form" style="display: none;">
+            <div class="form-row">
+                <label>讨论音频</label>
+                <div class="audio-upload-row">
+                    <input type="file" id="audioFile" accept=".wav,.mp3,.ogg,.flac,.m4a,.webm">
+                    <span id="audioFileName" class="audio-file-name empty">未选择文件</span>
+                </div>
+            </div>
+            <div class="form-row">
+                <label>参与人（勾选本组参与本段录音的成员，需已上传声纹）</label>
+                <p id="membersLoading">加载中…</p>
+                <ul id="membersList" class="members-list"></ul>
+            </div>
+            <div class="form-row">
+                <label>科目</label>
+                <select id="fieldSubject"><option value="">选填</option></select>
+            </div>
+            <div class="form-row">
+                <label>讨论 ID</label>
+                <div class="discussion-id-row">
+                    <span id="displayDiscussionId" class="discussion-id-value">—</span>
+                    <button type="button" id="btnGenDiscussion" class="btn-secondary btn-small">生成</button>
+                </div>
+                <input type="hidden" id="fieldDiscussionId" value="">
+            </div>
+            <div class="form-row">
+                <label>讨论时间（Unix 时间戳，界面显示为本地时间）</label>
+                <span id="displayDiscussionTime" class="discussion-time-value">—</span>
+                <input type="hidden" id="fieldDiscussionTimestamp" value="">
+            </div>
+            <div class="form-row">
+                <label>教师工号</label>
+                <select id="fieldTeacherId"><option value="">选填</option></select>
+            </div>
+            <div class="form-actions">
+                <button type="button" id="btnSave" class="btn-secondary">保存</button>
+                <button type="button" id="btnStart" class="btn-primary">开始执行</button>
+            </div>
+        </div>
+        <div id="runningPanel" style="display: none;">
+            <p class="pipeline-status-line">状态：<strong id="statusText"></strong>，当前步骤 <span id="currentStepText"></span>/5</p>
+            <button type="button" id="btnResume" class="btn-secondary" style="display: none;">断点续跑</button>
+            <div id="stepRuns" class="step-runs"></div>
+        </div>
+    </div>
+    <div class="detail-actions">
+        <a href="/pipeline/" class="back">← 返回列表</a>
+        <button type="button" id="btnDeleteTask" class="btn-delete-link">删除此任务</button>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+(function () {
+    var accessToken = localStorage.getItem('accessToken');
+    if (!accessToken) {
+        window.location.href = '/login/';
+        return;
+    }
+    var taskId = '{{ task_id|escapejs }}';
+
+    var detailLoading = document.getElementById('detailLoading');
+    var detailContent = document.getElementById('detailContent');
+    var draftForm = document.getElementById('draftForm');
+    var runningPanel = document.getElementById('runningPanel');
+    var taskIdShort = document.getElementById('taskIdShort');
+    var taskStatusHint = document.getElementById('taskStatusHint');
+    var audioFile = document.getElementById('audioFile');
+    var audioFileName = document.getElementById('audioFileName');
+    var membersLoading = document.getElementById('membersLoading');
+    var membersList = document.getElementById('membersList');
+    var fieldSubject = document.getElementById('fieldSubject');
+    var fieldDiscussionId = document.getElementById('fieldDiscussionId');
+    var fieldDiscussionTimestamp = document.getElementById('fieldDiscussionTimestamp');
+    var displayDiscussionId = document.getElementById('displayDiscussionId');
+    var displayDiscussionTime = document.getElementById('displayDiscussionTime');
+    var btnGenDiscussion = document.getElementById('btnGenDiscussion');
+    var fieldTeacherId = document.getElementById('fieldTeacherId');
+    var btnSave = document.getElementById('btnSave');
+    var btnStart = document.getElementById('btnStart');
+    var statusText = document.getElementById('statusText');
+    var currentStepText = document.getElementById('currentStepText');
+    var btnResume = document.getElementById('btnResume');
+    var btnDeleteTask = document.getElementById('btnDeleteTask');
+    var stepRuns = document.getElementById('stepRuns');
+
+    function escapeHtml(s) {
+        if (s == null) return '';
+        var div = document.createElement('div');
+        div.textContent = s;
+        return div.innerHTML;
+    }
+
+    function statusLabel(s) {
+        var map = { draft: '草稿', pending: '待执行', running: '执行中', paused: '已暂停', completed: '已完成', failed: '失败' };
+        return map[s] || s;
+    }
+
+    function formatUnixTime(ts) {
+        if (ts == null || ts === '') return '—';
+        var n = parseInt(String(ts).trim(), 10);
+        if (isNaN(n)) return '—';
+        return new Date(n * 1000).toLocaleString('zh-CN', { year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false });
+    }
+
+    function generateDiscussionIdAndTime() {
+        var uuid = typeof crypto !== 'undefined' && crypto.randomUUID ? crypto.randomUUID() : 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, function (c) { var r = Math.random() * 16 | 0; var v = c === 'x' ? r : (r & 0x3 | 0x8); return v.toString(16); });
+        var unix = Math.floor(Date.now() / 1000);
+        fieldDiscussionId.value = uuid;
+        fieldDiscussionTimestamp.value = String(unix);
+        displayDiscussionId.textContent = uuid;
+        displayDiscussionTime.textContent = formatUnixTime(unix);
+    }
+
+    function loadTask() {
+        fetch('/api/pipeline/tasks/' + taskId + '/', {
+            headers: { 'Authorization': 'JWT ' + accessToken },
+            credentials: 'same-origin'
+        })
+        .then(function (r) {
+            if (r.status === 401) { window.location.href = '/login/'; return null; }
+            if (r.status === 404) { detailLoading.textContent = '任务不存在或无权查看'; return null; }
+            return r.json();
+        })
+        .then(function (data) {
+            detailLoading.style.display = 'none';
+            if (!data) return;
+            detailContent.style.display = 'block';
+            taskIdShort.textContent = taskId.substring(0, 8);
+            taskStatusHint.textContent = '状态：' + statusLabel(data.status) + (data.current_step ? '，当前步骤 ' + data.current_step + '/5' : '');
+
+            if (data.status === 'draft') {
+                draftForm.style.display = 'block';
+                runningPanel.style.display = 'none';
+                audioFileName.textContent = data.audio_filename || '未选择文件';
+                audioFileName.classList.toggle('empty', !data.audio_filename);
+                renderMembersCheckboxes(data.student_ids || []);
+                loadGroupMembers();
+                loadOptions(function () {
+                    fieldSubject.value = data.subject || '';
+                    fieldTeacherId.value = data.teacher_id || '';
+                    if (data.discussion_id && data.discussion_timestamp) {
+                        fieldDiscussionId.value = data.discussion_id;
+                        fieldDiscussionTimestamp.value = data.discussion_timestamp;
+                        displayDiscussionId.textContent = data.discussion_id;
+                        displayDiscussionTime.textContent = formatUnixTime(data.discussion_timestamp);
+                    } else {
+                        generateDiscussionIdAndTime();
+                    }
+                });
+            } else {
+                draftForm.style.display = 'none';
+                runningPanel.style.display = 'block';
+                statusText.textContent = statusLabel(data.status);
+                currentStepText.textContent = data.current_step || '0';
+                if (data.status === 'running') btnResume.style.display = 'inline-block';
+                renderStepRuns(data.step_runs || []);
+                if (data.status === 'running' || data.status === 'pending') {
+                    if (window._pollTimer) clearInterval(window._pollTimer);
+                    window._pollTimer = setInterval(loadTask, 5000);
+                } else if (window._pollTimer) {
+                    clearInterval(window._pollTimer);
+                    window._pollTimer = null;
+                }
+            }
+        })
+        .catch(function () {
+            detailLoading.textContent = '加载失败，请刷新重试。';
+        });
+    }
+
+    function loadOptions(cb) {
+        fetch('/api/pipeline/options/', {
+            headers: { 'Authorization': 'JWT ' + accessToken },
+            credentials: 'same-origin'
+        })
+        .then(function (r) {
+            if (r.status === 401) return null;
+            return r.json();
+        })
+        .then(function (data) {
+            if (!data || data.error) {
+                if (cb) cb();
+                return;
+            }
+            var i, o;
+            fieldSubject.innerHTML = '<option value="">选填</option>';
+            (data.subjects || []).forEach(function (s) {
+                o = document.createElement('option');
+                o.value = s;
+                o.textContent = s;
+                fieldSubject.appendChild(o);
+            });
+            fieldTeacherId.innerHTML = '<option value="">选填</option>';
+            (data.teachers || []).forEach(function (t) {
+                o = document.createElement('option');
+                o.value = t.teacher_id;
+                o.textContent = (t.teacher_name || t.teacher_id) + ' (' + t.teacher_id + ')';
+                fieldTeacherId.appendChild(o);
+            });
+            if (cb) cb();
+        })
+        .catch(function () { if (cb) cb(); });
+    }
+
+    function loadGroupMembers() {
+        fetch('/api/pipeline/group-members/', {
+            headers: { 'Authorization': 'JWT ' + accessToken },
+            credentials: 'same-origin'
+        })
+        .then(function (r) {
+            if (r.status === 401) return null;
+            return r.json();
+        })
+        .then(function (data) {
+            membersLoading.style.display = 'none';
+            if (!data || !data.members) {
+                membersList.innerHTML = '<li>暂无同组成员或加载失败</li>';
+                return;
+            }
+            var selected = window._selectedStudentIds || [];
+            membersList.innerHTML = '';
+            data.members.forEach(function (m) {
+                var li = document.createElement('li');
+                var label = document.createElement('label');
+                var cb = document.createElement('input');
+                cb.type = 'checkbox';
+                cb.value = m.student_id;
+                cb.disabled = !m.has_voice;
+                if (m.has_voice) cb.name = 'member';
+                if (m.has_voice && selected.indexOf(m.student_id) !== -1) cb.checked = true;
+                label.appendChild(cb);
+                label.appendChild(document.createTextNode((m.student_name || m.student_id) + (m.has_voice ? '' : ' [未上传声纹]')));
+                if (!m.has_voice) label.classList.add('no-voice');
+                li.appendChild(label);
+                membersList.appendChild(li);
+            });
+        })
+        .catch(function () {
+            membersLoading.textContent = '加载失败';
+        });
+    }
+
+    function renderMembersCheckboxes(selected) {
+        window._selectedStudentIds = selected;
+        var checkboxes = membersList.querySelectorAll('input[type="checkbox"]');
+        checkboxes.forEach(function (cb) {
+            cb.checked = selected.indexOf(cb.value) !== -1;
+        });
+    }
+
+    function getSelectedStudentIds() {
+        var ids = [];
+        membersList.querySelectorAll('input[name="member"]:checked, #membersList input[type="checkbox"]:checked').forEach(function (cb) {
+            if (!cb.disabled) ids.push(cb.value);
+        });
+        return ids;
+    }
+
+    function stepStatusLabel(st) {
+        var map = { pending: '待执行', running: '执行中', success: '成功', failed: '失败', skipped: '已跳过' };
+        return map[st] || st;
+    }
+
+    function renderStepOutput(stepOrder, output) {
+        if (output == null) return '<p class="step-result-empty">暂无输出</p>';
+        var utterances = output.utterances;
+        if (Array.isArray(utterances) && utterances.length > 0) {
+            var html = '<div class="step-result-utterances">';
+            utterances.forEach(function (u, i) {
+                var speaker = escapeHtml(u.speaker || '—');
+                var text = escapeHtml(u.text || '');
+                var label = u.label != null ? escapeHtml(String(u.label)) : '';
+                var reason = u.reason != null ? escapeHtml(String(u.reason)) : '';
+                html += '<div class="utterance-item">';
+                html += '<span class="utterance-speaker">' + speaker + '</span>';
+                html += '<span class="utterance-text">' + text + '</span>';
+                if (label || reason) {
+                    html += '<div class="utterance-meta">';
+                    if (label) html += '<span class="utterance-label">' + label + '</span>';
+                    if (reason) html += '<span class="utterance-reason">' + reason + '</span>';
+                    html += '</div>';
+                }
+                html += '</div>';
+            });
+            html += '</div>';
+            return html;
+        }
+        try {
+            var str = typeof output === 'string' ? output : JSON.stringify(output, null, 2);
+            return '<pre class="step-result-json">' + escapeHtml(str) + '</pre>';
+        } catch (e) {
+            return '<p class="step-result-empty">无法展示</p>';
+        }
+    }
+
+    function renderStepRuns(runs) {
+        var stepNames = { 1: '转录', 2: '精修', 3: '标注', 4: '指标', 5: '评价' };
+        if (!runs || runs.length === 0) {
+            stepRuns.innerHTML = '<p class="step-runs-empty">暂无步骤记录</p>';
+            return;
+        }
+        var container = document.createElement('div');
+        container.className = 'step-cards';
+        runs.forEach(function (s, idx) {
+            var card = document.createElement('div');
+            card.className = 'step-card' + (s.status === 'failed' ? ' step-card-failed' : '');
+            var bodyHtml = '';
+            if (s.error_message) {
+                bodyHtml += '<div class="step-result-error">' + escapeHtml(s.error_message) + '</div>';
+            }
+            if (s.output != null) {
+                bodyHtml += renderStepOutput(s.step_order, s.output);
+            } else if (!s.error_message) {
+                bodyHtml = '<p class="step-result-empty">' + (s.status === 'running' ? '执行中…' : s.status === 'pending' ? '待执行' : '暂无输出') + '</p>';
+            }
+            card.innerHTML =
+                '<div class="step-card-header" role="button" tabindex="0" aria-expanded="false" data-step-index="' + idx + '">' +
+                '  <span class="step-card-title">' + (stepNames[s.step_order] || '步骤' + s.step_order) + '</span>' +
+                '  <span class="step-card-status step-status-' + escapeHtml(s.status) + '">' + stepStatusLabel(s.status) + '</span>' +
+                '  <span class="step-card-toggle" aria-hidden="true"></span>' +
+                '</div>' +
+                '<div class="step-card-body">' + bodyHtml + '</div>';
+            container.appendChild(card);
+        });
+        stepRuns.innerHTML = '';
+        stepRuns.appendChild(container);
+        stepRuns.querySelectorAll('.step-card-header').forEach(function (h) {
+            h.addEventListener('click', function () {
+                var card = this.closest('.step-card');
+                var body = card.querySelector('.step-card-body');
+                var open = this.getAttribute('aria-expanded') === 'true';
+                this.setAttribute('aria-expanded', !open);
+                card.classList.toggle('step-card-open', !open);
+            });
+        });
+    }
+
+    if (audioFile) {
+        audioFile.addEventListener('change', function () {
+            var file = audioFile.files && audioFile.files[0];
+            audioFileName.textContent = file ? file.name : '未选择文件';
+            audioFileName.classList.toggle('empty', !file);
+        });
+    }
+
+    if (btnGenDiscussion) {
+        btnGenDiscussion.addEventListener('click', function () {
+            generateDiscussionIdAndTime();
+            if (typeof showToast === 'function') showToast('已生成讨论 ID 与时间', 'success');
+        });
+    }
+
+    if (btnSave) {
+        btnSave.addEventListener('click', function () {
+            var fd = new FormData();
+            if (audioFile.files && audioFile.files[0]) fd.append('audio', audioFile.files[0]);
+            fd.append('student_ids', JSON.stringify(getSelectedStudentIds()));
+            fd.append('subject', fieldSubject.value || '');
+            fd.append('discussion_id', fieldDiscussionId.value || '');
+            fd.append('discussion_timestamp', fieldDiscussionTimestamp.value || '');
+            fd.append('teacher_id', fieldTeacherId.value || '');
+            btnSave.disabled = true;
+            fetch('/api/pipeline/tasks/' + taskId + '/', {
+                method: 'PATCH',
+                headers: { 'Authorization': 'JWT ' + accessToken },
+                credentials: 'same-origin',
+                body: fd
+            })
+            .then(function (r) {
+                return r.json().then(function (data) { return { status: r.status, data: data }; }).catch(function () { return { status: r.status, data: {} }; });
+            })
+            .then(function (result) {
+                btnSave.disabled = false;
+                if (typeof showToast === 'function') showToast(result.data.error || '保存成功', result.status >= 400 ? 'error' : 'success');
+            })
+            .catch(function () {
+                btnSave.disabled = false;
+                if (typeof showToast === 'function') showToast('网络错误', 'error');
+            });
+        });
+    }
+
+    if (btnStart) {
+        btnStart.addEventListener('click', function () {
+            var ids = getSelectedStudentIds();
+            if (!ids.length) {
+                if (typeof showToast === 'function') showToast('请至少勾选一名已上传声纹的参与人', 'error');
+                return;
+            }
+            if (!audioFile.files || !audioFile.files[0]) {
+                if (typeof showToast === 'function') showToast('请先选择音频文件', 'error');
+                return;
+            }
+            var fd = new FormData();
+            fd.append('audio', audioFile.files[0]);
+            fd.append('student_ids', JSON.stringify(ids));
+            fd.append('subject', fieldSubject.value || '');
+            fd.append('discussion_id', fieldDiscussionId.value || '');
+            fd.append('discussion_timestamp', fieldDiscussionTimestamp.value || '');
+            fd.append('teacher_id', fieldTeacherId.value || '');
+            fetch('/api/pipeline/tasks/' + taskId + '/', {
+                method: 'PATCH',
+                headers: { 'Authorization': 'JWT ' + accessToken },
+                credentials: 'same-origin',
+                body: fd
+            })
+            .then(function (r) { return r.json(); })
+            .then(function () {
+                return fetch('/api/pipeline/tasks/' + taskId + '/start/', {
+                    method: 'POST',
+                    headers: { 'Authorization': 'JWT ' + accessToken },
+                    credentials: 'same-origin'
+                });
+            })
+            .then(function (r) {
+                return r.json().then(function (data) { return { status: r.status, data: data }; }).catch(function () { return { status: r.status, data: {} }; });
+            })
+            .then(function (result) {
+                if (result.status === 202) {
+                    if (typeof showToast === 'function') showToast('已提交，流水线在后台执行', 'success');
+                    loadTask();
+                } else {
+                    if (typeof showToast === 'function') showToast((result.data && result.data.error) || '提交失败', 'error');
+                }
+            })
+            .catch(function () {
+                if (typeof showToast === 'function') showToast('网络错误', 'error');
+            });
+        });
+    }
+
+    if (btnResume) {
+        btnResume.addEventListener('click', function () {
+            fetch('/api/pipeline/tasks/' + taskId + '/start/', {
+                method: 'POST',
+                headers: { 'Authorization': 'JWT ' + accessToken },
+                credentials: 'same-origin'
+            })
+            .then(function (r) { return r.json(); })
+            .then(function (data) {
+                if (typeof showToast === 'function') showToast('已提交续跑', 'success');
+                loadTask();
+            });
+        });
+    }
+
+    if (btnDeleteTask) {
+        btnDeleteTask.addEventListener('click', function () {
+            if (!confirm('确定要删除此流水线任务吗？删除后无法恢复。')) return;
+            btnDeleteTask.disabled = true;
+            fetch('/api/pipeline/tasks/' + taskId + '/', {
+                method: 'DELETE',
+                headers: { 'Authorization': 'JWT ' + accessToken },
+                credentials: 'same-origin'
+            })
+            .then(function (r) {
+                if (r.status === 401) { window.location.href = '/login/'; return; }
+                if (r.status === 204) {
+                    if (typeof showToast === 'function') showToast('已删除', 'success');
+                    window.location.href = '/pipeline/';
+                } else {
+                    btnDeleteTask.disabled = false;
+                    if (typeof showToast === 'function') showToast('删除失败', 'error');
+                }
+            })
+            .catch(function () {
+                btnDeleteTask.disabled = false;
+                if (typeof showToast === 'function') showToast('网络错误', 'error');
+            });
+        });
+    }
+
+    loadTask();
+})();
+</script>
+{% endblock %}
