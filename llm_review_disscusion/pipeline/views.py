@@ -128,13 +128,15 @@ class PipelineGroupMembersAPIView(APIView):
         return Response({'members': members})
 
 
-def _serialize_pipeline_task(task):
+def _serialize_pipeline_task(task, request=None):
+    """将 PipelineTask 转为 API 响应用字典。request 用于生成绝对音频 URL（可选）。"""
     data = {
         'id': str(task.id),
         'owner': task.owner_id and str(task.owner_id),
         'status': task.status,
         'current_step': task.current_step,
         'audio_filename': task.audio_filename or '',
+        'audio_url': None,
         'student_ids': task.student_ids or [],
         'subject': task.subject or '',
         'discussion_timestamp': task.discussion_timestamp or '',
@@ -151,6 +153,12 @@ def _serialize_pipeline_task(task):
         data['school_class_id'] = task.school_class_id
     else:
         data['school_class_id'] = None
+    if task.audio:
+        url = task.audio.url
+        if request and url:
+            data['audio_url'] = request.build_absolute_uri(url)
+        else:
+            data['audio_url'] = url
     return data
 
 
@@ -302,7 +310,7 @@ class PipelineTaskListCreateView(APIView):
             'total': total,
             'page': page,
             'page_size': page_size,
-            'results': [_serialize_pipeline_task(t) for t in tasks],
+            'results': [_serialize_pipeline_task(t, request=request) for t in tasks],
         })
 
     def post(self, request):
@@ -320,7 +328,7 @@ class PipelineTaskListCreateView(APIView):
         except Student.DoesNotExist:
             pass
         return Response(
-            _serialize_pipeline_task(task),
+            _serialize_pipeline_task(task, request=request),
             status=status.HTTP_201_CREATED,
         )
 
@@ -334,7 +342,7 @@ class PipelineTaskDetailUpdateView(APIView):
             task = PipelineTask.objects.get(id=task_id, owner=request.user)
         except PipelineTask.DoesNotExist:
             return Response({'error': '任务不存在或无权查看'}, status=status.HTTP_404_NOT_FOUND)
-        data = _serialize_pipeline_task(task)
+        data = _serialize_pipeline_task(task, request=request)
         data['step_runs'] = [_serialize_step_run(s) for s in task.step_runs.prefetch_related(*STEP_RUNS_PREFETCH).order_by('step_order')]
         return Response(data)
 
@@ -418,7 +426,7 @@ class PipelineTaskDetailUpdateView(APIView):
 
         if update_fields:
             task.save(update_fields=set(update_fields))
-        data = _serialize_pipeline_task(task)
+        data = _serialize_pipeline_task(task, request=request)
         data['step_runs'] = [_serialize_step_run(s) for s in task.step_runs.prefetch_related(*STEP_RUNS_PREFETCH).order_by('step_order')]
         return Response(data)
 
@@ -509,7 +517,7 @@ class PipelineTaskConfirmDiscussionView(APIView):
             return Response({'error': '写入讨论失败', 'detail': write_err}, status=status.HTTP_400_BAD_REQUEST)
 
         task.refresh_from_db()
-        data = _serialize_pipeline_task(task)
+        data = _serialize_pipeline_task(task, request=request)
         step_runs_list = list(task.step_runs.prefetch_related(*STEP_RUNS_PREFETCH).order_by('step_order'))
         data['step_runs'] = [_serialize_step_run(s) for s in step_runs_list]
         return Response(data, status=status.HTTP_200_OK)

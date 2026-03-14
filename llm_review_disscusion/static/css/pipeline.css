@@ -122,6 +122,22 @@ body.page-pipeline-detail .site-footer {
     cursor: not-allowed;
 }
 
+/* 流水线详情页音频播放器 */
+.audio-player-wrap {
+    margin-top: 12px;
+}
+.audio-player-label {
+    display: block;
+    font-size: 14px;
+    color: #374151;
+    margin-bottom: 8px;
+}
+.pipeline-audio-player {
+    width: 100%;
+    max-width: 480px;
+    height: 40px;
+}
+
 .pipeline-table .btn-delete-link {
     margin-left: 8px;
     color: #b91c1c;

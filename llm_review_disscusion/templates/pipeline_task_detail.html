@@ -22,6 +22,9 @@
                     <input type="file" id="audioFile" accept=".wav,.mp3,.ogg,.flac,.m4a,.webm">
                     <span id="audioFileName" class="audio-file-name empty">未选择文件</span>
                 </div>
+                <div id="audioPlayerWrap" class="audio-player-wrap" style="display: none;">
+                    <audio id="audioPlayer" controls preload="metadata" class="pipeline-audio-player"></audio>
+                </div>
             </div>
             <div class="form-row">
                 <label>参与人（勾选本组参与本段录音的成员，需已上传声纹）</label>
@@ -62,6 +65,10 @@
         </div>
         <div id="runningPanel" style="display: none;">
             <p class="pipeline-status-line">状态：<strong id="statusText"></strong>，当前步骤 <span id="currentStepText"></span>/5 <span id="streamingBadge" class="streaming-badge" style="display: none;">流式</span></p>
+            <div id="runningAudioPlayerWrap" class="audio-player-wrap" style="display: none;">
+                <label class="audio-player-label">讨论音频</label>
+                <audio id="runningAudioPlayer" controls preload="metadata" class="pipeline-audio-player"></audio>
+            </div>
             <button type="button" id="btnResume" class="btn-secondary" style="display: none;">断点续跑</button>
             <div id="confirmDiscussionRow" class="confirm-discussion-row" style="display: none;">
                 <button type="button" id="btnConfirmDiscussion" class="btn-primary">确认并写入讨论</button>
@@ -116,6 +123,10 @@
     var confirmDiscussionRow = document.getElementById('confirmDiscussionRow');
     var btnConfirmDiscussion = document.getElementById('btnConfirmDiscussion');
     var confirmDiscussionError = document.getElementById('confirmDiscussionError');
+    var audioPlayerWrap = document.getElementById('audioPlayerWrap');
+    var audioPlayer = document.getElementById('audioPlayer');
+    var runningAudioPlayerWrap = document.getElementById('runningAudioPlayerWrap');
+    var runningAudioPlayer = document.getElementById('runningAudioPlayer');
 
     function escapeHtml(s) {
         if (s == null) return '';
@@ -167,6 +178,10 @@
                 runningPanel.style.display = 'none';
                 audioFileName.textContent = data.audio_filename || '未选择文件';
                 audioFileName.classList.toggle('empty', !data.audio_filename);
+                if (audioPlayerWrap && audioPlayer && data.audio_url) {
+                    audioPlayer.src = data.audio_url;
+                    audioPlayerWrap.style.display = 'block';
+                } else if (audioPlayerWrap) audioPlayerWrap.style.display = 'none';
                 renderMembersCheckboxes(data.student_ids || []);
                 loadGroupMembers();
                 loadOptions(function () {
@@ -188,6 +203,10 @@
                 runningPanel.style.display = 'block';
                 statusText.textContent = statusLabel(data.status);
                 currentStepText.textContent = data.current_step || '0';
+                if (runningAudioPlayerWrap && runningAudioPlayer && data.audio_url) {
+                    runningAudioPlayer.src = data.audio_url;
+                    runningAudioPlayerWrap.style.display = 'block';
+                } else if (runningAudioPlayerWrap) runningAudioPlayerWrap.style.display = 'none';
                 if (streamingBadge) streamingBadge.style.display = data.is_streaming ? 'inline' : 'none';
                 if (data.status === 'running') btnResume.style.display = 'inline-block';
                 if (confirmDiscussionRow && btnConfirmDiscussion) {
