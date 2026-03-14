@@ -262,6 +262,29 @@ def write_pipeline_to_discussion(task):
 
             student_ids = list(task.student_ids) if task.student_ids else []
             students = {s.student_id: s for s in Student.objects.filter(student_id__in=student_ids)}
+            # 从 utterances 计算每人语速时序 speech_rates = [[start_sec, rate], ...]，供前端语速变化图
+            speaker_to_sid = {}
+            for pm in participants_metrics:
+                spk, sid = pm.get("speaker"), pm.get("student_id")
+                if spk and sid:
+                    speaker_to_sid[spk] = sid
+            for pm in participants_metrics:
+                sid = pm.get("student_id")
+                if sid:
+                    speaker_to_sid[pm.get("speaker")] = sid
+            speech_rates_map = {sid: [] for sid in student_ids}
+            for u in utterances_data:
+                sid = u.get("student_id") or speaker_to_sid.get(u.get("speaker"))
+                if not sid or sid not in speech_rates_map:
+                    continue
+                start_sec = float(u.get("start") or 0)
+                end_sec = float(u.get("end") or 0)
+                text = u.get("text") or ""
+                dur = max(0.01, end_sec - start_sec)
+                rate = len(text) / dur
+                speech_rates_map[sid].append([start_sec, round(rate, 4)])
+            for sid in speech_rates_map:
+                speech_rates_map[sid].sort(key=lambda x: x[0])
             for i, sid in enumerate(student_ids):
                 student = students.get(sid)
                 if not student:
@@ -272,12 +295,14 @@ def write_pipeline_to_discussion(task):
                 cog = pm.get("cognitive") or {}
                 ent = pm.get("entropy") or {}
                 lc = cog.get("label_counts") or {}
+                sr_list = speech_rates_map.get(sid) or []
                 Participant.objects.create(
                     discussion=disc,
                     student=student,
                     speaker_name=(pm.get("speaker") or student.student_name or sid)[:50],
                     group_inner_id=i + 1 if i + 1 else None,
                     Ts=int(surf.get("utterance_count") or 0),
+                    speech_rates=sr_list if sr_list else None,
                     CDI=_dec(cog.get("CDI")),
                     IDI=_dec(cog.get("IDI")),
                     MDI=_dec(cog.get("MDI")),
@@ -314,8 +339,8 @@ def write_pipeline_to_discussion(task):
                     sequence=seq,
                     speaker_name=(u.get("speaker") or "")[:50],
                     text=(u.get("text") or "")[:65535],
-                    time_start=str(u.get("start") or "")[:30],
-                    time_end=str(u.get("end") or "")[:30],
+                    time_start=_sec_to_hmsm(u.get("start")),
+                    time_end=_sec_to_hmsm(u.get("end")),
                     tag_code=(u.get("label") or "")[:20] or None,
                     annotation_reason=(u.get("reason") or "")[:65535] or None,
                 )
@@ -340,3 +365,19 @@ def _dec(v):
         return Decimal(str(v))
     except Exception:
         return None
+
+
+def _sec_to_hmsm(sec):
+    """将秒数（float）转为 HH:MM:SS:mmm 格式，供前端 parseTimeToSec 解析。"""
+    try:
+        s = float(sec)
+    except (TypeError, ValueError):
+        return "00:00:00:000"
+    h = int(s // 3600)
+    m = int((s % 3600) // 60)
+    sec_part = int(s % 60)
+    ms = int(round((s % 1) * 1000))
+    if ms >= 1000:
+        ms = 0
+        sec_part += 1
+    return f"{h:02d}:{m:02d}:{sec_part:02d}:{ms:03d}"[:30]
