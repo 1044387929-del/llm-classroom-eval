@@ -1,25 +1,78 @@
 import { createRouter, createWebHistory } from 'vue-router'
-import HomeView from '../views/HomeView.vue'
+import store from '../store'
 
 const routes = [
+  { path: '/', name: 'home', component: () => import('../views/HomeView.vue'), meta: { requireLogin: true } },
+  { path: '/login', name: 'Login', component: () => import('../views/Login.vue') },
   {
-    path: '/',
-    name: 'home',
-    component: HomeView
+    path: '/discussions/student/mine',
+    name: 'StudentMine',
+    component: () => import('../views/discussions/DiscussionList.vue'),
+    meta: { requireLogin: true, apiBase: '/api/discussions/student/mine/', emptyMsg: '暂无参与的讨论。', forbiddenMsg: '仅学生可查看参与的讨论。' }
   },
   {
-    path: '/about',
-    name: 'about',
-    // route level code-splitting
-    // this generates a separate chunk (about.[hash].js) for this route
-    // which is lazy-loaded when the route is visited.
-    component: () => import(/* webpackChunkName: "about" */ '../views/AboutView.vue')
+    path: '/discussions/student/mine/:id',
+    name: 'StudentDiscussionDetail',
+    component: () => import('../views/discussions/DiscussionDetail.vue'),
+    meta: { requireLogin: true, role: 'student' }
+  },
+  {
+    path: '/discussions/teacher/mine',
+    name: 'TeacherMine',
+    component: () => import('../views/discussions/DiscussionList.vue'),
+    meta: { requireLogin: true, apiBase: '/api/discussions/teacher/mine/', emptyMsg: '暂无相关讨论。', forbiddenMsg: '仅教师可查看。' }
+  },
+  {
+    path: '/discussions/teacher/mine/:id',
+    name: 'TeacherDiscussionDetail',
+    component: () => import('../views/discussions/DiscussionDetail.vue'),
+    meta: { requireLogin: true, role: 'teacher', canEdit: true }
+  },
+  {
+    path: '/discussions/teacher/all',
+    name: 'TeacherAll',
+    component: () => import('../views/discussions/DiscussionList.vue'),
+    meta: { requireLogin: true, apiBase: '/api/discussions/teacher/all/', emptyMsg: '暂无其他教师相关讨论。', forbiddenMsg: '仅教师可查看。' }
+  },
+  {
+    path: '/discussions/teacher/all/:id',
+    name: 'TeacherAllDiscussionDetail',
+    component: () => import('../views/discussions/DiscussionDetail.vue'),
+    meta: { requireLogin: true, role: 'teacherAll' }
+  },
+  {
+    path: '/browse-history',
+    name: 'BrowseHistory',
+    component: () => import('../views/BrowseHistory.vue'),
+    meta: { requireLogin: true }
+  },
+  {
+    path: '/voice-upload',
+    name: 'VoiceUpload',
+    component: () => import('../views/VoiceUpload.vue'),
+    meta: { requireLogin: true }
+  },
+  {
+    path: '/profile',
+    name: 'Profile',
+    component: () => import('../views/Profile.vue'),
+    meta: { requireLogin: true }
   }
 ]
 
 const router = createRouter({
   history: createWebHistory(process.env.BASE_URL),
   routes
+})
+
+router.beforeEach((to, from, next) => {
+  if (store.state.isLogin && to.name === 'Login') {
+    next({ path: '/' })
+  } else if (to.matched.some(r => r.meta.requireLogin) && !store.state.isLogin) {
+    next({ name: 'Login', query: { jump: to.fullPath } })
+  } else {
+    next()
+  }
 })
 
 export default router

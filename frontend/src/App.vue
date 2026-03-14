@@ -1,30 +1,34 @@
 <template>
-  <nav>
-    <router-link to="/">Home</router-link> |
-    <router-link to="/about">About</router-link>
-  </nav>
-  <router-view/>
+  <div id="app" class="min-h-screen flex flex-col bg-gray-50">
+    <Header v-if="showHeader" />
+    <main class="flex-1">
+      <router-view />
+    </main>
+    <Footer v-if="showHeader" />
+  </div>
 </template>
 
-<style lang="scss">
-#app {
-  font-family: Avenir, Helvetica, Arial, sans-serif;
-  -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
-  text-align: center;
-  color: #2c3e50;
-}
+<script>
+import axios from 'axios'
+import Header from '@/components/Header.vue'
+import Footer from '@/components/Footer.vue'
 
-nav {
-  padding: 30px;
-
-  a {
-    font-weight: bold;
-    color: #2c3e50;
-
-    &.router-link-exact-active {
-      color: #42b983;
+export default {
+  name: 'App',
+  components: { Header, Footer },
+  computed: {
+    showHeader() {
+      return this.$route.name !== 'Login'
+    }
+  },
+  beforeCreate() {
+    this.$store.commit('initializeStore')
+    const token = localStorage.getItem('accessToken')
+    if (token) {
+      axios.defaults.headers.common['Authorization'] = 'JWT ' + token
+    } else {
+      axios.defaults.headers.common['Authorization'] = ''
     }
   }
 }
-</style>
+</script>
