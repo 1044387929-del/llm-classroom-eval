@@ -8,40 +8,17 @@ from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 from rest_framework import status
 
-from pipeline.models import (
-    PipelineTask,
-    PipelineStepRun,
-    PipelineStepRunChunk,
-    PipelineStepRunUtterance,
-    PipelineStepRunMetricsParticipant,
-    PipelineStepRunEvalParticipant,
-    PIPELINE_STEP_TRANSCRIBE,
-    PIPELINE_STEP_REFINE,
-    PIPELINE_STEP_LABEL,
-    PIPELINE_STEP_METRICS,
-    PIPELINE_STEP_EVALUATION,
-)
+from pipeline.models import PipelineTask, PipelineStepRun
 from pipeline.runner import start_pipeline_thread
+from pipeline.serializers import (
+    PipelineTaskSerializer,
+    serialize_task_with_steps,
+    STEP_RUNS_PREFETCH,
+)
 from school.models import Student, StudentVoiceProfile, ClassTeacher
 from discussions.models import Discussion
 
 logger = logging.getLogger(__name__)
-
-STEP_RUNS_PREFETCH = [
-    Prefetch("chunks", queryset=PipelineStepRunChunk.objects.order_by("chunk_order")),
-    Prefetch("utterances", queryset=PipelineStepRunUtterance.objects.order_by("utterance_order")),
-    Prefetch(
-        "metrics_participants",
-        queryset=PipelineStepRunMetricsParticipant.objects.order_by("participant_order"),
-    ),
-    Prefetch(
-        "eval_participants",
-        queryset=PipelineStepRunEvalParticipant.objects.order_by("participant_order"),
-    ),
-    "metrics_summary",
-    "metrics_group",
-    "eval_group",
-]
 
 
 class PipelineOptionsAPIView(APIView):
@@ -128,173 +105,6 @@ class PipelineGroupMembersAPIView(APIView):
         return Response({'members': members})
 
 
-def _serialize_pipeline_task(task, request=None):
-    """将 PipelineTask 转为 API 响应用字典。request 用于生成绝对音频 URL（可选）。"""
-    data = {
-        'id': str(task.id),
-        'owner': task.owner_id and str(task.owner_id),
-        'status': task.status,
-        'current_step': task.current_step,
-        'audio_filename': task.audio_filename or '',
-        'audio_url': None,
-        'student_ids': task.student_ids or [],
-        'subject': task.subject or '',
-        'discussion_timestamp': task.discussion_timestamp or '',
-        'teacher_id': task.teacher_id or '',
-        'group_id': task.group_id or '',
-        'language': task.language or 'zh',
-        'error_message': task.error_message or '',
-        'created_at': task.created_at.isoformat() if task.created_at else None,
-        'updated_at': task.updated_at.isoformat() if task.updated_at else None,
-        'discussion_id': str(task.discussion_id) if task.discussion_id else None,
-        'reserved_discussion_id': (getattr(task, 'reserved_discussion_id', None) or None) or None,
-    }
-    if getattr(task, 'school_class_id', None):
-        data['school_class_id'] = task.school_class_id
-    else:
-        data['school_class_id'] = None
-    if task.audio:
-        url = task.audio.url
-        if request and url:
-            data['audio_url'] = request.build_absolute_uri(url)
-        else:
-            data['audio_url'] = url
-    return data
-
-
-def _output_from_normalized_tables(step_run):
-    step_order = step_run.step_order
-    if step_order in (PIPELINE_STEP_TRANSCRIBE, PIPELINE_STEP_REFINE, PIPELINE_STEP_LABEL):
-        uts = list(step_run.utterances.all())
-        if not uts:
-            return None
-        return {
-            "utterances": [
-                {
-                    "start": float(u.start),
-                    "end": float(u.end),
-                    "speaker": u.speaker,
-                    "student_id": u.student_id,
-                    "text": u.text,
-                    "label": u.label or None,
-                    "reason": u.reason or None,
-                }
-                for u in uts
-            ]
-        }
-    if step_order == PIPELINE_STEP_METRICS:
-        try:
-            summary = step_run.metrics_summary
-        except Exception:
-            return None
-        participants = list(step_run.metrics_participants.all())
-        try:
-            group = step_run.metrics_group
-        except Exception:
-            group = None
-        return {
-            "summary": {
-                "total_utterances": summary.total_utterances,
-                "total_participants": summary.total_participants,
-            },
-            "participants": [
-                {
-                    "speaker": p.speaker,
-                    "student_id": p.student_id,
-                    "surface": {
-                        "utterance_count": p.utterance_count,
-                        "frequency_ratio": float(p.frequency_ratio),
-                        "total_duration_sec": float(p.total_duration_sec),
-                        "avg_duration_sec": float(p.avg_duration_sec),
-                        "total_chars": p.total_chars,
-                        "speech_rate_chars_per_sec": float(p.speech_rate_chars_per_sec),
-                    },
-                    "cognitive": {
-                        "labeled_count": p.labeled_count,
-                        "BE": float(p.BE),
-                        "CDI": float(p.CDI),
-                        "IDI": float(p.IDI),
-                        "MDI": float(p.MDI),
-                        "KCI": float(p.KCI),
-                        "CCI": float(p.CCI),
-                        "label_counts": p.label_counts or {},
-                    },
-                    "entropy": {
-                        "H_raw": float(p.entropy_raw),
-                        "H_normalized": float(p.entropy_normalized),
-                    },
-                }
-                for p in participants
-            ],
-            "group": {
-                "total_utterances": group.total_utterances if group else 0,
-                "total_labeled": group.total_labeled if group else 0,
-                "label_counts": (group.label_counts or {}) if group else {},
-                "entropy_raw": float(group.entropy_raw) if group else 0.0,
-                "entropy_normalized": float(group.entropy_normalized) if group else 0.0,
-            },
-        }
-    if step_order == PIPELINE_STEP_EVALUATION:
-        try:
-            eval_group = step_run.eval_group
-        except Exception:
-            return None
-        participants = list(step_run.eval_participants.all())
-        return {
-            "group_evaluation": eval_group.group_evaluation,
-            "participants_evaluation": [
-                {
-                    "speaker": p.speaker,
-                    "student_id": p.student_id,
-                    "evaluation": p.evaluation,
-                    "suggestion": p.suggestion,
-                }
-                for p in participants
-            ],
-        }
-    return None
-
-
-def _merge_step_run_output(step_run):
-    try:
-        chunk_list = list(step_run.chunks.all())
-    except Exception:
-        chunk_list = []
-    if not chunk_list:
-        return step_run.output
-    chunks = [c.payload for c in sorted(chunk_list, key=lambda c: c.chunk_order)]
-    if not chunks:
-        return step_run.output
-    merged = {}
-    utterances_acc = []
-    for p in chunks:
-        if not isinstance(p, dict):
-            continue
-        if "utterances" in p:
-            u = p.get("utterances") or []
-            if isinstance(u, list):
-                utterances_acc.extend(u)
-        else:
-            merged = dict(p)
-    if utterances_acc:
-        merged["utterances"] = utterances_acc
-    return merged if merged else step_run.output
-
-
-def _serialize_step_run(step_run):
-    output = _output_from_normalized_tables(step_run)
-    if output is None:
-        output = _merge_step_run_output(step_run)
-    return {
-        "step_order": step_run.step_order,
-        "status": step_run.status,
-        "output": output,
-        "error_message": step_run.error_message or "",
-        "started_at": step_run.started_at.isoformat() if step_run.started_at else None,
-        "finished_at": step_run.finished_at.isoformat() if step_run.finished_at else None,
-    }
-
-
 class PipelineTaskListCreateView(APIView):
     """GET 当前用户流水线任务列表（分页）；POST 创建草稿任务。"""
     permission_classes = [IsAuthenticated]
@@ -306,11 +116,12 @@ class PipelineTaskListCreateView(APIView):
         total = qs.count()
         start = (page - 1) * page_size
         tasks = list(qs[start:start + page_size])
+        task_serializer = PipelineTaskSerializer(tasks, many=True, context={"request": request})
         return Response({
             'total': total,
             'page': page,
             'page_size': page_size,
-            'results': [_serialize_pipeline_task(t, request=request) for t in tasks],
+            'results': task_serializer.data,
         })
 
     def post(self, request):
@@ -327,10 +138,8 @@ class PipelineTaskListCreateView(APIView):
                 task.save(update_fields=uf)
         except Student.DoesNotExist:
             pass
-        return Response(
-            _serialize_pipeline_task(task, request=request),
-            status=status.HTTP_201_CREATED,
-        )
+        serializer = PipelineTaskSerializer(task, context={"request": request})
+        return Response(serializer.data, status=status.HTTP_201_CREATED)
 
 
 class PipelineTaskDetailUpdateView(APIView):
@@ -342,9 +151,7 @@ class PipelineTaskDetailUpdateView(APIView):
             task = PipelineTask.objects.get(id=task_id, owner=request.user)
         except PipelineTask.DoesNotExist:
             return Response({'error': '任务不存在或无权查看'}, status=status.HTTP_404_NOT_FOUND)
-        data = _serialize_pipeline_task(task, request=request)
-        data['step_runs'] = [_serialize_step_run(s) for s in task.step_runs.prefetch_related(*STEP_RUNS_PREFETCH).order_by('step_order')]
-        return Response(data)
+        return Response(serialize_task_with_steps(task, request))
 
     def patch(self, request, task_id):
         try:
@@ -426,9 +233,7 @@ class PipelineTaskDetailUpdateView(APIView):
 
         if update_fields:
             task.save(update_fields=set(update_fields))
-        data = _serialize_pipeline_task(task, request=request)
-        data['step_runs'] = [_serialize_step_run(s) for s in task.step_runs.prefetch_related(*STEP_RUNS_PREFETCH).order_by('step_order')]
-        return Response(data)
+        return Response(serialize_task_with_steps(task, request))
 
     def delete(self, request, task_id):
         try:
@@ -517,10 +322,7 @@ class PipelineTaskConfirmDiscussionView(APIView):
             return Response({'error': '写入讨论失败', 'detail': write_err}, status=status.HTTP_400_BAD_REQUEST)
 
         task.refresh_from_db()
-        data = _serialize_pipeline_task(task, request=request)
-        step_runs_list = list(task.step_runs.prefetch_related(*STEP_RUNS_PREFETCH).order_by('step_order'))
-        data['step_runs'] = [_serialize_step_run(s) for s in step_runs_list]
-        return Response(data, status=status.HTTP_200_OK)
+        return Response(serialize_task_with_steps(task, request), status=status.HTTP_200_OK)
 
 
 class PipelineListPageView(APIView):

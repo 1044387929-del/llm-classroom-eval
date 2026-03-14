@@ -7,108 +7,11 @@ from decimal import Decimal
 from django.core.cache import cache
 from django.db import transaction
 
-from pipeline.models import (
-    PipelineTask,
-    PIPELINE_STEP_TRANSCRIBE,
-    PIPELINE_STEP_REFINE,
-    PIPELINE_STEP_LABEL,
-    PIPELINE_STEP_METRICS,
-    PIPELINE_STEP_EVALUATION,
-)
+from pipeline.models import PipelineTask
+from pipeline.serializers import get_step_run_output
 from discussions.models import Discussion, Participant, Utterance
 from school.models import Class, Teacher, Student
 from utils.cache_helpers import invalidate_discussion
-
-
-def _get_step_output(step_run):
-    """从中间表组装 output，与 pipeline.views._output_from_normalized_tables 一致。"""
-    if not step_run:
-        return None
-    step_order = step_run.step_order
-    if step_order in (PIPELINE_STEP_TRANSCRIBE, PIPELINE_STEP_REFINE, PIPELINE_STEP_LABEL):
-        uts = list(step_run.utterances.all())
-        if not uts:
-            return None
-        return {
-            "utterances": [
-                {
-                    "start": float(u.start),
-                    "end": float(u.end),
-                    "speaker": u.speaker,
-                    "student_id": u.student_id,
-                    "text": u.text,
-                    "label": u.label or None,
-                    "reason": u.reason or None,
-                }
-                for u in uts
-            ]
-        }
-    if step_order == PIPELINE_STEP_METRICS:
-        try:
-            summary = step_run.metrics_summary
-        except Exception:
-            return None
-        participants = list(step_run.metrics_participants.all())
-        try:
-            group = step_run.metrics_group
-        except Exception:
-            group = None
-        return {
-            "summary": {
-                "total_utterances": summary.total_utterances,
-                "total_participants": summary.total_participants,
-            },
-            "participants": [
-                {
-                    "speaker": p.speaker,
-                    "student_id": p.student_id,
-                    "surface": {
-                        "utterance_count": p.utterance_count,
-                        "frequency_ratio": float(p.frequency_ratio),
-                        "total_duration_sec": float(p.total_duration_sec),
-                        "avg_duration_sec": float(p.avg_duration_sec),
-                        "total_chars": p.total_chars,
-                        "speech_rate_chars_per_sec": float(p.speech_rate_chars_per_sec),
-                    },
-                    "cognitive": {
-                        "labeled_count": p.labeled_count,
-                        "BE": float(p.BE),
-                        "CDI": float(p.CDI),
-                        "IDI": float(p.IDI),
-                        "MDI": float(p.MDI),
-                        "KCI": float(p.KCI),
-                        "CCI": float(p.CCI),
-                        "label_counts": p.label_counts or {},
-                    },
-                    "entropy": {
-                        "H_raw": float(p.entropy_raw),
-                        "H_normalized": float(p.entropy_normalized),
-                    },
-                }
-                for p in participants
-            ],
-            "group": {
-                "total_utterances": group.total_utterances if group else 0,
-                "total_labeled": group.total_labeled if group else 0,
-                "label_counts": (group.label_counts or {}) if group else {},
-                "entropy_raw": float(group.entropy_raw) if group else 0.0,
-                "entropy_normalized": float(group.entropy_normalized) if group else 0.0,
-            },
-        }
-    if step_order == PIPELINE_STEP_EVALUATION:
-        try:
-            eval_group = step_run.eval_group
-        except Exception:
-            return None
-        participants = list(step_run.eval_participants.all())
-        return {
-            "group_evaluation": eval_group.group_evaluation,
-            "participants_evaluation": [
-                {"speaker": p.speaker, "student_id": p.student_id, "evaluation": p.evaluation, "suggestion": p.suggestion}
-                for p in participants
-            ],
-        }
-    return None
 
 
 def validate_task_for_discussion(task):
@@ -153,7 +56,7 @@ def validate_task_for_discussion(task):
         if not sr or sr.status != "success":
             errors.append(f"缺少{name}步骤结果")
             continue
-        out = _get_step_output(sr)
+        out = get_step_run_output(sr)
         if not out:
             errors.append(f"缺少{name}步骤数据")
             continue
@@ -193,9 +96,9 @@ def write_pipeline_to_discussion(task):
     step3 = step_runs.get(PIPELINE_STEP_LABEL)
     step4 = step_runs.get(PIPELINE_STEP_METRICS)
     step5 = step_runs.get(PIPELINE_STEP_EVALUATION)
-    out3 = _get_step_output(step3) if step3 else None
-    out4 = _get_step_output(step4) if step4 else None
-    out5 = _get_step_output(step5) if step5 else None
+    out3 = get_step_run_output(step3) if step3 else None
+    out4 = get_step_run_output(step4) if step4 else None
+    out5 = get_step_run_output(step5) if step5 else None
     utterances_data = (out3 or {}).get("utterances") or []
     summary = (out4 or {}).get("summary") or {}
     participants_metrics = (out4 or {}).get("participants") or []
