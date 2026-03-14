@@ -12,6 +12,7 @@ from rest_framework.response import Response
 from rest_framework import status
 
 from school.models import Student, StudentVoiceProfile, Teacher
+from utils.media_helpers import build_media_absolute_url
 
 logger = logging.getLogger(__name__)
 
@@ -169,9 +170,7 @@ class AvatarUploadAPIView(APIView):
                 pass
         user.avatar = avatar_file
         user.save()
-        url = user.avatar.url
-        if request:
-            url = request.build_absolute_uri(url)
+        url = build_media_absolute_url(request, user.avatar)
         return Response({'avatar_url': url}, status=status.HTTP_200_OK)
 
 

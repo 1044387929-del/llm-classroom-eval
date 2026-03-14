@@ -6,35 +6,54 @@ from django.db.models.functions import Cast
 from django.utils import timezone
 
 
-def apply_time_filter(qs, request):
-    """按请求参数筛选讨论。
-    支持：days/weeks/months（预设，取第一个有效值）；timestamp_after、timestamp_before（自定义时间上下界，Unix 秒）；limit（最多条数）。
+def parse_cutoff_from_request(request):
+    """
+    从请求参数 days/weeks/months 解析截止时间（取第一个有效值）。
+    返回 (cutoff_ts, cutoff_dt)：
+    - cutoff_ts: 用于 Discussion.timestamp 的 Unix 秒数，或 None
+    - cutoff_dt: 用于 browsed_at 等 DateTimeField 的 timezone-aware datetime，或 None
     """
     cutoff_ts = None
+    cutoff_dt = None
     days = request.query_params.get('days')
     weeks = request.query_params.get('weeks')
     months = request.query_params.get('months')
+    now = timezone.now()
     if days is not None:
         try:
             n = int(days)
             if n > 0:
-                cutoff_ts = int((timezone.now() - timedelta(days=n)).timestamp())
+                delta = timedelta(days=n)
+                cutoff_dt = now - delta
+                cutoff_ts = int(cutoff_dt.timestamp())
         except (ValueError, TypeError):
             pass
     if cutoff_ts is None and weeks is not None:
         try:
             n = int(weeks)
             if n > 0:
-                cutoff_ts = int((timezone.now() - timedelta(weeks=n)).timestamp())
+                delta = timedelta(weeks=n)
+                cutoff_dt = now - delta
+                cutoff_ts = int(cutoff_dt.timestamp())
         except (ValueError, TypeError):
             pass
     if cutoff_ts is None and months is not None:
         try:
             n = int(months)
             if n > 0:
-                cutoff_ts = int((timezone.now() - timedelta(days=n * 30)).timestamp())
+                delta = timedelta(days=n * 30)
+                cutoff_dt = now - delta
+                cutoff_ts = int(cutoff_dt.timestamp())
         except (ValueError, TypeError):
             pass
+    return cutoff_ts, cutoff_dt
+
+
+def apply_time_filter(qs, request):
+    """按请求参数筛选讨论。
+    支持：days/weeks/months（预设，取第一个有效值）；timestamp_after、timestamp_before（自定义时间上下界，Unix 秒）；limit（最多条数）。
+    """
+    cutoff_ts, _ = parse_cutoff_from_request(request)
     timestamp_after = request.query_params.get('timestamp_after')
     timestamp_before = request.query_params.get('timestamp_before')
     need_ts_filter = cutoff_ts is not None or timestamp_after is not None or timestamp_before is not None
@@ -82,33 +101,9 @@ def apply_participant_filter(qs, request):
 
 def apply_browse_history_time_filter(qs, request):
     """按浏览时间筛选 BrowseHistory。支持 days/weeks/months 或 timestamp_after、timestamp_before（Unix 秒）。"""
-    cutoff = None
-    days = request.query_params.get('days')
-    weeks = request.query_params.get('weeks')
-    months = request.query_params.get('months')
-    if days is not None:
-        try:
-            n = int(days)
-            if n > 0:
-                cutoff = timezone.now() - timedelta(days=n)
-        except (ValueError, TypeError):
-            pass
-    if cutoff is None and weeks is not None:
-        try:
-            n = int(weeks)
-            if n > 0:
-                cutoff = timezone.now() - timedelta(weeks=n)
-        except (ValueError, TypeError):
-            pass
-    if cutoff is None and months is not None:
-        try:
-            n = int(months)
-            if n > 0:
-                cutoff = timezone.now() - timedelta(days=n * 30)
-        except (ValueError, TypeError):
-            pass
-    if cutoff is not None:
-        qs = qs.filter(browsed_at__gte=cutoff)
+    _, cutoff_dt = parse_cutoff_from_request(request)
+    if cutoff_dt is not None:
+        qs = qs.filter(browsed_at__gte=cutoff_dt)
     ts_after = request.query_params.get('timestamp_after')
     ts_before = request.query_params.get('timestamp_before')
     if ts_after is not None:

@@ -16,9 +16,9 @@ from pipeline.models import (
     PIPELINE_STEP_METRICS,
     PIPELINE_STEP_EVALUATION,
 )
-
-
 from django.db.models import Prefetch
+
+from utils.media_helpers import build_media_absolute_url
 
 # Prefetch 配置，用于任务详情时批量加载 step_runs 及其子表
 STEP_RUNS_PREFETCH = [
@@ -213,11 +213,7 @@ class PipelineTaskSerializer(serializers.Serializer):
         return str(obj.owner_id) if obj.owner_id else None
 
     def get_audio_url(self, obj):
-        if not obj.audio:
-            return None
-        request = self.context.get("request")
-        url = obj.audio.url
-        return request.build_absolute_uri(url) if request and url else url
+        return build_media_absolute_url(self.context.get("request"), obj.audio)
 
     def get_discussion_id(self, obj):
         return str(obj.discussion_id) if obj.discussion_id else None

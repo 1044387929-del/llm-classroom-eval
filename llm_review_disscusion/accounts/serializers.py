@@ -3,10 +3,9 @@ from rest_framework.validators import UniqueValidator
 from djoser.serializers import UserCreateSerializer as DjoserUserCreateSerializer
 from djoser.serializers import UserSerializer as DjoserUserSerializer
 
-from django.conf import settings
-
 from accounts.models import User
 from school.models import Student, Teacher, ClassTeacher
+from utils.media_helpers import get_default_avatar_url, build_media_absolute_url
 
 
 class CustomUniqueValidator(UniqueValidator):
@@ -54,16 +53,11 @@ class UserSerializer(DjoserUserSerializer):
         )
 
     def get_avatar_url(self, obj):
-        """有头像返回其 URL，否则返回默认头像 URL（avatars/dog_head.png）。"""
+        """有头像返回其 URL，否则返回默认头像 URL。"""
         request = self.context.get('request')
         if obj and getattr(obj, 'avatar', None) and obj.avatar:
-            url = obj.avatar.url
-        else:
-            default_path = getattr(settings, 'AVATAR_DEFAULT_PATH', 'avatars/dog_head.png')
-            url = (settings.MEDIA_URL or '/media/').rstrip('/') + '/' + default_path.lstrip('/')
-        if request:
-            return request.build_absolute_uri(url)
-        return url
+            return build_media_absolute_url(request, obj.avatar)
+        return get_default_avatar_url(request)
 
     def get_display_name(self, obj):
         if not obj or not obj.username:

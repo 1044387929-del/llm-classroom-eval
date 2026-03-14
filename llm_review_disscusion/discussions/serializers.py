@@ -2,71 +2,14 @@
 讨论相关 API 的序列化器，替代 views 中手写 _discussion_to_dict、_participant_to_dict 等冗余逻辑。
 """
 from rest_framework import serializers
-from django.conf import settings
 
 from discussions.models import Discussion, Utterance, Participant, BrowseHistory
-from accounts.models import User
-
-
-def _get_default_avatar_url(request):
-    """返回默认头像 URL，不查库。"""
-    default_path = getattr(settings, 'AVATAR_DEFAULT_PATH', 'avatars/dog_head.png')
-    url = (getattr(settings, 'MEDIA_URL', '/media/') or '/media/').rstrip('/') + '/' + default_path.lstrip('/')
-    return request.build_absolute_uri(url) if request else url
-
-
-def _get_avatar_url(request, username, avatar_cache=None):
-    """
-    根据学号/工号返回头像完整 URL，无则返回默认头像。
-    若传入 avatar_cache（dict username -> url），则优先查缓存，避免 N+1。
-    """
-    if avatar_cache is not None and username in avatar_cache:
-        return avatar_cache[username]
-    if not username:
-        return _get_default_avatar_url(request)
-    user = User.objects.filter(username=username).first()
-    if user and getattr(user, 'avatar', None) and user.avatar:
-        return request.build_absolute_uri(user.avatar.url) if request else user.avatar.url
-    return _get_default_avatar_url(request)
-
-
-def build_avatar_cache(request, usernames):
-    """
-    批量查询 User 头像，返回 {username: url}，用于序列化时避免 N+1。
-    usernames: 可迭代，元素为 str 或 None（None 会得到默认头像）。
-    """
-    usernames = [u for u in usernames if u]
-    if not usernames:
-        return {}
-    default_url = _get_default_avatar_url(request)
-    users = User.objects.filter(username__in=usernames).only('username', 'avatar')
-    cache = {}
-    for u in users:
-        url = default_url
-        if getattr(u, 'avatar', None) and u.avatar:
-            url = request.build_absolute_uri(u.avatar.url) if request else u.avatar.url
-        cache[u.username] = url
-    # 未查到的用默认
-    for u in usernames:
-        if u not in cache:
-            cache[u] = default_url
-    return cache
-
-
-def build_avatar_cache_for_discussions(request, discussions):
-    """从一批 Discussion 实例中收集参与人/教师 username，批量查头像，返回 avatar_cache。"""
-    usernames = set()
-    for d in discussions:
-        tid = getattr(d, 'teacher_id', None)
-        if tid:
-            usernames.add(tid)
-        participant_set = getattr(d, 'participant_set', None)
-        if participant_set is not None:
-            for p in participant_set.all():
-                st = getattr(p, 'student', None)
-                if st and getattr(st, 'student_id', None):
-                    usernames.add(st.student_id)
-    return build_avatar_cache(request, usernames)
+from utils.media_helpers import (
+    get_avatar_url,
+    get_default_avatar_url,
+    build_avatar_cache,
+    build_avatar_cache_for_discussions,
+)
 
 
 class UtteranceSerializer(serializers.ModelSerializer):
@@ -103,7 +46,7 @@ class ParticipantListSerializer(serializers.ModelSerializer):
         if not request or not getattr(obj, 'student', None):
             return None
         cache = self.context.get('avatar_cache')
-        return _get_avatar_url(request, obj.student.student_id, avatar_cache=cache)
+        return get_avatar_url(request, obj.student.student_id, avatar_cache=cache)
 
 
 class ParticipantSerializer(serializers.ModelSerializer):
@@ -142,7 +85,7 @@ class ParticipantSerializer(serializers.ModelSerializer):
         if not request or not obj or not getattr(obj, 'student', None):
             return None
         cache = self.context.get('avatar_cache')
-        return _get_avatar_url(request, obj.student.student_id, avatar_cache=cache)
+        return get_avatar_url(request, obj.student.student_id, avatar_cache=cache)
 
 
 class DiscussionSerializer(serializers.ModelSerializer):
@@ -178,7 +121,7 @@ class DiscussionSerializer(serializers.ModelSerializer):
             return None
         tid = getattr(obj, 'teacher_id', None)
         cache = self.context.get('avatar_cache')
-        return _get_avatar_url(request, tid, avatar_cache=cache) if tid else _get_default_avatar_url(request)
+        return get_avatar_url(request, tid, avatar_cache=cache) if tid else get_default_avatar_url(request)
 
     def get_utterances(self, obj):
         # 懒加载：详情首次请求不包含 utterances，由前端再请求 /utterances/
@@ -237,7 +180,7 @@ class DiscussionListSerializer(serializers.ModelSerializer):
             return None
         tid = getattr(obj, 'teacher_id', None)
         cache = self.context.get('avatar_cache')
-        return _get_avatar_url(request, tid, avatar_cache=cache) if tid else _get_default_avatar_url(request)
+        return get_avatar_url(request, tid, avatar_cache=cache) if tid else get_default_avatar_url(request)
 
     def to_representation(self, obj):
         data = super().to_representation(obj)
