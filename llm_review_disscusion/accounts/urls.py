@@ -1,19 +1,7 @@
+"""纯后端模式：不再提供 HTML 页面路由，由 Vue 前端负责页面渲染。"""
 from django.urls import path
 from accounts import views
 
 urlpatterns = [
-    path("login/", views.LoginAPIView.as_view(), name="login"),
-    path("", views.HomeAPIView.as_view(), name="home"),
-    path("logout/", views.LogoutAPIView.as_view(), name="logout"),
-    path("docs/", views.ReferenceDocsPageView.as_view(), name="reference-docs"),
-    path("profile/", views.ProfilePageView.as_view(), name="profile"),
-    path("voice-upload/", views.VoiceUploadPageView.as_view(), name="voice-upload"),
-    path("browse-history/", views.BrowseHistoryPageView.as_view(), name="browse-history"),
-    path("discussions/student/mine/", views.MyDiscussionsPageView.as_view(), name="my-discussions-page"),
-    path("discussions/student/mine/<str:discussion_id>/", views.DiscussionDetailPageView.as_view(), name="discussion-detail-page"),
-    path("discussions/teacher/mine/", views.TeacherMyDiscussionsPageView.as_view(), name="teacher-my-discussions"),
-    path("discussions/teacher/mine/<str:discussion_id>/", views.TeacherDiscussionDetailPageView.as_view(), name="teacher-discussion-detail-page"),
-    path("discussions/teacher/search/", views.TeacherSearchDiscussionsPageView.as_view(), name="teacher-search-discussions"),
-    path("discussions/teacher/all/", views.TeacherAllDiscussionsPageView.as_view(), name="teacher-all-discussions"),
-    path("discussions/teacher/all/<str:discussion_id>/", views.TeacherAllDiscussionDetailPageView.as_view(), name="teacher-all-discussion-detail-page"),
+    path("", views.RootAPIView.as_view(), name="root"),
 ]

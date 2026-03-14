@@ -57,6 +57,30 @@ const routes = [
     name: 'Profile',
     component: () => import('../views/Profile.vue'),
     meta: { requireLogin: true }
+  },
+  {
+    path: '/pipeline',
+    name: 'PipelineList',
+    component: () => import('../views/PipelineList.vue'),
+    meta: { requireLogin: true }
+  },
+  {
+    path: '/pipeline/:id',
+    name: 'PipelineTaskDetail',
+    component: () => import('../views/PipelineTaskDetail.vue'),
+    meta: { requireLogin: true }
+  },
+  {
+    path: '/docs',
+    name: 'ReferenceDocs',
+    component: () => import('../views/ReferenceDocs.vue'),
+    meta: { requireLogin: true }
+  },
+  {
+    path: '/discussions/teacher/search',
+    name: 'TeacherSearch',
+    component: () => import('../views/TeacherSearch.vue'),
+    meta: { requireLogin: true }
   }
 ]
 

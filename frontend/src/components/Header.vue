@@ -1,17 +1,16 @@
 <template>
-  <header class="bg-primary-100 text-white shadow">
-    <nav class="max-w-6xl mx-auto px-4 py-3 flex items-center justify-between">
-      <router-link to="/" class="font-semibold text-lg hover:opacity-90">咖缪智能课堂讨论收集与评价系统</router-link>
-      <ul class="flex items-center gap-4">
-        <li><router-link to="/" class="hover:opacity-90">首页</router-link></li>
-        <li><a :href="djangoBase + '/pipeline/'" class="hover:opacity-90">流水线</a></li>
-        <li><router-link to="/browse-history" class="hover:opacity-90">浏览历史</router-link></li>
-        <li>
-          <router-link to="/profile" class="hover:opacity-90">{{ displayName }}</router-link>
-        </li>
-        <li>
-          <button type="button" @click="logout" class="hover:opacity-90">退出登录</button>
-        </li>
+  <header class="bg-primary-nav text-white shadow-md">
+    <nav class="max-w-6xl mx-auto px-6 py-4 flex items-center justify-between">
+      <router-link to="/" class="font-bold text-lg tracking-tight hover:opacity-90 transition">
+        咖缪智能课堂讨论
+      </router-link>
+      <ul class="flex items-center gap-6 text-sm">
+        <li><router-link to="/" class="opacity-90 hover:opacity-100 transition">首页</router-link></li>
+        <li><router-link to="/pipeline" class="opacity-90 hover:opacity-100 transition">流水线</router-link></li>
+        <li><router-link to="/docs" class="opacity-90 hover:opacity-100 transition">参考文档</router-link></li>
+        <li><router-link to="/browse-history" class="opacity-90 hover:opacity-100 transition">浏览历史</router-link></li>
+        <li><router-link to="/profile" class="opacity-90 hover:opacity-100 transition">{{ displayName }}</router-link></li>
+        <li><button type="button" @click="logout" class="opacity-90 hover:opacity-100 transition">退出</button></li>
       </ul>
     </nav>
   </header>

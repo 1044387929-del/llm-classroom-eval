@@ -1,3 +1,19 @@
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
+
+@layer base {
+  body { @apply text-gray-800 antialiased; }
+}
+
+@layer components {
+  .btn-primary {
+    @apply px-4 py-2 rounded-lg font-medium text-white bg-primary-brand hover:bg-primary-700 transition shadow-sm;
+  }
+  .card-base {
+    @apply bg-white rounded-xl shadow-card border border-gray-100 overflow-hidden;
+  }
+  .section-header {
+    @apply text-lg font-semibold text-gray-900;
+  }
+}

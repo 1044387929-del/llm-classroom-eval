@@ -1,7 +1,4 @@
+"""纯后端模式：流水线页面已移除，仅保留 API（在 main urls 中注册）。"""
 from django.urls import path
-from pipeline import views
 
-urlpatterns = [
-    path("", views.PipelineListPageView.as_view(), name="pipeline-list"),
-    path("<uuid:task_id>/", views.PipelineTaskDetailPageView.as_view(), name="pipeline-task-detail"),
-]
+urlpatterns = []

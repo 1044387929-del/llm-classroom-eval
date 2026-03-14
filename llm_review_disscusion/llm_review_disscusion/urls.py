@@ -36,7 +36,6 @@ urlpatterns = [
     path('admin/', admin.site.urls),
     path('manage/', include('manage_app.urls', namespace='manage')),
     path('', include('accounts.urls')),
-    path('pipeline/', include('pipeline.urls')),
     path('api/users/me/avatar/', AvatarUploadAPIView.as_view(), name='avatar-upload'),
     path('api/voice/upload/', VoiceUploadAPIView.as_view(), name='voice-upload'),
     path('api/pipeline/group-members/', PipelineGroupMembersAPIView.as_view(), name='pipeline-group-members'),

@@ -1,8 +1,6 @@
 """流水线任务 API 与页面视图。"""
 import logging
 from django.db.models import Prefetch
-from django.http import HttpResponse
-from django.template.loader import render_to_string
 from rest_framework.views import APIView
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
@@ -325,19 +323,3 @@ class PipelineTaskConfirmDiscussionView(APIView):
         return Response(serialize_task_with_steps(task, request), status=status.HTTP_200_OK)
 
 
-class PipelineListPageView(APIView):
-    """GET 流水线任务列表页（HTML）。"""
-    permission_classes = [AllowAny]
-
-    def get(self, request):
-        html = render_to_string("pipeline_list.html", {})
-        return HttpResponse(html, content_type="text/html; charset=utf-8")
-
-
-class PipelineTaskDetailPageView(APIView):
-    """GET 单条流水线任务详情/编辑页（HTML）。"""
-    permission_classes = [AllowAny]
-
-    def get(self, request, task_id):
-        html = render_to_string("pipeline_task_detail.html", {"task_id": str(task_id)})
-        return HttpResponse(html, content_type="text/html; charset=utf-8")

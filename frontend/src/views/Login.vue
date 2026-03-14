@@ -48,7 +48,7 @@
           </div>
           <button
             type="submit"
-            class="w-full py-2 rounded bg-blue-600 text-white font-medium hover:bg-blue-700 focus:ring-2 focus:ring-blue-500 focus:ring-offset-2"
+            class="w-full py-3 rounded-lg bg-primary-brand text-white font-medium hover:bg-primary-700 focus:ring-2 focus:ring-primary-500 focus:ring-offset-2 transition"
           >
             登录
           </button>
