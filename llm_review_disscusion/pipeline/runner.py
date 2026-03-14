@@ -14,7 +14,7 @@ from django.conf import settings
 from django.db import transaction
 from django.utils import timezone
 
-from accounts.models import (
+from pipeline.models import (
     PipelineTask,
     PipelineStepRun,
     PipelineStepRunChunk,
@@ -34,7 +34,6 @@ from school.models import Student, StudentVoiceProfile
 
 
 def _parse_sse_line(line):
-    """解析 pyannote 流式响应的 SSE 行：每行为 'data: ' + JSON，与 scripts/test/pipeline 一致。"""
     if not line:
         return None
     s = line.decode("utf-8").strip() if isinstance(line, bytes) else line.strip()
@@ -47,7 +46,6 @@ def _parse_sse_line(line):
 
 
 def _merge_chunks_to_output(chunks):
-    """将流式块列表合并为单次 output 结构（与 views._merge_step_run_output 一致）。"""
     merged = {}
     utterances_acc = []
     for p in chunks:
@@ -65,7 +63,6 @@ def _merge_chunks_to_output(chunks):
 
 logger = logging.getLogger(__name__)
 
-# 防止同一任务被重复启动
 _running_tasks = {}
 _running_tasks_lock = threading.Lock()
 
@@ -75,7 +72,6 @@ def _base_url():
 
 
 def _ensure_step_runs(task):
-    """确保任务有 5 条 PipelineStepRun，按 step_order 1..5。"""
     existing = {s.step_order: s for s in task.step_runs.all()}
     for order in (1, 2, 3, 4, 5):
         if order not in existing:
@@ -84,7 +80,6 @@ def _ensure_step_runs(task):
 
 
 def _get_speakers_for_task(task):
-    """从 StudentVoiceProfile 取 task.student_ids 的 embedding，返回 pyannote 需要的列表。"""
     student_ids = list(task.student_ids) if task.student_ids else []
     if not student_ids:
         return []
@@ -102,7 +97,6 @@ def _get_speakers_for_task(task):
 
 
 def _run_step_transcribe(task, step_run, base_url):
-    """执行步骤 1：转录。流式时与 pyannote scripts/test/pipeline 一致：SSE 解析，逐条写 chunk。"""
     if not task.audio:
         raise ValueError("任务无音频文件")
     speakers = _get_speakers_for_task(task)
@@ -185,7 +179,6 @@ def _run_step_transcribe(task, step_run, base_url):
 
 
 def _run_step_refine(task, step_run, prev_output, base_url):
-    """步骤 2：精修。"""
     utterances = prev_output.get("utterances", []) if isinstance(prev_output, dict) else []
     if not utterances:
         raise ValueError("上一步无 utterances")
@@ -235,7 +228,6 @@ def _run_step_refine(task, step_run, prev_output, base_url):
 
 
 def _run_step_label(task, step_run, prev_output, base_url):
-    """步骤 3：标注。流式时按行写 chunk，最后合并返回。"""
     utterances = prev_output.get("utterances", []) if isinstance(prev_output, dict) else []
     if not utterances:
         raise ValueError("上一步无 utterances")
@@ -293,7 +285,6 @@ def _run_step_label(task, step_run, prev_output, base_url):
 
 
 def _run_step_metrics(task, step_run, prev_output, base_url):
-    """步骤 4：指标。"""
     utterances = prev_output.get("utterances", []) if isinstance(prev_output, dict) else []
     if not utterances:
         raise ValueError("上一步无 utterances")
@@ -304,7 +295,6 @@ def _run_step_metrics(task, step_run, prev_output, base_url):
 
 
 def _run_step_evaluation(task, step_run, prev_output, base_url):
-    """步骤 5：评价。输入为步骤 4 的 metrics 结果。"""
     metrics_data = prev_output if isinstance(prev_output, dict) else {}
     if not metrics_data:
         raise ValueError("上一步无 metrics 结果")
@@ -315,7 +305,6 @@ def _run_step_evaluation(task, step_run, prev_output, base_url):
 
 
 def _get_step_run_output_from_normalized_tables(step_run):
-    """从中间表组装 output 字典（与 views 一致），用于断点续跑时取 prev_output。无数据时返回 None。"""
     step_order = step_run.step_order
     if step_order in (PIPELINE_STEP_TRANSCRIBE, PIPELINE_STEP_REFINE, PIPELINE_STEP_LABEL):
         uts = list(step_run.utterances.order_by("utterance_order"))
@@ -404,7 +393,6 @@ def _get_step_run_output_from_normalized_tables(step_run):
 
 
 def _sync_step_output_to_normalized_tables(step_run, output, step_order):
-    """将本步 output 同步到中间表（utterances / metrics / eval），与现有业务等价。"""
     if not output or not isinstance(output, dict):
         return
     if step_order in (PIPELINE_STEP_TRANSCRIBE, PIPELINE_STEP_REFINE, PIPELINE_STEP_LABEL):
@@ -496,7 +484,6 @@ def _sync_step_output_to_normalized_tables(step_run, output, step_order):
 
 
 def _clear_step_run_partial_data(step_run, step_order):
-    """重跑前清空该步的 chunks 与中间表，使该步处于「未跑」状态。在事务内执行。"""
     step_run.chunks.all().delete()
     if step_order in (PIPELINE_STEP_TRANSCRIBE, PIPELINE_STEP_REFINE, PIPELINE_STEP_LABEL):
         step_run.utterances.all().delete()
@@ -510,11 +497,6 @@ def _clear_step_run_partial_data(step_run, step_order):
 
 
 def run_pipeline(task_id: str) -> None:
-    """
-    执行流水线：转录→精修→标注→指标→评价。
-    每步成功后立即写库；任一步失败则标记任务失败并退出。
-    若某步已为 success 则跳过（断点续跑）。重跑某步前清空该步残留；写结果用事务保证原子性。
-    """
     base_url = _base_url()
     if not base_url:
         logger.error("TRANSCRIPTION_SERVICE_URL 未配置，流水线无法执行")
@@ -596,14 +578,9 @@ def run_pipeline(task_id: str) -> None:
     task.status = "completed"
     task.save(update_fields=["status", "updated_at"])
     logger.info("任务 %s 流水线全部完成", task_id)
-    # TODO: 五步全部成功后写入讨论表（根据 task 上下文字段创建/关联 Discussion）
 
 
 def start_pipeline_thread(task_id: str) -> bool:
-    """
-    在后台线程中启动流水线；若该任务已在运行则返回 False。
-    使用 daemon=False 使线程在请求结束后仍继续执行。
-    """
     with _running_tasks_lock:
         if task_id in _running_tasks and _running_tasks[task_id].is_alive():
             return False

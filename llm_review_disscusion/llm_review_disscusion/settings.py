@@ -49,6 +49,7 @@ INSTALLED_APPS = [
     'discussions',
     'school',
     'accounts',
+    'pipeline',
     'manage_app',
 ]
 

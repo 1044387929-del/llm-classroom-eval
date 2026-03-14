@@ -7,7 +7,7 @@ from decimal import Decimal
 from django.core.cache import cache
 from django.db import transaction
 
-from accounts.models import (
+from pipeline.models import (
     PipelineTask,
     PIPELINE_STEP_TRANSCRIBE,
     PIPELINE_STEP_REFINE,
@@ -21,7 +21,7 @@ from utils.cache_helpers import invalidate_discussion
 
 
 def _get_step_output(step_run):
-    """从中间表组装 output，与 views._output_from_normalized_tables 一致。"""
+    """从中间表组装 output，与 pipeline.views._output_from_normalized_tables 一致。"""
     if not step_run:
         return None
     step_order = step_run.step_order
@@ -112,10 +112,7 @@ def _get_step_output(step_run):
 
 
 def validate_task_for_discussion(task):
-    """
-    校验任务是否满足写入讨论表的所有必填项。
-    返回错误列表，空表示通过。
-    """
+    """校验任务是否满足写入讨论表的所有必填项。返回错误列表，空表示通过。"""
     errors = []
     if task.status != "completed":
         errors.append("仅流水线已完成的任务可确认写入讨论")
@@ -135,7 +132,6 @@ def validate_task_for_discussion(task):
     if not student_ids:
         errors.append("缺少参与人（学号）")
 
-    # 班级、教师、学生存在性
     if task.school_class_id:
         try:
             Class.objects.get(pk=task.school_class_id)
@@ -151,7 +147,6 @@ def validate_task_for_discussion(task):
             errors.append(f"参与人学号不存在：{sid}")
             break
 
-    # 步骤 3/4/5 必须有结果
     step_runs = {s.step_order: s for s in task.step_runs.all()}
     for step_order, name in [(PIPELINE_STEP_LABEL, "标注"), (PIPELINE_STEP_METRICS, "指标"), (PIPELINE_STEP_EVALUATION, "评价")]:
         sr = step_runs.get(step_order)
@@ -181,7 +176,6 @@ def validate_task_for_discussion(task):
                 if not (pe.get("suggestion") or "").strip():
                     errors.append(f"第{i+1}位参与者缺少建议内容")
 
-    # 讨论 ID 不能与已有讨论重复
     did = (getattr(task, "reserved_discussion_id", None) or "").strip()
     if did and Discussion.objects.filter(id=did).exists():
         errors.append("该讨论 ID 已存在，请重新生成")
@@ -190,11 +184,7 @@ def validate_task_for_discussion(task):
 
 
 def write_pipeline_to_discussion(task):
-    """
-    在事务内将流水线结果写入 Discussion、Participant、Utterance。
-    调用前需已通过 validate_task_for_discussion。
-    返回 (discussion, None) 或 (None, error_message)。
-    """
+    """在事务内将流水线结果写入 Discussion、Participant、Utterance。返回 (discussion, None) 或 (None, error_message)。"""
     errs = validate_task_for_discussion(task)
     if errs:
         return None, "; ".join(errs)
@@ -262,16 +252,11 @@ def write_pipeline_to_discussion(task):
 
             student_ids = list(task.student_ids) if task.student_ids else []
             students = {s.student_id: s for s in Student.objects.filter(student_id__in=student_ids)}
-            # 从 utterances 计算每人语速时序 speech_rates = [[start_sec, rate], ...]，供前端语速变化图
             speaker_to_sid = {}
             for pm in participants_metrics:
                 spk, sid = pm.get("speaker"), pm.get("student_id")
                 if spk and sid:
                     speaker_to_sid[spk] = sid
-            for pm in participants_metrics:
-                sid = pm.get("student_id")
-                if sid:
-                    speaker_to_sid[pm.get("speaker")] = sid
             speech_rates_map = {sid: [] for sid in student_ids}
             for u in utterances_data:
                 sid = u.get("student_id") or speaker_to_sid.get(u.get("speaker"))
@@ -348,7 +333,6 @@ def write_pipeline_to_discussion(task):
             task.discussion_id = disc.id
             task.reserved_discussion_id = ""
             task.save(update_fields=["discussion_id", "reserved_discussion_id", "updated_at"])
-        # 写入完成后，清理该讨论的详情与发言缓存，确保前端能立即看到最新 utterance 列表。
         try:
             invalidate_discussion(cache, disc.id)
         except Exception:
