@@ -70,19 +70,22 @@ _running_tasks_lock = threading.Lock()
 
 
 def _base_url():
+    # 获取转录服务URL，去掉末尾的斜杠
     return (getattr(settings, "TRANSCRIPTION_SERVICE_URL", None) or "").rstrip("/")
 
 
-def _ensure_step_runs(task):
+def _ensure_step_runs(task: PipelineTask) -> None:
+    # 确保任务有5个步骤的运行记录
     existing = {s.step_order: s for s in task.step_runs.all()}
     for order in (1, 2, 3, 4, 5):
         if order not in existing:
-            PipelineStepRun.objects.create(task=task, step_order=order, status="pending")
-    task.refresh_from_db()
+            PipelineStepRun.objects.create(task=task, step_order=order, status="pending")  # 创建步骤运行记录
+    task.refresh_from_db()  # 刷新任务对象，确保获取最新的状态
 
 
-def _get_speakers_for_task(task):
-    student_ids = list(task.student_ids) if task.student_ids else []
+def _get_speakers_for_task(task) -> list[dict]:
+    # 获取任务的学生列表，返回学生ID、姓名和embedding
+    student_ids: list[str] = list(task.student_ids) if task.student_ids else []
     if not student_ids:
         return []
     profiles = list(
@@ -99,9 +102,11 @@ def _get_speakers_for_task(task):
 
 
 def _run_step_transcribe(task, step_run, base_url):
+    # 运行转录步骤
     if not task.audio:
         raise ValueError("任务无音频文件")
     speakers = _get_speakers_for_task(task)
+    # 检查学生列表和声纹是否匹配
     if len(speakers) != len(task.student_ids or []):
         missing = set(task.student_ids or []) - {s["student_id"] for s in speakers}
         raise ValueError(f"以下学号无声纹，请先上传声纹：{', '.join(sorted(missing))}")
@@ -133,6 +138,7 @@ def _run_step_transcribe(task, step_run, base_url):
         if not audio_bytes:
             raise ValueError("音频文件为空或无法读取")
         url = f"{base_url}/transcriptions"
+        # 根据流式标志决定是否流式执行
         if is_streaming:
             r = requests.post(
                 url,
@@ -141,6 +147,7 @@ def _run_step_transcribe(task, step_run, base_url):
                 timeout=600,
                 stream=True,
             )
+        # 非流式执行
         else:
             r = requests.post(
                 url,
@@ -148,22 +155,32 @@ def _run_step_transcribe(task, step_run, base_url):
                 files={"audio": (task.audio_filename or "audio.wav", audio_bytes, "audio/wav")},
                 timeout=600,
             )
+    # 检查请求是否成功
+    # raise_for_status是requests库中的方法，用于检查请求是否成功
     r.raise_for_status()
 
     if is_streaming:
+        # 流式执行
         out_utterances = []
         chunk_order = 0
+        # 解析SSE行
         for line in r.iter_lines():
+            # 解析SSE行
             obj = _parse_sse_line(line)
             if obj is None:
                 continue
+            # 检查状态，如果任务完成，则跳过
             if obj.get("status") == "done":
                 continue
+            # 检查类型，如果类型为raw，则跳过
             if obj.get("type") == "raw":
                 continue
+            # 检查类型，如果类型为refined，则添加到输出列表
             if obj.get("type") == "refined":
+                # 添加到输出列表
                 u = {k: v for k, v in obj.items() if k != "type"}
                 out_utterances.append(u)
+                # 创建步骤运行块
                 PipelineStepRunChunk.objects.create(
                     step_run=step_run, chunk_order=chunk_order, payload={"utterances": [u]}
                 )
@@ -176,14 +193,19 @@ def _run_step_transcribe(task, step_run, base_url):
             chunk_order += 1
         return {"utterances": out_utterances}
 
+    # 非流式执行
     utterances = r.json().get("utterances", [])
+    # 返回输出列表
     return {"utterances": utterances}
 
-
+# 运行精修步骤
 def _run_step_refine(task, step_run, prev_output, base_url):
+    # 获取上一步的输出
     utterances = prev_output.get("utterances", []) if isinstance(prev_output, dict) else []
+    # 检查上一步是否有输出
     if not utterances:
         raise ValueError("上一步无 utterances")
+    # 获取精修服务URL
     url = f"{base_url}/refinements"
     is_streaming = getattr(task, "is_streaming", False)
     body = {
@@ -228,15 +250,19 @@ def _run_step_refine(task, step_run, prev_output, base_url):
     out = r.json().get("utterances", [])
     return {"utterances": out}
 
-
+# 运行标注步骤
 def _run_step_label(task, step_run, prev_output, base_url):
+    # 获取上一步的输出
     utterances = prev_output.get("utterances", []) if isinstance(prev_output, dict) else []
+    # 检查上一步是否有输出
     if not utterances:
         raise ValueError("上一步无 utterances")
     url = f"{base_url}/labels"
+    # 构建payload
     payload = [{"text": u.get("text", ""), "speaker": u.get("speaker", "")} for u in utterances]
     is_streaming = getattr(task, "is_streaming", False)
     if is_streaming:
+        # 流式执行
         r = requests.post(
             url,
             json={"utterances": payload, "context_window": 3, "stream": True},
@@ -285,28 +311,36 @@ def _run_step_label(task, step_run, prev_output, base_url):
         merged.append(m)
     return {"utterances": merged}
 
-
-def _run_step_metrics(task, step_run, prev_output, base_url):
+# 运行指标步骤
+def _run_step_metrics(task: PipelineTask, step_run: PipelineStepRun, prev_output: dict, base_url: str) -> dict:
+    # 获取上一步的输出
     utterances = prev_output.get("utterances", []) if isinstance(prev_output, dict) else []
+    # 检查上一步是否有输出
     if not utterances:
         raise ValueError("上一步无 utterances")
+    # 获取指标服务URL
     url = f"{base_url}/metrics"
+    # 发送请求，过期时间为60秒
     r = requests.post(url, json={"utterances": utterances}, timeout=60)
     r.raise_for_status()
     return r.json()
 
-
+# 运行评价步骤
 def _run_step_evaluation(task, step_run, prev_output, base_url):
+    # 获取上一步的输出
     metrics_data = prev_output if isinstance(prev_output, dict) else {}
+    # 检查上一步是否有输出
     if not metrics_data:
         raise ValueError("上一步无 metrics 结果")
     url = f"{base_url}/evaluation"
+    # 发送请求，过期时间为120秒
     r = requests.post(url, json={"metrics": metrics_data}, timeout=120)
     r.raise_for_status()
     return r.json()
 
-
+# 同步步骤输出到规范化表
 def _sync_step_output_to_normalized_tables(step_run, output, step_order):
+    # 检查输出是否为空
     if not output or not isinstance(output, dict):
         return
     if step_order in (PIPELINE_STEP_TRANSCRIBE, PIPELINE_STEP_REFINE, PIPELINE_STEP_LABEL):
@@ -396,9 +430,11 @@ def _sync_step_output_to_normalized_tables(step_run, output, step_order):
                 suggestion=str(pe.get("suggestion") or ""),
             )
 
-
+# 清除步骤运行部分数据
 def _clear_step_run_partial_data(step_run, step_order):
+    # 删除步骤运行块
     step_run.chunks.all().delete()
+    # 删除步骤运行utterances
     if step_order in (PIPELINE_STEP_TRANSCRIBE, PIPELINE_STEP_REFINE, PIPELINE_STEP_LABEL):
         step_run.utterances.all().delete()
     elif step_order == PIPELINE_STEP_METRICS:
