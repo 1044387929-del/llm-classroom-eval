@@ -63,6 +63,10 @@
         <div id="runningPanel" style="display: none;">
             <p class="pipeline-status-line">状态：<strong id="statusText"></strong>，当前步骤 <span id="currentStepText"></span>/5 <span id="streamingBadge" class="streaming-badge" style="display: none;">流式</span></p>
             <button type="button" id="btnResume" class="btn-secondary" style="display: none;">断点续跑</button>
+            <div id="confirmDiscussionRow" class="confirm-discussion-row" style="display: none;">
+                <button type="button" id="btnConfirmDiscussion" class="btn-primary">确认并写入讨论</button>
+                <span id="confirmDiscussionError" class="confirm-discussion-error" style="display: none;"></span>
+            </div>
             <div id="stepRuns" class="step-runs"></div>
         </div>
     </div>
@@ -109,6 +113,9 @@
     var fieldIsStreaming = document.getElementById('fieldIsStreaming');
     var streamingBadge = document.getElementById('streamingBadge');
     var stepRuns = document.getElementById('stepRuns');
+    var confirmDiscussionRow = document.getElementById('confirmDiscussionRow');
+    var btnConfirmDiscussion = document.getElementById('btnConfirmDiscussion');
+    var confirmDiscussionError = document.getElementById('confirmDiscussionError');
 
     function escapeHtml(s) {
         if (s == null) return '';
@@ -166,10 +173,11 @@
                     fieldSubject.value = data.subject || '';
                     fieldTeacherId.value = data.teacher_id || '';
                     if (fieldIsStreaming) fieldIsStreaming.checked = !!data.is_streaming;
-                    if (data.discussion_id && data.discussion_timestamp) {
-                        fieldDiscussionId.value = data.discussion_id;
+                    var discId = data.discussion_id || data.reserved_discussion_id;
+                    if (discId && data.discussion_timestamp) {
+                        fieldDiscussionId.value = discId;
                         fieldDiscussionTimestamp.value = data.discussion_timestamp;
-                        displayDiscussionId.textContent = data.discussion_id;
+                        displayDiscussionId.textContent = discId;
                         displayDiscussionTime.textContent = formatUnixTime(data.discussion_timestamp);
                     } else {
                         generateDiscussionIdAndTime();
@@ -182,6 +190,11 @@
                 currentStepText.textContent = data.current_step || '0';
                 if (streamingBadge) streamingBadge.style.display = data.is_streaming ? 'inline' : 'none';
                 if (data.status === 'running') btnResume.style.display = 'inline-block';
+                if (confirmDiscussionRow && btnConfirmDiscussion) {
+                    var showConfirm = data.status === 'completed' && !data.discussion_id;
+                    confirmDiscussionRow.style.display = showConfirm ? 'block' : 'none';
+                    if (confirmDiscussionError) confirmDiscussionError.style.display = 'none';
+                }
                 renderStepRuns(data.step_runs || []);
                 if (data.status === 'running' || data.status === 'pending') {
                     if (window._pollTimer) clearInterval(window._pollTimer);
@@ -352,6 +365,9 @@
                     statusEl.textContent = stepStatusLabel(s.status);
                 }
                 card.classList.toggle('step-card-failed', s.status === 'failed');
+                card.classList.toggle('step-card-running', s.status === 'running');
+                var retryBtn = card.querySelector('.step-retry-btn');
+                if (retryBtn) retryBtn.style.display = (s.status === 'failed' || s.status === 'running') ? 'inline-block' : 'none';
                 var utteranceCount = (s.output && s.output.utterances) ? s.output.utterances.length : 0;
                 if (s.error_message) {
                     bodyEl.innerHTML = '<div class="step-result-error">' + escapeHtml(s.error_message) + '</div>' +
@@ -395,12 +411,14 @@
             var utteranceCount = (s.output && s.output.utterances) ? s.output.utterances.length : 0;
             window._prevStepUtteranceCount[s.step_order] = utteranceCount;
             var card = document.createElement('div');
-            card.className = 'step-card' + (s.status === 'failed' ? ' step-card-failed' : '');
+            card.className = 'step-card' + (s.status === 'failed' ? ' step-card-failed' : '') + (s.status === 'running' ? ' step-card-running' : '');
             card.setAttribute('data-step-order', String(s.step_order));
+            var retryDisplay = (s.status === 'failed' || s.status === 'running') ? 'inline-block' : 'none';
             card.innerHTML =
                 '<div class="step-card-header" role="button" tabindex="0" aria-expanded="false" data-step-index="' + idx + '">' +
                 '  <span class="step-card-title">' + (stepNames[s.step_order] || '步骤' + s.step_order) + '</span>' +
                 '  <span class="step-card-status step-status-' + escapeHtml(s.status) + '">' + stepStatusLabel(s.status) + '</span>' +
+                '  <button type="button" class="step-retry-btn" data-step-order="' + s.step_order + '" style="display:' + retryDisplay + '">重试</button>' +
                 '  <span class="step-card-toggle" aria-hidden="true"></span>' +
                 '</div>' +
                 '<div class="step-card-body">' + bodyHtml + '</div>';
@@ -408,6 +426,24 @@
         });
         stepRuns.innerHTML = '';
         stepRuns.appendChild(container);
+        stepRuns.querySelectorAll('.step-retry-btn').forEach(function (btn) {
+            btn.addEventListener('click', function (e) {
+                e.preventDefault();
+                e.stopPropagation();
+                btn.disabled = true;
+                fetch('/api/pipeline/tasks/' + taskId + '/start/', {
+                    method: 'POST',
+                    headers: { 'Authorization': 'JWT ' + accessToken },
+                    credentials: 'same-origin'
+                }).then(function (r) { return r.json(); }).then(function (data) {
+                    if (typeof showToast === 'function') showToast(data.error || '已提交重试，从当前步骤继续执行', data.error ? 'error' : 'success');
+                    loadTask();
+                }).catch(function () {
+                    if (typeof showToast === 'function') showToast('请求失败', 'error');
+                    btn.disabled = false;
+                });
+            });
+        });
         stepRuns.querySelectorAll('.step-card-header').forEach(function (h) {
             h.addEventListener('click', function () {
                 var card = this.closest('.step-card');
@@ -528,6 +564,44 @@
             .then(function (data) {
                 if (typeof showToast === 'function') showToast('已提交续跑', 'success');
                 loadTask();
+            });
+        });
+    }
+
+    if (btnConfirmDiscussion) {
+        btnConfirmDiscussion.addEventListener('click', function () {
+            if (confirmDiscussionError) confirmDiscussionError.style.display = 'none';
+            btnConfirmDiscussion.disabled = true;
+            fetch('/api/pipeline/tasks/' + taskId + '/confirm-discussion/', {
+                method: 'POST',
+                headers: { 'Authorization': 'JWT ' + accessToken, 'Content-Type': 'application/json' },
+                credentials: 'same-origin'
+            })
+            .then(function (r) {
+                return r.json().then(function (data) { return { status: r.status, data: data }; }).catch(function () { return { status: r.status, data: {} }; });
+            })
+            .then(function (result) {
+                btnConfirmDiscussion.disabled = false;
+                if (result.status === 200) {
+                    if (typeof showToast === 'function') showToast('已写入讨论', 'success');
+                    loadTask();
+                } else {
+                    var msg = (result.data && result.data.error) || '确认失败';
+                    if (result.data && result.data.errors && result.data.errors.length) {
+                        msg += '：' + result.data.errors.join('；');
+                    } else if (result.data && result.data.detail) {
+                        msg += '：' + result.data.detail;
+                    }
+                    if (typeof showToast === 'function') showToast(msg, 'error');
+                    if (confirmDiscussionError) {
+                        confirmDiscussionError.textContent = msg;
+                        confirmDiscussionError.style.display = 'inline';
+                    }
+                }
+            })
+            .catch(function () {
+                btnConfirmDiscussion.disabled = false;
+                if (typeof showToast === 'function') showToast('网络错误', 'error');
             });
         });
     }

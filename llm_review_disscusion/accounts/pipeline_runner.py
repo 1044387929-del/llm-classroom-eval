@@ -11,6 +11,7 @@ from pathlib import Path
 
 import requests
 from django.conf import settings
+from django.db import transaction
 from django.utils import timezone
 
 from accounts.models import (
@@ -494,11 +495,25 @@ def _sync_step_output_to_normalized_tables(step_run, output, step_order):
             )
 
 
+def _clear_step_run_partial_data(step_run, step_order):
+    """重跑前清空该步的 chunks 与中间表，使该步处于「未跑」状态。在事务内执行。"""
+    step_run.chunks.all().delete()
+    if step_order in (PIPELINE_STEP_TRANSCRIBE, PIPELINE_STEP_REFINE, PIPELINE_STEP_LABEL):
+        step_run.utterances.all().delete()
+    elif step_order == PIPELINE_STEP_METRICS:
+        PipelineStepRunMetricsSummary.objects.filter(step_run=step_run).delete()
+        PipelineStepRunMetricsParticipant.objects.filter(step_run=step_run).delete()
+        PipelineStepRunMetricsGroup.objects.filter(step_run=step_run).delete()
+    elif step_order == PIPELINE_STEP_EVALUATION:
+        PipelineStepRunEvalGroup.objects.filter(step_run=step_run).delete()
+        PipelineStepRunEvalParticipant.objects.filter(step_run=step_run).delete()
+
+
 def run_pipeline(task_id: str) -> None:
     """
     执行流水线：转录→精修→标注→指标→评价。
     每步成功后立即写库；任一步失败则标记任务失败并退出。
-    若某步已为 success 则跳过（断点续跑）。
+    若某步已为 success 则跳过（断点续跑）。重跑某步前清空该步残留；写结果用事务保证原子性。
     """
     base_url = _base_url()
     if not base_url:
@@ -511,7 +526,7 @@ def run_pipeline(task_id: str) -> None:
         logger.warning("流水线任务不存在: %s", task_id)
         return
 
-    if task.status not in ("pending", "running"):
+    if task.status not in ("pending", "running", "failed"):
         logger.info("任务 %s 状态为 %s，跳过执行", task_id, task.status)
         return
 
@@ -534,10 +549,12 @@ def run_pipeline(task_id: str) -> None:
             logger.info("任务 %s 步骤 %s 已成功，跳过", task_id, step_order)
             continue
 
-        step_run.status = "running"
-        step_run.started_at = timezone.now()
-        step_run.error_message = ""
-        step_run.save(update_fields=["status", "started_at", "error_message"])
+        with transaction.atomic():
+            _clear_step_run_partial_data(step_run, step_order)
+            step_run.status = "running"
+            step_run.started_at = timezone.now()
+            step_run.error_message = ""
+            step_run.save(update_fields=["status", "started_at", "error_message"])
 
         try:
             if step_order == PIPELINE_STEP_TRANSCRIBE:
@@ -553,22 +570,12 @@ def run_pipeline(task_id: str) -> None:
             else:
                 raise ValueError(f"未知步骤: {step_order}")
 
-            try:
+            with transaction.atomic():
                 _sync_step_output_to_normalized_tables(step_run, output, step_order)
-            except Exception as sync_err:
-                logger.warning("同步中间表失败: %s", sync_err)
-                step_run.status = "failed"
-                step_run.error_message = str(sync_err)
+                step_run.status = "success"
+                step_run.output = None
                 step_run.finished_at = timezone.now()
-                step_run.save(update_fields=["status", "error_message", "finished_at"])
-                task.status = "failed"
-                task.error_message = str(sync_err)
-                task.save(update_fields=["status", "error_message", "updated_at"])
-                return
-            step_run.status = "success"
-            step_run.output = None
-            step_run.finished_at = timezone.now()
-            step_run.save(update_fields=["status", "output", "finished_at"])
+                step_run.save(update_fields=["status", "output", "finished_at"])
             prev_output = output
             task.current_step = step_order
             task.save(update_fields=["current_step", "updated_at"])

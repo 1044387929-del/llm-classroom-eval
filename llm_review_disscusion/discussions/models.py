@@ -146,7 +146,8 @@ class Utterance(models.Model):
         on_delete=models.CASCADE,
         null=True,
         blank=True,
-        db_column='student_id'
+        db_column='student_id',
+        to_field='student_id',
     )
     sequence = models.IntegerField()
     speaker_name = models.CharField(max_length=50)

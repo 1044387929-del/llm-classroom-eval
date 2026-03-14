@@ -571,10 +571,6 @@ class BrowseHistoryListAPIView(APIView):
     permission_classes = [IsAuthenticated]
 
     def get(self, request):
-        cache_key = cache_key_browse_history(request.user.username, request)
-        cached = _cache_get(cache_key)
-        if cached is not None:
-            return HttpResponse(cached, content_type='application/json; charset=utf-8', status=200)
         try:
             qs = (
                 BrowseHistory.objects
@@ -647,7 +643,6 @@ class BrowseHistoryListAPIView(APIView):
             "previous": paginator.get_previous_link(),
             "results": results,
         }
-        _cache_set(cache_key, json.dumps(data, ensure_ascii=False, default=str), CACHE_BROWSE_TTL)
         return HttpResponse(json.dumps(data, ensure_ascii=False, default=str), content_type='application/json; charset=utf-8', status=200)
 
 

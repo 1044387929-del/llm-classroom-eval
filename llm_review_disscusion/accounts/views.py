@@ -398,7 +398,8 @@ def _serialize_pipeline_task(task):
         'error_message': task.error_message or '',
         'created_at': task.created_at.isoformat() if task.created_at else None,
         'updated_at': task.updated_at.isoformat() if task.updated_at else None,
-        'discussion_id': (str(task.discussion_id) if task.discussion_id else (getattr(task, 'reserved_discussion_id', None) or None)) or None,
+        'discussion_id': str(task.discussion_id) if task.discussion_id else None,
+        'reserved_discussion_id': (getattr(task, 'reserved_discussion_id', None) or None) or None,
     }
     if getattr(task, 'school_class_id', None):
         data['school_class_id'] = task.school_class_id
@@ -698,8 +699,8 @@ class PipelineTaskStartView(APIView):
             task = PipelineTask.objects.get(id=task_id, owner=request.user)
         except PipelineTask.DoesNotExist:
             return Response({'error': '任务不存在或无权操作'}, status=status.HTTP_404_NOT_FOUND)
-        if task.status not in ('draft', 'running'):
-            return Response({'error': '仅草稿可开始执行；若为执行中可再次调用以断点续跑'}, status=status.HTTP_400_BAD_REQUEST)
+        if task.status not in ('draft', 'pending', 'running', 'failed'):
+            return Response({'error': '仅草稿/待执行/执行中/失败时可开始或续跑'}, status=status.HTTP_400_BAD_REQUEST)
         if task.status == 'draft':
             if not task.audio:
                 return Response({'error': '请先上传音频文件'}, status=status.HTTP_400_BAD_REQUEST)
@@ -736,6 +737,43 @@ class PipelineTaskStartView(APIView):
             },
             status=status.HTTP_202_ACCEPTED,
         )
+
+
+class PipelineTaskConfirmDiscussionView(APIView):
+    """POST 确认并将流水线结果写入正式讨论表。仅当 status==completed 且尚未写入时可用。"""
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request, task_id):
+        from django.db.models import Prefetch
+        from accounts.pipeline_discussion import validate_task_for_discussion, write_pipeline_to_discussion
+
+        step_runs_qs = PipelineStepRun.objects.prefetch_related(*STEP_RUNS_PREFETCH).order_by("step_order")
+        try:
+            task = PipelineTask.objects.prefetch_related(
+                Prefetch("step_runs", queryset=step_runs_qs),
+            ).get(id=task_id, owner=request.user)
+        except PipelineTask.DoesNotExist:
+            return Response({'error': '任务不存在或无权操作'}, status=status.HTTP_404_NOT_FOUND)
+
+        if task.discussion_id:
+            return Response(
+                {'error': '已写入讨论，无需重复确认', 'discussion_id': str(task.discussion_id)},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        errors = validate_task_for_discussion(task)
+        if errors:
+            return Response({'error': '校验未通过', 'errors': errors}, status=status.HTTP_400_BAD_REQUEST)
+
+        disc, write_err = write_pipeline_to_discussion(task)
+        if write_err:
+            return Response({'error': '写入讨论失败', 'detail': write_err}, status=status.HTTP_400_BAD_REQUEST)
+
+        task.refresh_from_db()
+        data = _serialize_pipeline_task(task)
+        step_runs_list = list(task.step_runs.prefetch_related(*STEP_RUNS_PREFETCH).order_by('step_order'))
+        data['step_runs'] = [_serialize_step_run(s) for s in step_runs_list]
+        return Response(data, status=status.HTTP_200_OK)
 
 
 class PipelineListPageView(APIView):

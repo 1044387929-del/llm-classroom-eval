@@ -27,6 +27,7 @@ from accounts.views import (
     PipelineTaskListCreateView,
     PipelineTaskDetailUpdateView,
     PipelineTaskStartView,
+    PipelineTaskConfirmDiscussionView,
 )
 
 urlpatterns = [
@@ -40,6 +41,7 @@ urlpatterns = [
     path('api/pipeline/tasks/', PipelineTaskListCreateView.as_view(), name='pipeline-task-list-create'),
     path('api/pipeline/tasks/<uuid:task_id>/', PipelineTaskDetailUpdateView.as_view(), name='pipeline-task-detail-update'),
     path('api/pipeline/tasks/<uuid:task_id>/start/', PipelineTaskStartView.as_view(), name='pipeline-task-start'),
+    path('api/pipeline/tasks/<uuid:task_id>/confirm-discussion/', PipelineTaskConfirmDiscussionView.as_view(), name='pipeline-task-confirm-discussion'),
     path('api/discussions/', include('discussions.urls')),
     path('api-auth/', include('rest_framework.urls')),
     path('api/', include('djoser.urls')),

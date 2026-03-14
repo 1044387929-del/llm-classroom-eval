@@ -296,6 +296,19 @@ body.page-pipeline-detail .site-footer {
     font-size: 15px;
 }
 
+.confirm-discussion-row {
+    margin-bottom: 16px;
+}
+.confirm-discussion-row .btn-primary {
+    padding: 10px 20px;
+    font-size: 14px;
+}
+.confirm-discussion-error {
+    margin-left: 12px;
+    color: #dc3545;
+    font-size: 13px;
+}
+
 .step-runs {
     margin-top: 16px;
 }
@@ -393,6 +406,27 @@ body.page-pipeline-detail .site-footer {
 
 .step-card-open .step-card-toggle {
     transform: rotate(180deg);
+}
+
+.step-retry-btn {
+    margin-left: 8px;
+    padding: 4px 10px;
+    font-size: 12px;
+    color: #0d6efd;
+    background: #eff6ff;
+    border: 1px solid #bfdbfe;
+    border-radius: 6px;
+    cursor: pointer;
+}
+
+.step-retry-btn:hover:not(:disabled) {
+    background: #dbeafe;
+    color: #1d4ed8;
+}
+
+.step-retry-btn:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
 }
 
 .step-card-body {
