@@ -1,18 +1,18 @@
 <template>
-  <div class="max-w-4xl mx-auto px-4 py-8">
+  <div class="max-w-5xl mx-auto px-6 py-10 pipeline-task-detail">
     <div class="flex justify-between items-center mb-6">
-      <router-link to="/pipeline" class="text-blue-600 hover:underline text-sm">← 返回列表</router-link>
+      <router-link to="/pipeline" class="text-primary-600 hover:text-primary-700 text-sm font-medium">← 返回列表</router-link>
       <button type="button" class="text-red-600 hover:underline text-sm" @click="deleteTask">删除此任务</button>
     </div>
-    <h1 class="text-xl font-semibold mb-2">流水线任务 <span v-if="task">{{ task.id.substring(0, 8) }}</span></h1>
+    <h1 class="text-2xl font-bold text-gray-900 mb-1">流水线任务 <span v-if="task">{{ task.id.substring(0, 8) }}</span></h1>
     <p v-if="task" class="text-gray-500 text-sm mb-6">{{ statusHint }}</p>
 
-    <p v-if="loading" class="text-gray-500">加载中…</p>
+    <p v-if="loading && !task" class="text-gray-500 py-8">加载中…</p>
     <p v-else-if="error" class="text-red-600">{{ error }}</p>
 
     <template v-else-if="task">
       <!-- 草稿表单 -->
-      <div v-show="task.status === 'draft'" class="space-y-6 bg-white rounded-lg shadow p-6">
+      <div v-show="task.status === 'draft'" class="space-y-6 card-base p-6">
         <div>
           <label class="block text-sm font-medium text-gray-700 mb-2">讨论音频</label>
           <div class="flex items-center gap-2">
@@ -96,7 +96,7 @@
           </button>
           <button
             type="button"
-            class="px-4 py-2 rounded bg-blue-600 text-white hover:bg-blue-700"
+            class="btn-primary"
             :disabled="saving"
             @click="startPipeline"
           >
@@ -105,64 +105,81 @@
         </div>
       </div>
 
-      <!-- 执行中/已完成面板 -->
-      <div v-show="task.status !== 'draft'" class="space-y-6 bg-white rounded-lg shadow p-6">
-        <p class="text-sm">
-          状态：<strong>{{ statusLabel(task.status) }}</strong>，当前步骤 {{ task.current_step || 0 }}/5
-          <span v-if="task.is_streaming" class="ml-2 px-2 py-0.5 rounded bg-blue-100 text-blue-700 text-xs">流式</span>
+      <!-- 执行中/已完成面板：流水线步骤节点 + 内容区 -->
+      <div v-show="task.status !== 'draft'" class="space-y-6">
+        <div v-if="task.status === 'running' || task.status === 'paused'" class="px-4 py-3 rounded-xl bg-blue-50 border border-blue-100 text-sm text-blue-800 flex items-center gap-2">
+          <span class="w-2 h-2 rounded-full bg-blue-500 animate-pulse" />
+          流水线执行中，页面自动更新…
+        </div>
+        <p class="text-sm text-gray-600">
+          状态：<strong>{{ statusLabel(task.status) }}</strong> · 当前步骤 {{ task.current_step || 0 }}/5
+          <span v-if="task.is_streaming" class="ml-2 px-2 py-0.5 rounded-lg bg-primary-100 text-primary-700 text-xs">流式</span>
         </p>
-        <audio v-if="task.audio_url" :src="task.audio_url" controls class="w-full max-w-md" />
-        <button
-          v-if="task.status === 'running'"
-          type="button"
-          class="px-4 py-2 rounded border hover:bg-gray-50"
-          @click="resumePipeline"
-        >
-          断点续跑
-        </button>
-        <div v-if="showConfirmRow" class="flex items-center gap-2">
+        <audio v-if="task.audio_url" :src="task.audio_url" controls class="w-full max-w-md rounded-lg" />
+        <div class="flex flex-wrap gap-3">
           <button
+            v-if="task.status === 'running'"
             type="button"
-            class="px-4 py-2 rounded bg-blue-600 text-white hover:bg-blue-700"
+            class="px-4 py-2 rounded-lg border border-gray-300 hover:bg-gray-50 text-sm"
+            @click="resumePipeline"
+          >
+            断点续跑
+          </button>
+          <button
+            v-if="showConfirmRow"
+            type="button"
+            class="btn-primary"
             :disabled="saving"
             @click="confirmDiscussion"
           >
             确认并写入讨论
           </button>
-          <span v-if="confirmError" class="text-red-600 text-sm">{{ confirmError }}</span>
+          <span v-if="confirmError" class="text-red-600 text-sm self-center">{{ confirmError }}</span>
         </div>
 
-        <div class="space-y-4">
-          <div
-            v-for="s in (task.step_runs || [])"
-            :key="s.step_order"
-            class="border rounded overflow-hidden"
-            :class="{ 'border-red-300': s.status === 'failed', 'border-blue-300': s.status === 'running' }"
-          >
+        <!-- 流水线步骤节点（Django 风格） -->
+        <div class="pipeline-steps flex flex-wrap items-center gap-0">
+          <template v-for="(s, idx) in sortedSteps" :key="s.step_order">
+            <span v-if="idx > 0" :class="['pipeline-connector w-6 h-0.5 shrink-0', sortedSteps[idx - 1].status === 'success' ? 'bg-green-400' : 'bg-gray-200']" />
             <div
-              class="flex items-center justify-between px-4 py-2 bg-gray-50 cursor-pointer"
-              @click="toggleStep(s.step_order)"
+              :class="['pipeline-step-node flex flex-col items-center min-w-[90px] px-4 py-3 rounded-xl cursor-pointer transition border-2', selectedStepOrder === s.step_order ? 'border-primary-500 bg-primary-50 shadow-md' : 'border-gray-200 hover:border-gray-300 hover:bg-gray-50', stepNodeStatusClass(s.status)]"
+              @click="selectedStepOrder = s.step_order"
             >
-              <span class="font-medium">{{ stepName(s.step_order) }}</span>
-              <span :class="['text-sm', stepStatusClass(s.status)]">{{ stepStatusLabel(s.status) }}</span>
+              <span class="font-semibold text-gray-900 text-sm">{{ stepName(s.step_order) }}</span>
+              <span :class="['text-xs px-2 py-0.5 rounded mt-1', stepBadgeClass(s.status)]">{{ stepStatusLabel(s.status) }}</span>
+              <span v-if="stepSummary(s)" class="text-xs text-gray-500 mt-1 truncate max-w-[100px]" :title="stepSummary(s)">{{ stepSummary(s) }}</span>
             </div>
-            <div v-show="expandedSteps.includes(s.step_order)" class="p-4 border-t max-h-64 overflow-y-auto">
-              <div v-if="s.error_message" class="text-red-600 text-sm mb-2">{{ s.error_message }}</div>
-              <div v-if="s.output && s.output.utterances && s.output.utterances.length" class="space-y-2">
-                <div
-                  v-for="(u, i) in s.output.utterances"
-                  :key="i"
-                  class="text-sm py-2 border-b border-gray-100 last:border-0"
-                >
-                  <span class="font-medium text-gray-700">{{ u.speaker || '—' }}：</span>
-                  <span class="text-gray-600">{{ u.text }}</span>
-                  <span v-if="u.label" class="ml-2 text-xs text-gray-400">{{ u.label }}</span>
-                </div>
+          </template>
+        </div>
+
+        <!-- 选中步骤内容卡片 -->
+        <div class="card-base p-6">
+          <h2 class="text-lg font-semibold text-gray-900 mb-2 pb-3 border-b border-gray-100">{{ selectedStep ? stepName(selectedStep.step_order) : '—' }}</h2>
+          <p v-if="selectedStep" class="text-gray-600 text-sm mb-4">{{ stepContentSummary }}</p>
+          <div v-if="selectedStep && selectedStep.error_message" class="text-red-600 text-sm p-3 bg-red-50 rounded-lg">{{ selectedStep.error_message }}</div>
+          <div v-else-if="selectedStepOutput && selectedStepOutput.utterances && selectedStepOutput.utterances.length" class="space-y-3 max-h-[50vh] overflow-y-auto">
+            <div
+              v-for="(u, i) in selectedStepOutput.utterances"
+              :key="i"
+              class="utterance-card flex gap-3 p-4 rounded-xl bg-slate-50 border-l-4 border-primary-brand"
+            >
+              <div class="shrink-0">
+                <span class="w-9 h-9 rounded-full bg-white/80 flex items-center justify-center text-sm font-semibold text-gray-700">{{ (u.speaker || '?').charAt(0) }}</span>
               </div>
-              <pre v-else-if="s.output" class="text-xs bg-gray-50 p-2 rounded overflow-x-auto">{{ JSON.stringify(s.output, null, 2) }}</pre>
-              <p v-else class="text-gray-500 text-sm">{{ s.status === 'running' ? '执行中…' : s.status === 'pending' ? '待执行' : '暂无输出' }}</p>
+              <div class="flex-1 min-w-0">
+                <div class="flex flex-wrap items-center gap-2 text-sm mb-1">
+                  <span class="font-semibold text-gray-800">{{ u.speaker || '—' }}</span>
+                  <span v-if="u.label" class="px-2 py-0.5 rounded text-xs bg-gray-200 text-gray-600">{{ u.label }}</span>
+                  <span v-if="u.reason" class="text-xs text-gray-500">{{ u.reason }}</span>
+                </div>
+                <p class="text-gray-700 leading-relaxed">{{ u.text }}</p>
+              </div>
             </div>
           </div>
+          <pre v-else-if="selectedStepOutput && selectedStepOutput.metrics" class="text-sm bg-gray-900 text-gray-100 p-4 rounded-xl overflow-auto max-h-80">{{ JSON.stringify(selectedStepOutput.metrics, null, 2) }}</pre>
+          <div v-else-if="selectedStepOutput && selectedStepOutput.evaluation" class="text-gray-700 leading-relaxed whitespace-pre-wrap">{{ typeof selectedStepOutput.evaluation === 'string' ? selectedStepOutput.evaluation : JSON.stringify(selectedStepOutput.evaluation, null, 2) }}</div>
+          <pre v-else-if="selectedStepOutput" class="text-xs bg-gray-50 p-4 rounded-xl overflow-x-auto text-gray-700">{{ JSON.stringify(selectedStepOutput, null, 2) }}</pre>
+          <p v-else class="text-gray-500 text-sm py-4">{{ selectedStep && (selectedStep.status === 'running' || selectedStep.status === 'pending') ? '执行中，请稍候…' : selectedStep ? '暂无输出' : '点击上方步骤查看' }}</p>
         </div>
       </div>
     </template>
@@ -194,11 +211,32 @@ export default {
       audioFile: null,
       saving: false,
       confirmError: '',
-      expandedSteps: [1, 2, 3, 4, 5],
+      selectedStepOrder: 1,
       pollTimer: null
     }
   },
   computed: {
+    sortedSteps() {
+      const steps = this.task?.step_runs || []
+      return [...steps].sort((a, b) => (a.step_order || 0) - (b.step_order || 0))
+    },
+    selectedStep() {
+      return this.sortedSteps.find(s => s.step_order === this.selectedStepOrder) || this.sortedSteps[0]
+    },
+    selectedStepOutput() {
+      const s = this.selectedStep
+      if (!s || !s.output) return null
+      const o = s.output
+      return typeof o === 'string' ? (() => { try { return JSON.parse(o) } catch { return null } })() : o
+    },
+    stepContentSummary() {
+      const o = this.selectedStepOutput
+      if (!o) return ''
+      if (o.utterances && o.utterances.length) return `共 ${o.utterances.length} 条发言`
+      if (o.metrics) return `参与人数：${o.metrics.participant_count ?? '-'}；发言条数：${o.metrics.utterance_count ?? '-'}`
+      if (o.evaluation) return '评价已生成'
+      return ''
+    },
     taskId() {
       return this.$route.params.id
     },
@@ -246,10 +284,25 @@ export default {
       if (isNaN(n)) return '—'
       return new Date(n * 1000).toLocaleString('zh-CN')
     },
-    toggleStep(order) {
-      const i = this.expandedSteps.indexOf(order)
-      if (i >= 0) this.expandedSteps.splice(i, 1)
-      else this.expandedSteps.push(order)
+    stepSummary(step) {
+      if (!step || step.status !== 'success' || !step.output) return ''
+      const o = typeof step.output === 'string' ? (() => { try { return JSON.parse(step.output) } catch { return {} } })() : step.output
+      if (step.step_order <= 3 && o.utterances?.length) return o.utterances.length + ' 条'
+      if (step.step_order === 4 && o.metrics) return '参与 ' + (o.metrics.participant_count ?? '-') + ' 人'
+      if (step.step_order === 5 && o.evaluation) return '已生成'
+      return ''
+    },
+    stepNodeStatusClass(s) {
+      if (s === 'success') return ''
+      if (s === 'running') return ''
+      if (s === 'failed') return 'border-red-200'
+      return ''
+    },
+    stepBadgeClass(s) {
+      if (s === 'success') return 'bg-green-100 text-green-700'
+      if (s === 'failed') return 'bg-red-100 text-red-700'
+      if (s === 'running') return 'bg-blue-100 text-blue-700'
+      return 'bg-gray-100 text-gray-600'
     },
     genDiscussionId() {
       const uuid = typeof crypto !== 'undefined' && crypto.randomUUID ? crypto.randomUUID() : 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, c => {
@@ -264,9 +317,11 @@ export default {
     onAudioChange(e) {
       this.audioFile = e.target && e.target.files && e.target.files[0]
     },
-    loadTask() {
-      this.loading = true
-      this.error = ''
+    loadTask(isPolling = false) {
+      if (!isPolling) {
+        this.loading = true
+        this.error = ''
+      }
       axios
         .get('/api/pipeline/tasks/' + this.taskId + '/')
         .then(res => {
@@ -284,23 +339,28 @@ export default {
           } else {
             if (this.task.status === 'running' || this.task.status === 'pending') {
               if (this.pollTimer) clearInterval(this.pollTimer)
-              const ms = this.task.is_streaming ? 2000 : 5000
-              this.pollTimer = setInterval(() => this.loadTask(), ms)
+              const ms = this.task.is_streaming ? 3000 : 6000
+              this.pollTimer = setInterval(() => this.loadTask(true), ms)
+            } else if (this.pollTimer) {
+              clearInterval(this.pollTimer)
+              this.pollTimer = null
             }
           }
         })
         .catch(err => {
-          if (err.response && err.response.status === 401) {
-            localStorage.removeItem('accessToken')
-            localStorage.removeItem('refreshToken')
-            this.$router.push('/login')
-          } else if (err.response && err.response.status === 404) {
-            this.error = '任务不存在或无权查看'
-          } else {
-            this.error = '加载失败'
+          if (!isPolling) {
+            if (err.response?.status === 401) {
+              localStorage.removeItem('accessToken')
+              localStorage.removeItem('refreshToken')
+              this.$router.push('/login')
+            } else if (err.response?.status === 404) {
+              this.error = '任务不存在或无权查看'
+            } else {
+              this.error = '加载失败'
+            }
           }
         })
-        .finally(() => { this.loading = false })
+        .finally(() => { if (!isPolling) this.loading = false })
     },
     loadOptions() {
       axios.get('/api/pipeline/options/').then(res => {

@@ -7,7 +7,7 @@ from decimal import Decimal
 from django.core.cache import cache
 from django.db import transaction
 
-from pipeline.models import PipelineTask
+from pipeline.models import PipelineTask, PIPELINE_STEP_LABEL, PIPELINE_STEP_METRICS, PIPELINE_STEP_EVALUATION
 from pipeline.serializers import get_step_run_output
 from discussions.models import Discussion, Participant, Utterance
 from school.models import Class, Teacher, Student
