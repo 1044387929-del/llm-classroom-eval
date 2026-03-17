@@ -9,7 +9,7 @@
       <div class="card-base p-6 space-y-6">
         <section>
           <h2 class="section-header mb-3">什么是流水线？</h2>
-          <p class="text-gray-600 leading-relaxed">流水线是学生上传课堂讨论录音后，系统自动完成「转录 → 精修 → 标注 → 指标计算 → AI 评价」的全流程处理工具。学生需先上传声纹以区分说话人。</p>
+          <p class="text-gray-600 leading-relaxed">流水线分为<strong>浅层</strong>与<strong>深层</strong>两种：<strong>浅层</strong>为上传已有录音后系统一次性执行「转录→精修→标注→指标→评价」；<strong>深层</strong>为边说边录、实时出转写与精修/标注，结束后可再跑指标与评价。学生需先上传声纹以区分说话人。</p>
         </section>
         <section>
           <h2 class="section-header mb-3">流程说明</h2>
@@ -28,30 +28,54 @@
       </div>
     </template>
 
-    <!-- 学生：流水线任务列表 -->
+    <!-- 学生：流水线选择 + 任务列表 -->
     <template v-else>
-      <h1 class="text-2xl font-bold text-gray-900 mt-4 mb-2">流水线任务</h1>
-      <p class="text-gray-600 text-sm mb-6">创建草稿后进入编辑页填写音频与参与人，再开始执行。执行在后台进行，关浏览器也不影响。</p>
+      <h1 class="text-2xl font-bold text-gray-900 mt-4 mb-2">流水线</h1>
+      <p class="text-gray-600 text-sm mb-6">请先选择使用方式：浅层（上传已有录音一次性处理）或 深层（边说边录、实时转写与标注）。</p>
 
-      <div class="mb-6">
-        <button
-          type="button"
-          class="btn-primary"
-          :disabled="creating"
-          @click="createTask"
-        >
-          {{ creating ? '创建中…' : '新建流水线' }}
-        </button>
+      <!-- 浅层 / 深层 选择 -->
+      <div class="grid md:grid-cols-2 gap-6 mb-10">
+        <div class="card-base p-6 border-2 border-gray-200 hover:border-primary-300 transition">
+          <div class="flex items-center gap-2 mb-3">
+            <span class="flex items-center justify-center w-10 h-10 rounded-xl bg-primary-100 text-primary-600 font-bold text-lg">浅</span>
+            <h2 class="text-xl font-semibold text-gray-900">浅层流水线</h2>
+          </div>
+          <p class="text-gray-600 text-sm mb-4">上传已有录音，系统一次性执行「转录→精修→标注→指标→评价」。适合已有完整录音文件。</p>
+          <button
+            type="button"
+            class="w-full px-4 py-3 rounded-xl font-medium text-white bg-primary-500 hover:bg-primary-600 disabled:opacity-50 transition"
+            :disabled="creating"
+            @click="createTask"
+          >
+            {{ creating ? '创建中…' : '新建浅层任务' }}
+          </button>
+        </div>
+        <div class="card-base p-6 border-2 border-teal-200 hover:border-accent-teal transition">
+          <div class="flex items-center gap-2 mb-3">
+            <span class="flex items-center justify-center w-10 h-10 rounded-xl bg-teal-100 text-accent-teal font-bold text-lg">深</span>
+            <h2 class="text-xl font-semibold text-gray-900">深层流水线</h2>
+          </div>
+          <p class="text-gray-600 text-sm mb-4">边说边录，实时出转写、精修、标注，结束后可提交并跑指标与评价。适合现场讨论。</p>
+          <router-link
+            to="/pipeline/live"
+            class="block w-full px-4 py-3 rounded-xl font-medium text-center text-white bg-accent-teal hover:bg-teal-600 transition"
+          >
+            进入深层流水线
+          </router-link>
+        </div>
       </div>
 
+      <!-- 我的任务列表 -->
+      <h2 class="text-lg font-semibold text-gray-900 mb-3">我的任务</h2>
       <p v-if="loading" class="text-gray-500">加载中…</p>
       <p v-else-if="error" class="text-red-600">{{ error }}</p>
-      <p v-else-if="!list.length" class="text-gray-500">暂无任务，点击「新建流水线」创建。</p>
+      <p v-else-if="!list.length" class="text-gray-500">暂无任务。请在上方选择「浅层」或「深层」开始。</p>
 
       <div v-else class="card-base overflow-hidden">
       <table class="min-w-full divide-y divide-gray-200">
         <thead class="bg-gray-50">
           <tr>
+            <th class="px-4 py-3 text-left text-sm font-medium text-gray-700">类型</th>
             <th class="px-4 py-3 text-left text-sm font-medium text-gray-700">创建时间</th>
             <th class="px-4 py-3 text-left text-sm font-medium text-gray-700">状态</th>
             <th class="px-4 py-3 text-left text-sm font-medium text-gray-700">当前步骤</th>
@@ -61,6 +85,14 @@
         </thead>
         <tbody class="divide-y divide-gray-200">
           <tr v-for="t in list" :key="t.id" class="hover:bg-gray-50">
+            <td class="px-4 py-3 text-sm">
+              <span
+                :class="t.is_deep_pipeline ? 'bg-teal-100 text-teal-700' : 'bg-primary-100 text-primary-700'"
+                class="px-2 py-0.5 rounded text-xs font-medium"
+              >
+                {{ t.is_deep_pipeline ? '深层' : '浅层' }}
+              </span>
+            </td>
             <td class="px-4 py-3 text-sm text-gray-600">{{ formatTime(t.created_at) }}</td>
             <td class="px-4 py-3 text-sm">{{ statusText(t.status) }}</td>
             <td class="px-4 py-3 text-sm">{{ t.current_step ? t.current_step + '/5' : '—' }}</td>

@@ -45,21 +45,34 @@ class PipelineTask(models.Model):
         default="draft",
         db_column="status",
     )
+    # 是否流式执行
     is_streaming = models.BooleanField(
         default=False,
         db_column="is_streaming",
         help_text="是否流式执行；仅草稿时可设置，开始后不可更改，便于详情页实时查看每步结果",
     )
+    # 是否深层流水线
+    is_deep_pipeline = models.BooleanField(
+        default=False,
+        db_column="is_deep_pipeline",
+        help_text="是否深层流水线：仅执行转录(WebSocket 实时)→精修→标注，不做指标与评价",
+    )
+    # 当前执行到第几步
     current_step = models.PositiveSmallIntegerField(
         default=0,
         db_column="current_step",
         help_text="当前执行到第几步，1=转录 2=精修 3=标注 4=指标 5=评价，0=未开始",
     )
+    # 错误信息
     error_message = models.TextField(blank=True, db_column="error_message")
+    # 转录语言
     language = models.CharField(max_length=10, default="zh", db_column="language", help_text="转录语言")
     subject = models.CharField(max_length=100, blank=True, db_column="subject", verbose_name="科目")
+    # 讨论时间
     discussion_timestamp = models.CharField(max_length=20, blank=True, db_column="discussion_timestamp", help_text="讨论时间")
+    # 教师工号
     teacher_id = models.CharField(max_length=20, blank=True, db_column="teacher_id", verbose_name="教师工号")
+    # 班级，是 Class 的外键
     school_class = models.ForeignKey(
         "school.Class",
         on_delete=models.SET_NULL,

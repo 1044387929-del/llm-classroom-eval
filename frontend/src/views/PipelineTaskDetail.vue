@@ -4,7 +4,11 @@
       <router-link to="/pipeline" class="text-primary-600 hover:text-primary-700 text-sm font-medium">← 返回列表</router-link>
       <button type="button" class="text-red-600 hover:underline text-sm" @click="deleteTask">删除此任务</button>
     </div>
-    <h1 class="text-2xl font-bold text-gray-900 mb-1">流水线任务 <span v-if="task">{{ task.id.substring(0, 8) }}</span></h1>
+    <h1 class="text-2xl font-bold text-gray-900 mb-1">
+      <span v-if="task">{{ task.is_deep_pipeline ? '深层' : '浅层' }}流水线任务</span>
+      <span v-else>流水线任务</span>
+      <span v-if="task" class="text-gray-500 font-normal text-lg">{{ task.id.substring(0, 8) }}</span>
+    </h1>
     <p v-if="task" class="text-gray-500 text-sm mb-6">{{ statusHint }}</p>
 
     <p v-if="loading && !task" class="text-gray-500 py-8">加载中…</p>

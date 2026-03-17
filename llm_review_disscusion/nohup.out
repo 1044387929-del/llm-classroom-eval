@@ -1,0 +1,2 @@
+Starting redis-server: /etc/init.d/redis-server: 51: ulimit: error setting limit (Operation not permitted)
+redis-server.

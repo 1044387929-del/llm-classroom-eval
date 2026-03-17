@@ -1,3 +1,5 @@
+// 本脚本负责前端路由的配置，与后端 API 的 URL 对应。
+// 比如/api/pipeline/tasks/ 对应 /pipeline/
 import { createRouter, createWebHistory } from 'vue-router'
 import store from '../store'
 
@@ -62,6 +64,12 @@ const routes = [
     path: '/pipeline',
     name: 'PipelineList',
     component: () => import('../views/PipelineList.vue'),
+    meta: { requireLogin: true }
+  },
+  {
+    path: '/pipeline/live',
+    name: 'DeepPipelineLive',
+    component: () => import('../views/DeepPipelineLive.vue'),
     meta: { requireLogin: true }
   },
   {

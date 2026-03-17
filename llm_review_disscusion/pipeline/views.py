@@ -1,5 +1,6 @@
 """流水线任务 API 与页面视图。"""
 import logging
+from django.conf import settings
 from django.db.models import Prefetch
 from rest_framework.views import APIView
 from rest_framework.permissions import AllowAny, IsAuthenticated
@@ -7,7 +8,7 @@ from rest_framework.response import Response
 from rest_framework import status
 
 from pipeline.models import PipelineTask, PipelineStepRun
-from pipeline.runner import start_pipeline_thread
+from pipeline.runner import start_pipeline_thread, start_metrics_eval_thread
 from pipeline.serializers import (
     PipelineTaskSerializer,
     serialize_task_with_steps,
@@ -38,20 +39,23 @@ class PipelineOptionsAPIView(APIView):
                 'teachers': [],
                 'discussions': [],
             })
-
+        # 获取科目列表
         subjects = list(
             ClassTeacher.objects.filter(school_class=sc)
             .values_list('subject', flat=True)
             .distinct()
             .order_by('subject')
         )
+        # 获取教师列表
         teachers = list(
             ClassTeacher.objects.filter(school_class=sc)
             .select_related('teacher')
             .order_by('teacher__teacher_id')
         )
+        # 获取教师列表（去重）
         seen_teacher_ids = set()
         teachers_list = []
+        # 遍历教师列表，去重
         for ct in teachers:
             if ct.teacher_id not in seen_teacher_ids and ct.teacher_id:
                 seen_teacher_ids.add(ct.teacher_id)
@@ -59,6 +63,7 @@ class PipelineOptionsAPIView(APIView):
                     'teacher_id': ct.teacher_id,
                     'teacher_name': ct.teacher.teacher_name if ct.teacher else ct.teacher_id,
                 })
+        # 获取讨论列表
         discussions = list(
             Discussion.objects.filter(school_class=sc)
             .order_by('-timestamp')[:100]
@@ -101,6 +106,112 @@ class PipelineGroupMembersAPIView(APIView):
             for g in group
         ]
         return Response({'members': members})
+
+
+class PipelineLiveWsConfigAPIView(APIView):
+    """GET 返回实时转写 WebSocket 地址及参与人声纹（含 embedding），供前端直连 pyannote 边说话边出字。"""
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        try:
+            me = Student.objects.select_related('school_class').get(student_id=request.user.username)
+        except Student.DoesNotExist:
+            return Response(
+                {'error': '当前账号不是学生或学号不存在。'},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+        student_ids = request.query_params.get('student_ids')
+        if student_ids:
+            try:
+                ids = [x.strip() for x in student_ids.split(',') if x.strip()]
+            except Exception:
+                ids = []
+        else:
+            ids = list(
+                Student.objects.filter(
+                    school_class=me.school_class,
+                    group_id=me.group_id,
+                ).values_list('student_id', flat=True)
+            )
+        allowed = set(
+            Student.objects.filter(
+                school_class=me.school_class,
+                group_id=me.group_id,
+                student_id__in=ids,
+            ).values_list('student_id', flat=True)
+        )
+        ids = [i for i in ids if i in allowed]
+        profiles = list(
+            StudentVoiceProfile.objects.filter(student_id__in=ids).select_related('student')
+        )
+        speakers = [
+            {
+                'student_id': p.student_id,
+                'name': (p.student.student_name or p.student_id) if p.student else p.student_id,
+                'embedding': p.embedding if isinstance(p.embedding, list) else (p.embedding or []),
+            }
+            for p in profiles
+        ]
+        base_url = (getattr(settings, 'TRANSCRIPTION_SERVICE_URL', None) or '').rstrip('/')
+        ws_url = base_url.replace('http://', 'ws://').replace('https://', 'wss://') + '/ws/transcriptions/live'
+        return Response({'ws_url': ws_url, 'speakers': speakers})
+
+
+class PipelineLiveRefineLabelAPIView(APIView):
+    """POST 接收本段实时转写的 utterances，返回精修+标注结果，供前端边说边展示。"""
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request):
+        from school.models import Student, StudentVoiceProfile
+        from django.conf import settings
+        from pipeline.runner import refine_and_label_chunk
+
+        try:
+            me = Student.objects.select_related('school_class').get(student_id=request.user.username)
+        except Student.DoesNotExist:
+            return Response(
+                {'error': '当前账号不是学生或学号不存在。'},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+        student_ids = request.data.get('student_ids')
+        if isinstance(student_ids, list):
+            ids = [str(x).strip() for x in student_ids if str(x).strip()]
+        elif isinstance(student_ids, str):
+            ids = [x.strip() for x in student_ids.split(',') if x.strip()]
+        else:
+            ids = []
+        allowed = set(
+            Student.objects.filter(
+                school_class=me.school_class,
+                group_id=me.group_id,
+                student_id__in=ids,
+            ).values_list('student_id', flat=True)
+        )
+        ids = [i for i in ids if i in allowed]
+        profiles = list(
+            StudentVoiceProfile.objects.filter(student_id__in=ids).select_related('student')
+        )
+        speakers = [
+            {
+                'student_id': p.student_id,
+                'name': (p.student.student_name or p.student_id) if p.student else p.student_id,
+            }
+            for p in profiles
+        ]
+        utterances = request.data.get('utterances') or []
+        if not isinstance(utterances, list):
+            return Response({'error': 'utterances 须为数组'}, status=status.HTTP_400_BAD_REQUEST)
+        base_url = (getattr(settings, 'TRANSCRIPTION_SERVICE_URL', None) or '').rstrip('/')
+        if not base_url:
+            return Response({'error': '未配置转写服务'}, status=status.HTTP_503_SERVICE_UNAVAILABLE)
+        try:
+            out = refine_and_label_chunk(utterances, speakers, base_url)
+        except Exception as e:
+            return Response(
+                {'error': '精修或标注失败', 'detail': str(e)},
+                status=status.HTTP_502_BAD_GATEWAY,
+            )
+        return Response(out)
 
 
 class PipelineTaskListCreateView(APIView):
@@ -202,6 +313,9 @@ class PipelineTaskDetailUpdateView(APIView):
         if 'is_streaming' in data:
             task.is_streaming = str(data['is_streaming']).lower() in ('true', '1', 'yes')
             update_fields.append('is_streaming')
+        if 'is_deep_pipeline' in data:
+            task.is_deep_pipeline = str(data['is_deep_pipeline']).lower() in ('true', '1', 'yes')
+            update_fields.append('is_deep_pipeline')
         if 'discussion_id' in data:
             did = (data.get('discussion_id') or '').strip()
             ts = (str(data.get('discussion_timestamp') or '')[:20]).strip()
@@ -276,6 +390,10 @@ class PipelineTaskStartView(APIView):
             if raw is not None:
                 task.is_streaming = str(raw).lower() in ('true', '1', 'yes')
                 uf.append('is_streaming')
+            raw = (request.data or {}).get('is_deep_pipeline')
+            if raw is not None:
+                task.is_deep_pipeline = str(raw).lower() in ('true', '1', 'yes')
+                uf.append('is_deep_pipeline')
             task.save(update_fields=uf)
         started = start_pipeline_thread(str(task.id))
         task.refresh_from_db()
@@ -321,5 +439,48 @@ class PipelineTaskConfirmDiscussionView(APIView):
 
         task.refresh_from_db()
         return Response(serialize_task_with_steps(task, request), status=status.HTTP_200_OK)
+
+
+class PipelineTaskRunMetricsEvalView(APIView):
+    """POST 仅运行指标与评价（步骤 4、5），用于深层流水线完成后补跑。"""
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request, task_id):
+        step_runs_qs = PipelineStepRun.objects.prefetch_related(*STEP_RUNS_PREFETCH).order_by("step_order")
+        try:
+            task = PipelineTask.objects.prefetch_related(
+                Prefetch("step_runs", queryset=step_runs_qs),
+            ).get(id=task_id, owner=request.user)
+        except PipelineTask.DoesNotExist:
+            return Response({'error': '任务不存在或无权操作'}, status=status.HTTP_404_NOT_FOUND)
+        if task.status not in ('completed', 'running'):
+            return Response(
+                {'error': '仅已完成（深层流水线）或执行中的任务可补跑指标与评价'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        step_runs = {s.step_order: s for s in task.step_runs.all()}
+        step3 = step_runs.get(3)
+        if not step3 or step3.status != 'success':
+            return Response({'error': '请先完成标注步骤（步骤 3）'}, status=status.HTTP_400_BAD_REQUEST)
+        step4 = step_runs.get(4)
+        if step4 and step4.status == 'success':
+            return Response(
+                {'error': '指标与评价已执行过', 'id': str(task.id), 'status': task.status},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        try:
+            started = start_metrics_eval_thread(str(task.id))
+        except ValueError as e:
+            return Response({'error': str(e)}, status=status.HTTP_400_BAD_REQUEST)
+        task.refresh_from_db()
+        return Response(
+            {
+                'id': str(task.id),
+                'status': task.status,
+                'message': '已提交指标与评价，将在后台执行。',
+                'started': started,
+            },
+            status=status.HTTP_202_ACCEPTED,
+        )
 
 

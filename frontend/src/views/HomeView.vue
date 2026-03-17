@@ -112,7 +112,7 @@
             <span class="home-action-card-inner">
               <img src="/images/icons/icon_teacher_search.svg" alt="" class="home-action-card-icon" />
               <span class="home-action-card-title">流水线</span>
-              <span class="home-action-card-desc">上传录音 → 转录·精修·标注·指标·评价</span>
+              <span class="home-action-card-desc">浅层：上传录音一次性处理 · 深层：边说边录实时转写</span>
             </span>
           </router-link>
           <router-link to="/docs" class="home-action-card home-action-card--gray">

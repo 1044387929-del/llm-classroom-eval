@@ -226,3 +226,6 @@ LOGGING = {
 
 # 声纹/转录服务（pyannote FastAPI）地址，用于学生上传音频提取 embedding
 TRANSCRIPTION_SERVICE_URL = os.environ.get('TRANSCRIPTION_SERVICE_URL', 'http://127.0.0.1:8001')
+# 深层流水线：WebSocket 实时转录时每块时长（秒）、是否在 WS 侧边录边精修
+DEEP_PIPELINE_CHUNK_SECONDS = float(os.environ.get('DEEP_PIPELINE_CHUNK_SECONDS', '10'))
+DEEP_PIPELINE_REFINE_ON_WS = os.environ.get('DEEP_PIPELINE_REFINE_ON_WS', 'false').lower() in ('true', '1', 'yes')

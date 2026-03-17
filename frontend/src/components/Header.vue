@@ -13,7 +13,12 @@
           >首页</router-link>
         </li>
         <li>
-          <router-link to="/pipeline" active-class="header-tab-active" class="header-tab">流水线</router-link>
+          <router-link
+            to="/pipeline"
+            active-class="header-tab-active"
+            class="header-tab"
+            :class="{ 'header-tab-active': $route.path.startsWith('/pipeline') }"
+          >流水线</router-link>
         </li>
         <li>
           <router-link to="/docs" active-class="header-tab-active" class="header-tab">参考文档</router-link>

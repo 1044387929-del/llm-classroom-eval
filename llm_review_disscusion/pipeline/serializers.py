@@ -208,6 +208,7 @@ class PipelineTaskSerializer(serializers.Serializer):
     reserved_discussion_id = serializers.SerializerMethodField(read_only=True)
     school_class_id = serializers.SerializerMethodField(read_only=True)
     is_streaming = serializers.BooleanField(read_only=True)
+    is_deep_pipeline = serializers.BooleanField(read_only=True)
 
     def get_owner(self, obj):
         return str(obj.owner_id) if obj.owner_id else None

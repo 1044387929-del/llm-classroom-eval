@@ -26,27 +26,48 @@ from accounts.views import (
 from pipeline.views import (
     PipelineGroupMembersAPIView,
     PipelineOptionsAPIView,
+    PipelineLiveWsConfigAPIView,
+    PipelineLiveRefineLabelAPIView,
     PipelineTaskListCreateView,
     PipelineTaskDetailUpdateView,
     PipelineTaskStartView,
     PipelineTaskConfirmDiscussionView,
+    PipelineTaskRunMetricsEvalView,
 )
 
 urlpatterns = [
+    # 管理后台
     path('admin/', admin.site.urls),
+    # 管理后台
     path('manage/', include('manage_app.urls', namespace='manage')),
+    # 账户
     path('', include('accounts.urls')),
+    # 头像上传
     path('api/users/me/avatar/', AvatarUploadAPIView.as_view(), name='avatar-upload'),
+    # 语音上传
     path('api/voice/upload/', VoiceUploadAPIView.as_view(), name='voice-upload'),
+    # 流水线
     path('api/pipeline/group-members/', PipelineGroupMembersAPIView.as_view(), name='pipeline-group-members'),
+    path('api/pipeline/live-ws-config/', PipelineLiveWsConfigAPIView.as_view(), name='pipeline-live-ws-config'),
+    path('api/pipeline/live-refine-label/', PipelineLiveRefineLabelAPIView.as_view(), name='pipeline-live-refine-label'),
     path('api/pipeline/options/', PipelineOptionsAPIView.as_view(), name='pipeline-options'),
+    # 流水线任务列表
     path('api/pipeline/tasks/', PipelineTaskListCreateView.as_view(), name='pipeline-task-list-create'),
+    # 流水线任务详情
     path('api/pipeline/tasks/<uuid:task_id>/', PipelineTaskDetailUpdateView.as_view(), name='pipeline-task-detail-update'),
+    # 流水线任务启动
     path('api/pipeline/tasks/<uuid:task_id>/start/', PipelineTaskStartView.as_view(), name='pipeline-task-start'),
+    # 流水线任务确认讨论
     path('api/pipeline/tasks/<uuid:task_id>/confirm-discussion/', PipelineTaskConfirmDiscussionView.as_view(), name='pipeline-task-confirm-discussion'),
+    # 流水线任务运行指标与评价
+    path('api/pipeline/tasks/<uuid:task_id>/run-metrics-eval/', PipelineTaskRunMetricsEvalView.as_view(), name='pipeline-task-run-metrics-eval'),
+    # 讨论
     path('api/discussions/', include('discussions.urls')),
+    # 认证
     path('api-auth/', include('rest_framework.urls')),
+    # 账户
     path('api/', include('djoser.urls')),
+    # 认证
     path('api/', include('djoser.urls.jwt')),
 ]
 if settings.DEBUG:

@@ -31,6 +31,7 @@ from pipeline.models import (
     PIPELINE_STEP_EVALUATION,
 )
 from pipeline.serializers import get_step_run_output
+from pipeline.deep_runner import run_live_transcribe
 from school.models import Student, StudentVoiceProfile
 
 
@@ -198,6 +199,52 @@ def _run_step_transcribe(task, step_run, base_url):
     # 返回输出列表
     return {"utterances": utterances}
 
+
+def _run_step_transcribe_deep(task: PipelineTask, step_run: PipelineStepRun, base_url: str) -> dict:
+    """深层流水线：通过 WebSocket /ws/transcriptions/live 实时转录，返回 utterances。"""
+    if not task.audio:
+        raise ValueError("任务无音频文件")
+    path = task.audio.path if hasattr(task.audio, "path") else None
+    temp_path = None
+    if not path or not Path(path).exists():
+        task.audio.open("rb")
+        try:
+            audio_bytes = task.audio.read()
+        finally:
+            task.audio.close()
+        if not audio_bytes:
+            raise ValueError("音频文件为空或无法读取")
+        import tempfile
+        f = tempfile.NamedTemporaryFile(suffix=".wav", delete=False)
+        f.write(audio_bytes)
+        f.close()
+        temp_path = path = Path(f.name)
+    else:
+        path = Path(path)
+    try:
+        speakers = _get_speakers_for_task(task)
+        if len(speakers) != len(task.student_ids or []):
+            missing = set(task.student_ids or []) - {s["student_id"] for s in speakers}
+            raise ValueError(f"以下学号无声纹，请先上传声纹：{', '.join(sorted(missing))}")
+        chunk_seconds = max(0.5, float(getattr(settings, "DEEP_PIPELINE_CHUNK_SECONDS", 10)))
+        refine_on_ws = bool(getattr(settings, "DEEP_PIPELINE_REFINE_ON_WS", False))
+        utterances = run_live_transcribe(
+            path,
+            speakers,
+            task.language or "zh",
+            base_url,
+            chunk_seconds=chunk_seconds,
+            refine_on_ws=refine_on_ws,
+        )
+        return {"utterances": utterances}
+    finally:
+        if temp_path and temp_path.exists():
+            try:
+                temp_path.unlink()
+            except OSError:
+                pass
+
+
 # 运行精修步骤
 def _run_step_refine(task, step_run, prev_output, base_url):
     # 获取上一步的输出
@@ -249,6 +296,51 @@ def _run_step_refine(task, step_run, prev_output, base_url):
     r.raise_for_status()
     out = r.json().get("utterances", [])
     return {"utterances": out}
+
+def refine_and_label_chunk(utterances: list, speakers: list[dict], base_url: str) -> dict:
+    """
+    对一段 utterances 调用精修+标注（不写库），用于实时深层流水线「边说边出」。
+    返回 {"refined": [...], "labeled": [...]}，labeled 为精修结果并带 label/reason。
+    """
+    if not utterances:
+        return {"refined": [], "labeled": []}
+    url_refine = f"{base_url}/refinements"
+    body = {
+        "utterances": utterances,
+        "infer_speakers": True,
+        "merge": True,
+        "correct_text": True,
+        "context_size": 5,
+        "stream": False,
+    }
+    if speakers:
+        body["allowed_speakers"] = [
+            {"speaker": s.get("name") or s.get("student_id", ""), "student_id": s.get("student_id", "")}
+            for s in speakers
+        ]
+    r = requests.post(url_refine, json=body, timeout=120)
+    r.raise_for_status()
+    refined = r.json().get("utterances", [])
+    if not refined:
+        return {"refined": [], "labeled": []}
+    url_label = f"{base_url}/labels"
+    payload = [{"text": u.get("text", ""), "speaker": u.get("speaker", "")} for u in refined]
+    r2 = requests.post(
+        url_label,
+        json={"utterances": payload, "context_window": 3, "stream": False},
+        timeout=120,
+    )
+    r2.raise_for_status()
+    labels_list = r2.json().get("utterances", [])
+    labeled = []
+    for i, u in enumerate(refined):
+        m = dict(u)
+        if i < len(labels_list):
+            m["label"] = labels_list[i].get("label")
+            m["reason"] = labels_list[i].get("reason")
+        labeled.append(m)
+    return {"refined": refined, "labeled": labeled}
+
 
 # 运行标注步骤
 def _run_step_label(task, step_run, prev_output, base_url):
@@ -469,8 +561,10 @@ def run_pipeline(task_id: str) -> None:
 
     step_runs = {s.step_order: s for s in task.step_runs.all().order_by("step_order")}
     prev_output = None
+    is_deep = getattr(task, "is_deep_pipeline", False)
+    steps_to_run = (1, 2, 3) if is_deep else (1, 2, 3, 4, 5)
 
-    for step_order in (1, 2, 3, 4, 5):
+    for step_order in steps_to_run:
         step_run = step_runs.get(step_order)
         if not step_run:
             continue
@@ -490,7 +584,10 @@ def run_pipeline(task_id: str) -> None:
 
         try:
             if step_order == PIPELINE_STEP_TRANSCRIBE:
-                output = _run_step_transcribe(task, step_run, base_url)
+                if is_deep:
+                    output = _run_step_transcribe_deep(task, step_run, base_url)
+                else:
+                    output = _run_step_transcribe(task, step_run, base_url)
             elif step_order == PIPELINE_STEP_REFINE:
                 output = _run_step_refine(task, step_run, prev_output, base_url)
             elif step_order == PIPELINE_STEP_LABEL:
@@ -525,9 +622,18 @@ def run_pipeline(task_id: str) -> None:
             task.save(update_fields=["status", "error_message", "updated_at"])
             return
 
+    if is_deep:
+        for step_order in (PIPELINE_STEP_METRICS, PIPELINE_STEP_EVALUATION):
+            sr = step_runs.get(step_order)
+            if sr and sr.status == "pending":
+                with transaction.atomic():
+                    sr.status = "skipped"
+                    sr.save(update_fields=["status"])
+        logger.info("任务 %s 深层流水线完成（步骤 4、5 已跳过，可录制结束后单独跑指标与评价）", task_id)
+    else:
+        logger.info("任务 %s 流水线全部完成", task_id)
     task.status = "completed"
     task.save(update_fields=["status", "updated_at"])
-    logger.info("任务 %s 流水线全部完成", task_id)
 
 
 def start_pipeline_thread(task_id: str) -> bool:
@@ -535,6 +641,80 @@ def start_pipeline_thread(task_id: str) -> bool:
         if task_id in _running_tasks and _running_tasks[task_id].is_alive():
             return False
         t = threading.Thread(target=run_pipeline, args=(task_id,), daemon=False)
+        _running_tasks[task_id] = t
+        t.start()
+    return True
+
+
+def run_pipeline_metrics_eval_only(task_id: str) -> None:
+    """仅运行步骤 4（指标）与步骤 5（评价），用于深层流水线完成后补跑。"""
+    base_url = _base_url()
+    if not base_url:
+        logger.error("TRANSCRIPTION_SERVICE_URL 未配置")
+        return
+    try:
+        task = PipelineTask.objects.get(id=task_id)
+    except PipelineTask.DoesNotExist:
+        logger.warning("流水线任务不存在: %s", task_id)
+        return
+    step_runs = {s.step_order: s for s in task.step_runs.all().order_by("step_order")}
+    step3 = step_runs.get(PIPELINE_STEP_LABEL)
+    step4 = step_runs.get(PIPELINE_STEP_METRICS)
+    step5 = step_runs.get(PIPELINE_STEP_EVALUATION)
+    if not step3 or step3.status != "success":
+        raise ValueError("请先完成标注步骤（步骤 3）")
+    prev_output = get_step_run_output(step3)
+    if not prev_output or not (prev_output.get("utterances")):
+        raise ValueError("标注步骤无有效输出")
+    task.status = "running"
+    task.save(update_fields=["status", "updated_at"])
+    for step_order in (PIPELINE_STEP_METRICS, PIPELINE_STEP_EVALUATION):
+        step_run = step_runs.get(step_order)
+        if not step_run:
+            continue
+        with transaction.atomic():
+            _clear_step_run_partial_data(step_run, step_order)
+            step_run.status = "running"
+            step_run.started_at = timezone.now()
+            step_run.error_message = ""
+            step_run.save(update_fields=["status", "started_at", "error_message"])
+        try:
+            if step_order == PIPELINE_STEP_METRICS:
+                output = _run_step_metrics(task, step_run, prev_output, base_url)
+            else:
+                output = _run_step_evaluation(task, step_run, prev_output, base_url)
+            with transaction.atomic():
+                _sync_step_output_to_normalized_tables(step_run, output, step_order)
+                step_run.status = "success"
+                step_run.output = None
+                step_run.finished_at = timezone.now()
+                step_run.save(update_fields=["status", "output", "finished_at"])
+            prev_output = output
+            task.current_step = step_order
+            task.save(update_fields=["current_step", "updated_at"])
+            logger.info("任务 %s 步骤 %s 完成", task_id, step_order)
+        except Exception as e:
+            err_msg = str(e)
+            logger.exception("任务 %s 步骤 %s 失败: %s", task_id, step_order, err_msg)
+            step_run.status = "failed"
+            step_run.error_message = err_msg
+            step_run.finished_at = timezone.now()
+            step_run.save(update_fields=["status", "error_message", "finished_at"])
+            task.status = "failed"
+            task.error_message = err_msg
+            task.save(update_fields=["status", "error_message", "updated_at"])
+            return
+    task.status = "completed"
+    task.save(update_fields=["status", "updated_at"])
+    logger.info("任务 %s 指标与评价已完成", task_id)
+
+
+def start_metrics_eval_thread(task_id: str) -> bool:
+    """后台仅跑指标与评价。"""
+    with _running_tasks_lock:
+        if task_id in _running_tasks and _running_tasks[task_id].is_alive():
+            return False
+        t = threading.Thread(target=run_pipeline_metrics_eval_only, args=(task_id,), daemon=False)
         _running_tasks[task_id] = t
         t.start()
     return True
