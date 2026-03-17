@@ -1,18 +1,65 @@
 """
-流水线完成后，用户点击「确认」再将结果写入正式讨论表。
-浅层、深层共用：仅依赖步骤 3（标注）、4（指标）、5（评价）结果与任务上的讨论 ID、科目、参与人等；
-必填项校验通过后，在事务内创建 Discussion、Participant、Utterance，并清理相关缓存。
+该脚本用于将流水线结果写入正式讨论表。
+提供两个函数：
+- validate_task_for_discussion：校验任务是否满足写入讨论表的所有必填项。
+- write_pipeline_to_discussion：将流水线结果写入正式讨论表。
+写入成功后在同一事务内删除任务的多余音频与中间结果以释放磁盘与 DB 空间。
 """
+import logging
+from pathlib import Path
 from decimal import Decimal
 
+from django.conf import settings
 from django.core.cache import cache
 from django.db import transaction
 
-from pipeline.models import PipelineTask, PIPELINE_STEP_LABEL, PIPELINE_STEP_METRICS, PIPELINE_STEP_EVALUATION
+from pipeline.models import (
+    PipelineTask,
+    PipelineStepRun,
+    PipelineStepRunChunk,
+    PIPELINE_STEP_LABEL,
+    PIPELINE_STEP_METRICS,
+    PIPELINE_STEP_EVALUATION,
+)
 from pipeline.serializers import get_step_run_output
 from discussions.models import Discussion, Participant, Utterance
 from school.models import Class, Teacher, Student
 from utils.cache_helpers import invalidate_discussion
+# from utils.common imoprt sec_to_hmsm
+
+logger = logging.getLogger(__name__)
+
+
+def _cleanup_task_artifacts_after_write(task: PipelineTask) -> None:
+    """
+    写入讨论成功后，在同一事务内删除任务的多余音频与中间结果以释放磁盘与 DB 空间。
+    删除：任务音频文件（FileField + media/pipeline_audio 下以 task_id 命名的所有文件）、
+         步骤流式块（chunks）、步骤 output 大 JSON。
+    不删：step_run 记录与规范表（utterances/metrics/eval），以便详情页仍可从规范表组装输出。
+    """
+    if not task:
+        return
+    task_id_str = str(task.id)
+    if getattr(task, "audio", None):
+        try:
+            task.audio.delete(save=False)
+        except Exception as e:
+            logger.warning("写入讨论后删除任务音频文件失败 task_id=%s: %s", task.id, e)
+        task.audio = None
+        task.audio_filename = ""
+        task.save(update_fields=["audio", "audio_filename", "updated_at"])
+    media_root = getattr(settings, "MEDIA_ROOT", None)
+    if media_root:
+        pipeline_audio_dir = Path(media_root) / "pipeline_audio"
+        if pipeline_audio_dir.is_dir():
+            for f in pipeline_audio_dir.iterdir():
+                if f.is_file() and f.stem == task_id_str:
+                    try:
+                        f.unlink()
+                    except Exception as e:
+                        logger.warning("写入讨论后删除 media/pipeline_audio 下任务音频失败 path=%s: %s", f, e)
+    PipelineStepRunChunk.objects.filter(step_run__task_id=task.id).delete()
+    PipelineStepRun.objects.filter(task_id=task.id).update(output=None)
 
 
 def validate_task_for_discussion(task):
@@ -70,17 +117,20 @@ def validate_task_for_discussion(task):
                 errors.append("指标结果不完整（需含 summary、participants、group）")
             else:
                 n_p = len(out.get("participants") or [])
-                if n_p > len(student_ids):
-                    errors.append("指标参与者数量不能大于任务参与人数")
+                if n_p < len(student_ids):
+                    errors.append("指标参与者数量不能少于任务参与人数")
         elif step_order == PIPELINE_STEP_EVALUATION:
             evals = out.get("participants_evaluation") or []
-            if len(evals) > len(student_ids):
-                errors.append("评价参与者数量不能大于任务参与人数")
-            for i, pe in enumerate(evals):
-                if not (pe.get("evaluation") or "").strip():
-                    errors.append(f"第{i+1}位参与者缺少评价内容")
-                if not (pe.get("suggestion") or "").strip():
-                    errors.append(f"第{i+1}位参与者缺少建议内容")
+            if len(evals) < len(student_ids):
+                errors.append("评价参与者数量不能少于任务参与人数")
+            else:
+                # 至少要有 N 条同时含评价与建议（允许多出的条如 aside 为空）
+                valid_count = sum(
+                    1 for pe in evals
+                    if (pe.get("evaluation") or "").strip() and (pe.get("suggestion") or "").strip()
+                )
+                if valid_count < len(student_ids):
+                    errors.append("评价中至少有{}条需同时包含评价内容与建议内容".format(len(student_ids)))
 
     did = (getattr(task, "reserved_discussion_id", None) or "").strip()
     if did and Discussion.objects.filter(id=did).exists():
@@ -179,14 +229,70 @@ def write_pipeline_to_discussion(task):
 
             student_ids = list(task.student_ids) if task.student_ids else []
             students = {s.student_id: s for s in Student.objects.filter(student_id__in=student_ids)}
+            # 当 step4 参与者多于任务人数（如含 aside、重复说话人）时，按 student_id 优先匹配任务学生
+            ordered_metrics = []
+            ordered_eval = []
+            used_idx = set()
+            _SKIP_SPEAKER_IDS = frozenset({"aside", "unknown", "other"})  # 旁白/未识别说话人不参与匹配
+            for i, sid in enumerate(student_ids):
+                pm = None
+                pe = None
+                idx = None
+                for j, p in enumerate(participants_metrics):
+                    if j in used_idx:
+                        continue
+                    if (p.get("student_id") or "").strip() == (sid or "").strip():
+                        pm = p
+                        idx = j
+                        break
+                if pm is None:
+                    # 无匹配时按顺序取未使用的参与者，跳过 aside/unknown 等
+                    for j in range(len(participants_metrics)):
+                        if j in used_idx:
+                            continue
+                        p = participants_metrics[j]
+                        pid = (p.get("student_id") or p.get("speaker") or "").strip().lower()
+                        if pid in _SKIP_SPEAKER_IDS:
+                            continue
+                        pm = p
+                        idx = j
+                        break
+                if pm is None and i < len(participants_metrics):
+                    idx = i
+                    pm = participants_metrics[i]
+                if idx is not None:
+                    used_idx.add(idx)
+                if pm is None:
+                    pm = {}
+                if idx is not None and idx < len(participants_eval):
+                    pe = participants_eval[idx]
+                if pe is None and i < len(participants_eval):
+                    pe = participants_eval[i]
+                if pe is None:
+                    pe = {}
+                ordered_metrics.append(pm)
+                ordered_eval.append(pe)
             speaker_to_sid = {}
-            for pm in participants_metrics:
-                spk, sid = pm.get("speaker"), pm.get("student_id")
+            for i, pm in enumerate(participants_metrics):
+                spk = pm.get("speaker")
+                sid = pm.get("student_id")
+                if spk and i < len(student_ids):
+                    real_sid = student_ids[i]
+                    speaker_to_sid[spk] = real_sid
+                elif spk and sid:
+                    speaker_to_sid[spk] = sid
+            for i, pm in enumerate(ordered_metrics):
+                spk = pm.get("speaker")
+                sid = student_ids[i] if i < len(student_ids) else None
                 if spk and sid:
                     speaker_to_sid[spk] = sid
             speech_rates_map = {sid: [] for sid in student_ids}
             for u in utterances_data:
                 sid = u.get("student_id") or speaker_to_sid.get(u.get("speaker"))
+                if not sid:
+                    continue
+                if sid not in speech_rates_map:
+                    sid = speaker_to_sid.get(sid) or sid
                 if not sid or sid not in speech_rates_map:
                     continue
                 start_sec = float(u.get("start") or 0)
@@ -201,8 +307,8 @@ def write_pipeline_to_discussion(task):
                 student = students.get(sid)
                 if not student:
                     raise ValueError(f"参与人学号不存在: {sid}")
-                pm = participants_metrics[i] if i < len(participants_metrics) else {}
-                pe = participants_eval[i] if i < len(participants_eval) else {}
+                pm = ordered_metrics[i] if i < len(ordered_metrics) else {}
+                pe = ordered_eval[i] if i < len(ordered_eval) else {}
                 surf = pm.get("surface") or {}
                 cog = pm.get("cognitive") or {}
                 ent = pm.get("entropy") or {}
@@ -264,6 +370,7 @@ def write_pipeline_to_discussion(task):
             task.discussion_id = disc.id
             task.reserved_discussion_id = ""
             task.save(update_fields=["discussion_id", "reserved_discussion_id", "updated_at"])
+            _cleanup_task_artifacts_after_write(task)
         try:
             invalidate_discussion(cache, disc.id)
         except Exception:

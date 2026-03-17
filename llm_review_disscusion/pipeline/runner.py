@@ -461,6 +461,8 @@ def _run_step_refine(task: PipelineTask, step_run: PipelineStepRun, prev_output:
 
 # 用于判断一句话是否在语义上结束的标点（中英文常见句末符）
 _SENTENCE_END_CHARS = ("。", "？", "！", "?", "!", "；", ";", ".", "…")
+# 合并时若两条之间时间间隔超过该阈值（秒），不再合并，避免把中间空语音强行合成一条时间戳
+_MERGE_GAP_THRESHOLD_SEC = 1.5
 
 
 def _merge_utterances_to_sentences(utterances: list) -> list:
@@ -468,7 +470,8 @@ def _merge_utterances_to_sentences(utterances: list) -> list:
     按「句末标点」规则合并碎片，作为 _merge_for_refine 的 LLM 失败时的回退方案。
 
     规则：从左到右扫描；若当前条 text 不以句末符结尾，就与下一条合并（text 拼接、end 取最后一条），
-    直到遇到句末符或列表结束，再输出一条。保证输出每条都至少以句末符结尾（或已是最后一条）。
+    直到遇到句末符、列表结束、或与下一条之间存在超过 _MERGE_GAP_THRESHOLD_SEC 的空档（空语音），
+    再输出一条。保证输出每条都至少以句末符结尾（或已是最后一条），且不跨大间隔合并。
     """
     if not utterances:
         return []
@@ -481,9 +484,14 @@ def _merge_utterances_to_sentences(utterances: list) -> list:
         end = u.get("end")
         speaker = u.get("speaker") or ""
         j = i + 1
-        # 当前句未以句末符结尾：持续吞并后续条目，直到出现句末符或列表结束
+        # 当前句未以句末符结尾：持续吞并后续条目，直到出现句末符、列表结束、或时间空档过大
         while j < len(utterances) and text and text[-1] not in _SENTENCE_END_CHARS:
             next_u = utterances[j] if isinstance(utterances[j], dict) else {}
+            next_start = _float_or_zero(next_u.get("start"))
+            end_f = _float_or_zero(end)
+            if next_start - end_f > _MERGE_GAP_THRESHOLD_SEC:
+                # 中间空语音过长，不合并，避免强行合成一条时间戳
+                break
             next_text = (next_u.get("text") or "").strip()
             if next_text:
                 text = (text + next_text).strip()
@@ -500,23 +508,72 @@ def _merge_utterances_to_sentences(utterances: list) -> list:
     return merged
 
 
+def _float_or_zero(x) -> float:
+    try:
+        return float(x) if x is not None else 0.0
+    except (TypeError, ValueError):
+        return 0.0
+
+
+def _durations_to_real_times(durations: list[float], segments: list[tuple[float, float]]) -> list[tuple[float, float]]:
+    """
+    将按「仅语音时长」分配的 duration 列表映射到真实时间轴。
+    segments 为 (start, end) 列表，中间可能有空档；按顺序用 durations 填满各 segment，
+    返回每段 duration 对应的 (real_start, real_end)，不占用空档。
+    """
+    if not durations or not segments:
+        return []
+    # 过滤掉无效片段
+    segs = [(float(s), float(e)) for s, e in segments if (e or 0) > (s or 0)]
+    if not segs:
+        s0, e0 = _float_or_zero(segments[0][0]), _float_or_zero(segments[0][1])
+        return [(s0, e0)] * len(durations)
+    out = []
+    seg_idx = 0
+    pos = segs[0][0]  # 当前在真实时间轴上的位置
+    for d in durations:
+        if d <= 0:
+            out.append((pos, pos))
+            continue
+        start_t = pos
+        remaining = d
+        while remaining > 0 and seg_idx < len(segs):
+            seg_start, seg_end = segs[seg_idx]
+            seg_len = seg_end - seg_start
+            if seg_len <= 0:
+                seg_idx += 1
+                if seg_idx < len(segs):
+                    pos = segs[seg_idx][0]
+                continue
+            # 当前片段内可用长度：从 pos 到 seg_end
+            available = seg_end - pos
+            use = min(available, remaining)
+            pos = pos + use
+            remaining -= use
+            if pos >= seg_end:
+                seg_idx += 1
+                if seg_idx < len(segs):
+                    pos = segs[seg_idx][0]
+        out.append((start_t, pos))
+    return out
+
+
 def _assign_time_to_refined(refined: list, merged: list) -> list:
     """
     为精修结果补全时间戳（start/end）。精修接口通常只返回 text/speaker，不返回时间；
     而前端需要时间用于展示与后续步骤，故用「合并后列表」的时间信息做分配。
 
     规则：
-    - merged：送入精修时的列表，每条带 start/end，时间连续覆盖整段。
+    - merged：送入精修时的列表，每条带 start/end（合并阶段已避免跨大空档合并）。
     - refined：精修返回的列表，条数可能与 merged 不同（模型可能合并或拆句）。
     - 若 len(refined) == len(merged)：按下标 1:1 沿用 merged 的 start/end。
-    - 若条数不等：在 [merged[0].start, merged[-1].end] 这段总时长内，按每条 refined 的
-      text 字符数占比分配时长，保证时间连续、不重叠。
+    - 若条数不等：按每条 refined 的 text 字符数占比分配「仅语音时长」，再在 merged 各段上
+      顺序填充得到真实 start/end，不把中间空语音强行合成进时间戳。
     """
     if not refined or not merged:
         return refined
-    t0 = float(merged[0].get("start") or 0)
-    t1 = float(merged[-1].get("end") or t0)
-    span = max(0, t1 - t0)
+    t0 = _float_or_zero(merged[0].get("start"))
+    t1 = _float_or_zero(merged[-1].get("end"))
     out = []
     if len(refined) == len(merged):
         # 条数一致：直接沿用对应合并句的时间
@@ -531,7 +588,6 @@ def _assign_time_to_refined(refined: list, merged: list) -> list:
         return out
     total_chars = sum(len(str(r.get("text") or "")) for r in refined)
     if total_chars <= 0:
-        # 无有效文字：整段时间赋给每条
         for r in refined:
             if isinstance(r, dict):
                 copy = dict(r)
@@ -541,18 +597,34 @@ def _assign_time_to_refined(refined: list, merged: list) -> list:
             else:
                 out.append(r)
         return out
-    # 按字符占比在 [t0, t1] 上分段
-    cur = t0
-    for r in refined:
+    # 用 merged 每条作为一段，总时长仅语音（中间空档不参与分配）
+    segments = [
+        (_float_or_zero(m.get("start")), _float_or_zero(m.get("end")))
+        for m in merged
+    ]
+    total_duration = sum(max(0, e - s) for s, e in segments)
+    if total_duration <= 0:
+        for r in refined:
+            if isinstance(r, dict):
+                copy = dict(r)
+                copy["start"] = t0
+                copy["end"] = t1
+                out.append(copy)
+            else:
+                out.append(r)
+        return out
+    durations = [
+        total_duration * (len(str(r.get("text") or "")) / total_chars)
+        for r in refined
+    ]
+    real_times = _durations_to_real_times(durations, segments)
+    for r, (s, e) in zip(refined, real_times):
         if not isinstance(r, dict):
             out.append(r)
             continue
         copy = dict(r)
-        chars = len(str(copy.get("text") or ""))
-        seg = span * (chars / total_chars)
-        copy["start"] = round(cur, 2)
-        copy["end"] = round(cur + seg, 2)
-        cur += seg
+        copy["start"] = round(s, 2)
+        copy["end"] = round(e, 2)
         out.append(copy)
     return out
 
