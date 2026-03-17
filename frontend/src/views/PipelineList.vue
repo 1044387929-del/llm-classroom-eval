@@ -210,7 +210,7 @@ export default {
           }
           return axios.patch('/api/pipeline/tasks/' + res.data.id + '/', { is_deep_pipeline: true })
             .then(() => {
-              this.$router.push('/pipeline/' + res.data.id + '/live')
+              this.$router.push('/pipeline/' + res.data.id)
             })
         })
         .catch(err => {

@@ -51,10 +51,10 @@
               <button
                 type="button"
                 class="px-6 py-3 rounded-xl font-medium text-white bg-accent-teal hover:bg-teal-600 disabled:opacity-50 transition"
-                :disabled="!selectedStudentIds.length || wsConnecting"
+                :disabled="!selectedStudentIds.length || wsConnecting || !canStartRecording"
                 @click="startLiveRecording"
               >
-                {{ wsConnecting ? '连接中…' : '开始录音' }}
+                {{ wsConnecting ? '连接中…' : canStartRecording ? '开始录音' : '该任务已提交，请查看下方进度' }}
               </button>
             </template>
             <template v-else-if="recordState === 'recording'">
@@ -212,6 +212,15 @@
             >
               {{ metricsEvalRunning ? '计算中…' : '重新计算指标与评价' }}
             </button>
+          </div>
+          <div v-if="showSubmitToDiscussion" class="mt-4 pt-4 border-t border-gray-100">
+            <p class="text-gray-500 text-sm mb-2">流水线已完成，可将结果写入讨论表（与浅层流水线一致）。</p>
+            <router-link
+              :to="'/pipeline/' + taskId"
+              class="inline-flex items-center gap-1 px-5 py-2.5 rounded-xl font-medium text-white bg-primary-500 hover:bg-primary-600 transition"
+            >
+              去任务详情提交到讨论
+            </router-link>
           </div>
           <div class="mt-6 pt-6 border-t border-gray-100">
             <div class="flex flex-wrap gap-2 mb-3">
@@ -403,7 +412,33 @@ export default {
       const step4 = this.task.step_runs?.find(s => s.step_order === 4)
       const step3 = this.task.step_runs?.find(s => s.step_order === 3)
       return step3?.status === 'success' && step4?.status === 'skipped'
+    },
+    /** 允许开始录音：无任务或任务为草稿/失败，且已选参与人 */
+    canStartRecording() {
+      if (!this.task) return true
+      return this.task.status === 'draft' || this.task.status === 'failed'
+    },
+    /** 深层流水线已完成且未写入讨论时，显示「去任务详情提交到讨论」 */
+    showSubmitToDiscussion() {
+      return this.taskId && this.task && this.task.status === 'completed' && !this.task.discussion_id
     }
+  },
+  watch: {
+    '$route.params.id'(id) {
+      this.taskId = id || null
+      if (this.taskId) this.loadTask()
+      else this.task = null
+    }
+  },
+  beforeRouteLeave(to, from, next) {
+    if (this.recordState === 'recording' || this.recordState === 'paused') {
+      if (!window.confirm('正在录音或已暂停，离开后未提交的录音将丢失，任务会保留，可稍后回到该任务继续。是否离开？')) {
+        next(false)
+        return
+      }
+      this._teardownRecording()
+    }
+    next()
   },
   mounted() {
     this.taskId = this.$route.params.id || null
@@ -499,27 +534,44 @@ export default {
       const arr = this.samplesForBlob.length ? this.samplesForBlob : this.samples
       ctx.fillStyle = '#0f172a'
       ctx.fillRect(0, 0, w, h)
-      if (arr.length < 2) {
-        this.waveformAnimationId = requestAnimationFrame(() => this._drawWaveform())
-        return
-      }
-      const step = Math.max(1, Math.floor(arr.length / w))
       const mid = h / 2
-      let max = 0.01
-      for (let i = 0; i < arr.length; i++) max = Math.max(max, Math.abs(arr[i]))
-      ctx.fillStyle = '#38bdf8'
-      ctx.beginPath()
-      ctx.moveTo(0, mid)
-      for (let x = 0; x < w; x++) {
-        const i = Math.min(Math.floor(x * (arr.length / w)), arr.length - 1)
-        const v = (arr[i] || 0) / max
-        const y = mid - v * (mid - 4)
-        if (x === 0) ctx.lineTo(x, y)
-        else ctx.lineTo(x, y)
+      const amp = mid - 6
+      if (arr.length >= 2) {
+        let max = 0.001
+        for (let i = 0; i < arr.length; i++) max = Math.max(max, Math.abs(arr[i]))
+        const scale = Math.max(max, 0.05)
+        ctx.fillStyle = 'rgba(56, 189, 248, 0.7)'
+        ctx.beginPath()
+        ctx.moveTo(0, mid)
+        for (let x = 0; x < w; x++) {
+          const i = Math.min(Math.floor((x / w) * arr.length), arr.length - 1)
+          const v = (arr[i] || 0) / scale
+          const y = mid - v * amp
+          ctx.lineTo(x, y)
+        }
+        ctx.lineTo(w, mid)
+        for (let x = w - 1; x >= 0; x--) {
+          const i = Math.min(Math.floor((x / w) * arr.length), arr.length - 1)
+          const v = (arr[i] || 0) / scale
+          const y = mid + v * amp
+          ctx.lineTo(x, y)
+        }
+        ctx.closePath()
+        ctx.fill()
+        ctx.strokeStyle = 'rgba(56, 189, 248, 0.9)'
+        ctx.lineWidth = 1
+        ctx.beginPath()
+        ctx.moveTo(0, mid)
+        for (let x = 0; x < w; x++) {
+          const i = Math.min(Math.floor((x / w) * arr.length), arr.length - 1)
+          const v = (arr[i] || 0) / scale
+          ctx.lineTo(x, mid - v * amp)
+        }
+        ctx.stroke()
+      } else {
+        ctx.fillStyle = 'rgba(56, 189, 248, 0.2)'
+        ctx.fillRect(0, mid - 2, w, 4)
       }
-      ctx.lineTo(w, mid)
-      ctx.closePath()
-      ctx.fill()
       this.waveformAnimationId = requestAnimationFrame(() => this._drawWaveform())
     },
     addLiveUtterance(u, chunkSecs) {
@@ -613,8 +665,10 @@ export default {
             this.wsConnecting = false
             this.recordState = 'recording'
             showMessage('已连接，开始录音', 'info')
-            this._stopWaveformDraw()
-            this._drawWaveform()
+            this.$nextTick(() => {
+              this._stopWaveformDraw()
+              this._drawWaveform()
+            })
             const chunkSecs = this.chunkSeconds
             this.liveInterval = setInterval(() => {
               if (!this.ws || this.ws.readyState !== WebSocket.OPEN) return

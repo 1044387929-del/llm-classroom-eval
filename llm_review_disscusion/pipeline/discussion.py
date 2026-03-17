@@ -1,5 +1,6 @@
 """
 流水线完成后，用户点击「确认」再将结果写入正式讨论表。
+浅层、深层共用：仅依赖步骤 3（标注）、4（指标）、5（评价）结果与任务上的讨论 ID、科目、参与人等；
 必填项校验通过后，在事务内创建 Discussion、Participant、Utterance，并清理相关缓存。
 """
 from decimal import Decimal

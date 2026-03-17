@@ -370,7 +370,13 @@ class PipelineTaskDetailUpdateView(APIView):
 
 
 class PipelineTaskStartView(APIView):
-    """POST 开始执行流水线。"""
+    """
+    POST 开始执行流水线。
+    浅层：草稿须已上传音频、选好参与人，然后开始跑 1～5 步。
+    深层：前端在录音页终止后会先 PATCH 本任务（上传音频、student_ids 等），再 POST 本接口并传
+    labeled_utterances；此时仅跑指标与评价（步骤 4、5），步骤 1/2/3 由 apply_deep_live_labels 写入选好的标注。
+    草稿状态下深层也要求 task.audio 已存在（由前端在 POST 前一次 PATCH 上传）。
+    """
     permission_classes = [IsAuthenticated]
 
     def post(self, request, task_id):
@@ -382,8 +388,12 @@ class PipelineTaskStartView(APIView):
             return Response({'error': '仅草稿/待执行/执行中/失败时可开始或续跑'}, status=status.HTTP_400_BAD_REQUEST)
         if task.status == 'draft':
             if not task.audio:
-                return Response({'error': '请先上传音频文件'}, status=status.HTTP_400_BAD_REQUEST)
+                return Response(
+                    {'error': '请先上传音频文件（深层流水线请在录音页终止后由系统自动上传）'},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
             student_ids = list(task.student_ids) if task.student_ids else []
+            # 参与人、声纹校验（浅层与深层一致）
             if not student_ids:
                 return Response({'error': '请选择至少一名参与人（学号）'}, status=status.HTTP_400_BAD_REQUEST)
             profiles_count = StudentVoiceProfile.objects.filter(student_id__in=student_ids).count()
@@ -440,7 +450,11 @@ class PipelineTaskStartView(APIView):
 
 
 class PipelineTaskConfirmDiscussionView(APIView):
-    """POST 确认并将流水线结果写入正式讨论表。"""
+    """
+    POST 确认并将流水线结果写入正式讨论表。
+    浅层、深层共用：要求任务已完成、步骤 3/4/5 均为 success，且任务已填讨论 ID（reserved_discussion_id）、
+    讨论时间、科目、参与人等；在事务内创建 Discussion / Participant / Utterance。
+    """
     permission_classes = [IsAuthenticated]
 
     def post(self, request, task_id):

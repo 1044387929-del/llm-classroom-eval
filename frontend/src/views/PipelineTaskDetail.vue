@@ -17,7 +17,8 @@
     <template v-else-if="task">
       <!-- 草稿表单 -->
       <div v-show="task.status === 'draft'" class="space-y-6 card-base p-6">
-        <div>
+        <!-- 浅层：上传音频；深层：在录音页录制 -->
+        <div v-if="!task.is_deep_pipeline">
           <label class="block text-sm font-medium text-gray-700 mb-2">讨论音频</label>
           <div class="flex items-center gap-2">
             <input
@@ -30,6 +31,9 @@
             <span class="text-sm text-gray-500">{{ audioFileName || '未选择文件' }}</span>
           </div>
           <audio v-if="task.audio_url" :src="task.audio_url" controls class="mt-2 w-full max-w-md" />
+        </div>
+        <div v-else class="rounded-lg bg-teal-50 border border-teal-100 px-4 py-3 text-sm text-teal-800">
+          深层任务在「进入录音」后于录音页现场录制，无需在此上传音频。请先填写下方参数并保存，再点击「进入录音」。
         </div>
 
         <div>
@@ -82,14 +86,14 @@
           </select>
         </div>
 
-        <div>
+        <div v-if="!task.is_deep_pipeline">
           <label class="flex items-center gap-2 cursor-pointer">
             <input v-model="form.is_streaming" type="checkbox" />
             <span class="text-sm">流式执行（可实时查看每步结果，选定后不可更改）</span>
           </label>
         </div>
 
-        <div class="flex gap-3">
+        <div class="flex flex-wrap gap-3 items-center">
           <button
             type="button"
             class="px-4 py-2 rounded border hover:bg-gray-50"
@@ -98,14 +102,25 @@
           >
             {{ saving ? '保存中…' : '保存' }}
           </button>
-          <button
-            type="button"
-            class="btn-primary"
-            :disabled="saving"
-            @click="startPipeline"
-          >
-            开始执行
-          </button>
+          <template v-if="task.is_deep_pipeline">
+            <router-link
+              :to="'/pipeline/' + taskId + '/live'"
+              class="px-4 py-2 rounded font-medium text-white bg-accent-teal hover:bg-teal-600 transition"
+            >
+              进入录音
+            </router-link>
+            <span class="text-sm text-gray-500">保存参数后进入录音页进行边说边录。</span>
+          </template>
+          <template v-else>
+            <button
+              type="button"
+              class="btn-primary"
+              :disabled="saving"
+              @click="startPipeline"
+            >
+              开始执行
+            </button>
+          </template>
         </div>
       </div>
 
