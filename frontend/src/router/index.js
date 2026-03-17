@@ -4,19 +4,55 @@ import { createRouter, createWebHistory } from 'vue-router'
 import store from '../store'
 
 const routes = [
-  { path: '/', name: 'home', component: () => import('../views/HomeView.vue'), meta: { requireLogin: true } },
-  { path: '/login', name: 'Login', component: () => import('../views/Login.vue') },
-  {
-    path: '/discussions/student/mine',
-    name: 'StudentMine',
-    component: () => import('../views/discussions/DiscussionList.vue'),
-    meta: { requireLogin: true, apiBase: '/api/discussions/student/mine/', emptyMsg: '暂无参与的讨论。', forbiddenMsg: '仅学生可查看参与的讨论。' }
+
+  { 
+    // 首页
+    path: '/', 
+    name: 'home', 
+    // 首页组件
+    component: () => import('../views/HomeView.vue'), 
+    // 首页需要登录
+    meta: { requireLogin: true } 
+  },
+  { 
+    // 登录页
+    path: '/login', 
+    // 登录页名称
+    name: 'Login', 
+    // 登录页组件
+    component: () => import('../views/Login.vue') 
   },
   {
+    // 学生参与的讨论
+    path: '/discussions/student/mine',
+    // 学生参与的讨论名称
+    name: 'StudentMine',
+    // 学生参与的讨论组件
+    component: () => import('../views/discussions/DiscussionList.vue'),
+    meta: { 
+      // 需要登录
+      requireLogin: true, 
+      // 学生参与的讨论API
+      apiBase: '/api/discussions/student/mine/', 
+      // 学生参与的讨论空消息
+      emptyMsg: '暂无参与的讨论。', 
+      // 学生参与的讨论禁止消息
+      forbiddenMsg: '仅学生可查看参与的讨论。' 
+    }
+  },
+  {
+    // 学生参与的讨论详情
     path: '/discussions/student/mine/:id',
+    // 学生参与的讨论详情名称
     name: 'StudentDiscussionDetail',
+    // 学生参与的讨论详情组件
     component: () => import('../views/discussions/DiscussionDetail.vue'),
-    meta: { requireLogin: true, role: 'student' }
+    meta: { 
+      // 需要登录
+      requireLogin: true, 
+      // 学生参与的讨论详情角色
+      role: 'student' 
+    }
   },
   {
     path: '/discussions/teacher/mine',

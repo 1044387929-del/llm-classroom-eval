@@ -8,7 +8,7 @@ from rest_framework.response import Response
 from rest_framework import status
 
 from pipeline.models import PipelineTask, PipelineStepRun
-from pipeline.runner import start_pipeline_thread, start_metrics_eval_thread
+from pipeline.runner import start_pipeline_thread, start_metrics_eval_thread, start_deep_live_finish_thread
 from pipeline.serializers import (
     PipelineTaskSerializer,
     serialize_task_with_steps,
@@ -16,6 +16,7 @@ from pipeline.serializers import (
 )
 from school.models import Student, StudentVoiceProfile, ClassTeacher
 from discussions.models import Discussion
+from utils.media_helpers import build_avatar_cache, get_default_avatar_url
 
 logger = logging.getLogger(__name__)
 
@@ -97,11 +98,15 @@ class PipelineGroupMembersAPIView(APIView):
                 student_id__in=[g['student_id'] for g in group]
             ).values_list('student_id', flat=True)
         )
+        student_ids = [g['student_id'] for g in group]
+        avatar_cache = build_avatar_cache(request, student_ids) if student_ids else {}
+        default_avatar = get_default_avatar_url(request)
         members = [
             {
                 'student_id': g['student_id'],
                 'student_name': g['student_name'] or g['student_id'],
                 'has_voice': g['student_id'] in with_voice,
+                'avatar_url': avatar_cache.get(g['student_id']) or default_avatar,
             }
             for g in group
         ]
@@ -395,6 +400,24 @@ class PipelineTaskStartView(APIView):
                 task.is_deep_pipeline = str(raw).lower() in ('true', '1', 'yes')
                 uf.append('is_deep_pipeline')
             task.save(update_fields=uf)
+        # 深层流水线且带「实时标注结果」：只跑指标与评价，不再从音频重跑转写/精修/标注
+        labeled_utterances = (request.data or {}).get('labeled_utterances')
+        if (
+            getattr(task, 'is_deep_pipeline', False)
+            and isinstance(labeled_utterances, list)
+            and len(labeled_utterances) > 0
+        ):
+            started = start_deep_live_finish_thread(str(task.id), labeled_utterances)
+            task.refresh_from_db()
+            return Response(
+                {
+                    'id': str(task.id),
+                    'status': task.status,
+                    'message': '已提交实时标注结果，仅执行指标与评价。',
+                    'started': started,
+                },
+                status=status.HTTP_202_ACCEPTED,
+            )
         started = start_pipeline_thread(str(task.id))
         task.refresh_from_db()
         return Response(
