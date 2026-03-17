@@ -55,13 +55,15 @@
             <span class="flex items-center justify-center w-10 h-10 rounded-xl bg-teal-100 text-accent-teal font-bold text-lg">深</span>
             <h2 class="text-xl font-semibold text-gray-900">深层流水线</h2>
           </div>
-          <p class="text-gray-600 text-sm mb-4">边说边录，实时出转写、精修、标注，结束后可提交并跑指标与评价。适合现场讨论。</p>
-          <router-link
-            to="/pipeline/live"
-            class="block w-full px-4 py-3 rounded-xl font-medium text-center text-white bg-accent-teal hover:bg-teal-600 transition"
+          <p class="text-gray-600 text-sm mb-4">边说边录，实时出转写、精修、标注，结束后可提交并跑指标与评价。适合现场讨论。与浅层一样先创建任务再进入录音页。</p>
+          <button
+            type="button"
+            class="w-full px-4 py-3 rounded-xl font-medium text-white bg-accent-teal hover:bg-teal-600 disabled:opacity-50 transition"
+            :disabled="creatingDeep"
+            @click="createDeepTask"
           >
-            进入深层流水线
-          </router-link>
+            {{ creatingDeep ? '创建中…' : '新建深层任务' }}
+          </button>
         </div>
       </div>
 
@@ -99,6 +101,13 @@
             <td class="px-4 py-3 text-sm">{{ t.audio_filename || '—' }}</td>
             <td class="px-4 py-3">
               <router-link :to="'/pipeline/' + t.id" class="text-primary-600 hover:text-primary-700 mr-3">查看</router-link>
+              <router-link
+                v-if="t.is_deep_pipeline"
+                :to="'/pipeline/' + t.id + '/live'"
+                class="text-accent-teal hover:text-teal-700 mr-3"
+              >
+                {{ t.status === 'draft' ? '进入录音' : '查看录音页' }}
+              </router-link>
               <button
                 type="button"
                 class="text-red-600 hover:underline"
@@ -122,7 +131,7 @@ import showMessage from '@/utils/message'
 export default {
   name: 'PipelineList',
   data() {
-    return { userType: '', loading: true, error: '', list: [], creating: false }
+    return { userType: '', loading: true, error: '', list: [], creating: false, creatingDeep: false }
   },
   mounted() {
     this.fetchUserType()
@@ -188,6 +197,26 @@ export default {
           showMessage(err.response && err.response.data && err.response.data.error ? err.response.data.error : '创建失败')
         })
         .finally(() => { this.creating = false })
+    },
+    createDeepTask() {
+      if (this.creatingDeep) return
+      this.creatingDeep = true
+      axios
+        .post('/api/pipeline/tasks/', {})
+        .then(res => {
+          if (!res.data?.id) {
+            showMessage((res.data && res.data.error) || '创建失败')
+            return
+          }
+          return axios.patch('/api/pipeline/tasks/' + res.data.id + '/', { is_deep_pipeline: true })
+            .then(() => {
+              this.$router.push('/pipeline/' + res.data.id + '/live')
+            })
+        })
+        .catch(err => {
+          showMessage(err.response?.data?.error ? err.response.data.error : '创建失败')
+        })
+        .finally(() => { this.creatingDeep = false })
     },
     deleteTask(id) {
       if (!confirm('确定要删除这条流水线任务吗？删除后无法恢复。')) return

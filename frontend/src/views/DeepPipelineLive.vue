@@ -1,8 +1,8 @@
 <template>
   <div class="min-h-screen bg-gradient-to-br from-slate-50 via-white to-primary-50/30">
     <div class="max-w-6xl mx-auto px-6 py-10">
-      <router-link to="/pipeline" class="inline-flex items-center gap-1 text-primary-600 hover:text-primary-700 text-sm font-medium mb-6">
-        <span>←</span> 返回流水线列表
+      <router-link :to="taskId ? '/pipeline/' + taskId : '/pipeline'" class="inline-flex items-center gap-1 text-primary-600 hover:text-primary-700 text-sm font-medium mb-6">
+        <span>←</span> {{ taskId ? '返回任务' : '返回流水线列表' }}
       </router-link>
 
       <header class="mb-10">
@@ -69,17 +69,22 @@
               <button type="button" class="px-5 py-2.5 rounded-xl font-medium text-white bg-accent-teal hover:bg-teal-600" @click="resumeLiveRecording">继续录音</button>
               <button type="button" class="px-5 py-2.5 rounded-xl font-medium text-white bg-red-500 hover:bg-red-600" @click="terminateRecording">终止</button>
             </template>
+            <template v-else-if="recordState === 'draining'">
+              <span class="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-blue-50 text-blue-700">
+                <span class="w-3 h-3 rounded-full bg-blue-500 animate-pulse" /> 正在转写剩余音频…
+              </span>
+            </template>
             <template v-else-if="recordState === 'terminated' && !taskId">
               <span class="text-gray-600">{{ uploading ? '录音已终止，正在上传并执行流水线…' : (recordedBlob ? '录音已终止' : '录音已终止（无有效录音）') }}</span>
             </template>
             <span v-if="recordState === 'idle' && !selectedStudentIds.length" class="text-amber-600 text-sm">请先勾选至少一名已上传声纹的参与人。</span>
           </div>
 
-          <!-- 录音时：波形 + 时间轨道 -->
-          <div v-if="isRecordingOrPaused" class="mb-4 rounded-xl bg-slate-800 p-4">
+          <!-- 录音时：音波轨道 + 时长 -->
+          <div v-if="isRecordingOrPaused || recordState === 'draining'" class="mb-4 rounded-xl bg-slate-800 p-4">
             <div class="flex items-center justify-between text-slate-300 text-sm mb-2">
               <span>时长 {{ recordingDurationText }}</span>
-              <span>{{ recordState === 'paused' ? '已暂停' : '录音中' }}</span>
+              <span>{{ recordState === 'paused' ? '已暂停' : recordState === 'draining' ? '正在转写剩余…' : '录音中' }}</span>
             </div>
             <div class="relative h-20 w-full rounded-lg bg-slate-900 overflow-hidden">
               <canvas
@@ -320,7 +325,7 @@ export default {
       members: [],
       membersLoading: false,
       selectedStudentIds: [],
-      recordState: 'idle', // 'idle' | 'recording' | 'paused' | 'terminated'
+      recordState: 'idle', // 'idle' | 'recording' | 'paused' | 'draining' | 'terminated'
       wsConnecting: false,
       ws: null,
       stream: null,
@@ -328,6 +333,7 @@ export default {
       source: null,
       processor: null,
       samples: [],
+      samplesForBlob: [], // 全程累积，用于最终 WAV 与波形绘制
       chunkIndex: 0,
       totalOffset: 0,
       liveInterval: null,
@@ -344,12 +350,39 @@ export default {
       error: '',
       chunkSeconds: 5,
       chunkSecondsLocked: false,
-      autoRunMetricsEvalDone: false
+      autoRunMetricsEvalDone: false,
+      recordingStartTime: null, // 本次开始录音的时间戳（毫秒）
+      recordingPausedAt: null,   // 暂停时的已录时长（秒），用于显示
+      waveformWidth: 800,
+      waveformAnimationId: null
     }
   },
   computed: {
     isRecordingOrPaused() {
       return this.recordState === 'recording' || this.recordState === 'paused'
+    },
+    /** 当前已录时长（秒），录音中实时增加，暂停时固定为 recordingPausedAt，draining 时用 samplesForBlob 推算 */
+    recordingDurationSec() {
+      if (this.recordState === 'paused' && this.recordingPausedAt != null) return this.recordingPausedAt
+      if (this.recordState === 'draining' || this.recordState === 'terminated') {
+        return this.samplesForBlob.length / SAMPLE_RATE
+      }
+      if (this.recordingStartTime == null) return 0
+      return (Date.now() - this.recordingStartTime) / 1000
+    },
+    recordingDurationText() {
+      const s = Math.floor(this.recordingDurationSec)
+      const m = Math.floor(s / 60)
+      const sec = s % 60
+      return `${m}:${String(sec).padStart(2, '0')}`
+    },
+    timeTicks() {
+      const total = Math.ceil(this.recordingDurationSec) || 1
+      const step = total <= 10 ? 1 : total <= 60 ? 5 : 15
+      const ticks = []
+      for (let t = 0; t <= total; t += step) ticks.push(t)
+      if (ticks[ticks.length - 1] !== total) ticks.push(total)
+      return ticks
     },
     pipelineSteps() {
       const runs = this.task?.step_runs || []
@@ -373,9 +406,14 @@ export default {
     }
   },
   mounted() {
+    this.taskId = this.$route.params.id || null
     this.fetchUserType()
+    if (this.taskId) this.loadTask()
+    window.addEventListener('beforeunload', this._onBeforeUnload)
   },
   beforeUnmount() {
+    window.removeEventListener('beforeunload', this._onBeforeUnload)
+    this._stopWaveformDraw()
     this._teardownRecording()
     if (this.pollTimer) clearInterval(this.pollTimer)
   },
@@ -434,6 +472,56 @@ export default {
         this.members = (res.data?.members) || []
       }).catch(() => {}).finally(() => { this.membersLoading = false })
     },
+    loadTask() {
+      if (!this.taskId) return
+      axios.get('/api/pipeline/tasks/' + this.taskId + '/').then(res => {
+        this.task = res.data
+      }).catch(() => {})
+    },
+    _onBeforeUnload(e) {
+      if (this.recordState === 'recording' || this.recordState === 'paused') {
+        e.preventDefault()
+        e.returnValue = '正在录音或已暂停，离开后未提交的录音将丢失，任务会保留。是否离开？'
+      }
+    },
+    _stopWaveformDraw() {
+      if (this.waveformAnimationId != null) {
+        cancelAnimationFrame(this.waveformAnimationId)
+        this.waveformAnimationId = null
+      }
+    },
+    _drawWaveform() {
+      const canvas = this.$refs.waveformCanvas
+      if (!canvas || (!this.isRecordingOrPaused && this.recordState !== 'draining')) return
+      const ctx = canvas.getContext('2d')
+      const w = this.waveformWidth
+      const h = 80
+      const arr = this.samplesForBlob.length ? this.samplesForBlob : this.samples
+      ctx.fillStyle = '#0f172a'
+      ctx.fillRect(0, 0, w, h)
+      if (arr.length < 2) {
+        this.waveformAnimationId = requestAnimationFrame(() => this._drawWaveform())
+        return
+      }
+      const step = Math.max(1, Math.floor(arr.length / w))
+      const mid = h / 2
+      let max = 0.01
+      for (let i = 0; i < arr.length; i++) max = Math.max(max, Math.abs(arr[i]))
+      ctx.fillStyle = '#38bdf8'
+      ctx.beginPath()
+      ctx.moveTo(0, mid)
+      for (let x = 0; x < w; x++) {
+        const i = Math.min(Math.floor(x * (arr.length / w)), arr.length - 1)
+        const v = (arr[i] || 0) / max
+        const y = mid - v * (mid - 4)
+        if (x === 0) ctx.lineTo(x, y)
+        else ctx.lineTo(x, y)
+      }
+      ctx.lineTo(w, mid)
+      ctx.closePath()
+      ctx.fill()
+      this.waveformAnimationId = requestAnimationFrame(() => this._drawWaveform())
+    },
     addLiveUtterance(u, chunkSecs) {
       const t0 = u.start ?? 0
       const t1 = u.end ?? chunkSecs
@@ -486,8 +574,10 @@ export default {
         return
       }
       this.chunkSecondsLocked = true
-
+      this.recordingStartTime = Date.now()
+      this.recordingPausedAt = null
       this.samples = []
+      this.samplesForBlob = []
       this.chunkIndex = 0
       this.totalOffset = 0
       this.liveTranscripts = []
@@ -499,7 +589,10 @@ export default {
       this.processor = this.audioCtx.createScriptProcessor(4096, 1, 1)
       this.processor.onaudioprocess = (e) => {
         const input = e.inputBuffer.getChannelData(0)
-        for (let i = 0; i < input.length; i++) this.samples.push(input[i])
+        for (let i = 0; i < input.length; i++) {
+          this.samples.push(input[i])
+          this.samplesForBlob.push(input[i])
+        }
       }
       this.source.connect(this.processor)
       this.processor.connect(this.audioCtx.destination)
@@ -520,6 +613,8 @@ export default {
             this.wsConnecting = false
             this.recordState = 'recording'
             showMessage('已连接，开始录音', 'info')
+            this._stopWaveformDraw()
+            this._drawWaveform()
             const chunkSecs = this.chunkSeconds
             this.liveInterval = setInterval(() => {
               if (!this.ws || this.ws.readyState !== WebSocket.OPEN) return
@@ -544,7 +639,8 @@ export default {
               : (msg.text ? [{ speaker: 'unknown', start: 0, end: chunkSecs, text: msg.text }] : [])
             if (utterances.length) {
               utterances.forEach(u => this.addLiveUtterance(u, chunkSecs))
-              // 精修：用当前已累积的整段转写请求一次精修，用返回结果整体替换展示，避免重复追加导致语义重叠
+              // 精修+标注：用「当前已累积的整段转写」请求一次，返回的是整段的精修/标注结果。
+              // 必须用整体替换（liveRefined = ref），不能 push 追加，否则同一段话会被多次精修并重复展示，造成语义重叠。
               const payload = this.liveTranscripts.map(u => ({
                 speaker: u.speaker ?? '',
                 text: u.text ?? '',
@@ -583,10 +679,15 @@ export default {
         clearInterval(this.liveInterval)
         this.liveInterval = null
       }
+      this.recordingPausedAt = this.recordingDurationSec
       this.recordState = 'paused'
       showMessage('已暂停', 'info')
     },
     resumeLiveRecording() {
+      if (this.recordingPausedAt != null) {
+        this.recordingStartTime = Date.now() - this.recordingPausedAt * 1000
+        this.recordingPausedAt = null
+      }
       this.recordState = 'recording'
       const chunkSecs = this.chunkSeconds
       this.liveInterval = setInterval(() => {
@@ -604,13 +705,32 @@ export default {
       }, 500)
       showMessage('已继续录音', 'info')
     },
-    terminateRecording() {
+    async terminateRecording() {
+      if (this.recordState === 'draining') return
+      if (this.liveInterval) {
+        clearInterval(this.liveInterval)
+        this.liveInterval = null
+      }
+      if (this.ws && this.ws.readyState === WebSocket.OPEN && this.samples.length > 0) {
+        this.recordState = 'draining'
+        const chunkSecs = this.chunkSeconds
+        const need = SAMPLE_RATE * chunkSecs
+        while (this.samples.length >= need) {
+          const chunk = this.samples.splice(0, need)
+          const b64 = await blobToBase64(encodeWav(chunk, SAMPLE_RATE))
+          if (b64 && b64.length > 100 && this.ws && this.ws.readyState === WebSocket.OPEN) {
+            this.chunkIndex += 1
+            this.ws.send(JSON.stringify({ type: 'audio', data: b64, chunk_index: this.chunkIndex }))
+          }
+        }
+      }
       this._teardownRecording()
       if (this.recordedBlob && this.selectedStudentIds.length) {
         this.submitRecordedAndRunPipeline()
       }
     },
     _teardownRecording() {
+      this._stopWaveformDraw()
       if (this.liveInterval) {
         clearInterval(this.liveInterval)
         this.liveInterval = null
@@ -638,8 +758,8 @@ export default {
       this.ws = null
       this.recordState = 'terminated'
       this.wsConnecting = false
-      if (this.samples.length > 0) {
-        this.recordedBlob = encodeWav(this.samples, SAMPLE_RATE)
+      if (this.samplesForBlob.length > 0) {
+        this.recordedBlob = encodeWav(this.samplesForBlob, SAMPLE_RATE)
       }
     },
     async submitRecordedAndRunPipeline() {
@@ -647,11 +767,15 @@ export default {
       this.uploading = true
       this.error = ''
       try {
-        const createRes = await axios.post('/api/pipeline/tasks/', {})
-        const task = createRes.data
-        if (!task?.id) {
-          showMessage('创建任务失败')
-          return
+        let targetId = this.taskId
+        if (!targetId) {
+          const createRes = await axios.post('/api/pipeline/tasks/', {})
+          const task = createRes.data
+          if (!task?.id) {
+            showMessage('创建任务失败')
+            return
+          }
+          targetId = task.id
         }
         const fd = new FormData()
         fd.append('audio', this.recordedBlob, 'recording.wav')
@@ -659,7 +783,7 @@ export default {
         fd.append('student_ids', JSON.stringify(this.selectedStudentIds))
         fd.append('is_deep_pipeline', 'true')
         fd.append('language', 'zh')
-        await axios.patch('/api/pipeline/tasks/' + task.id + '/', fd)
+        await axios.patch('/api/pipeline/tasks/' + targetId + '/', fd)
         const startPayload = { is_deep_pipeline: true }
         if (this.liveLabels && this.liveLabels.length > 0) {
           startPayload.labeled_utterances = this.liveLabels.map(u => ({
@@ -671,8 +795,8 @@ export default {
             reason: u.reason
           }))
         }
-        await axios.post('/api/pipeline/tasks/' + task.id + '/start/', startPayload)
-        this.taskId = task.id
+        await axios.post('/api/pipeline/tasks/' + targetId + '/start/', startPayload)
+        this.taskId = targetId
         showMessage(this.liveLabels?.length ? '已提交标注结果，正在计算指标与评价…' : '已提交，流水线执行中', 'info')
         this.pollTask()
       } catch (err) {

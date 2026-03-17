@@ -225,28 +225,28 @@ LOGGING = {
 }
 
 # 声纹/转录服务（pyannote FastAPI）地址，用于学生上传音频提取 embedding
-TRANSCRIPTION_SERVICE_URL = os.environ.get('TRANSCRIPTION_SERVICE_URL', 'http://127.0.0.1:8001')
+TRANSCRIPTION_SERVICE_URL = 'http://127.0.0.1:8001'
 # 深层流水线：WebSocket 实时转录时每块时长（秒）、是否在 WS 侧边录边精修
-DEEP_PIPELINE_CHUNK_SECONDS = float(os.environ.get('DEEP_PIPELINE_CHUNK_SECONDS', '10'))
-DEEP_PIPELINE_REFINE_ON_WS = os.environ.get('DEEP_PIPELINE_REFINE_ON_WS', 'false').lower() in ('true', '1', 'yes')
+DEEP_PIPELINE_CHUNK_SECONDS = 10
+DEEP_PIPELINE_REFINE_ON_WS = False
 
 # 精修前「按句合并」是否用 LLM：向前/向后看、合并碎片、适当改写（否则仅用句末标点规则合并）
-SENTENCE_MERGE_LLM_ENABLED = os.environ.get('SENTENCE_MERGE_LLM_ENABLED', 'false').lower() in ('true', '1', 'yes')
+SENTENCE_MERGE_LLM_ENABLED = False
 # OpenAI 兼容接口：API Key 与 Base URL（可填 OPENAI_API_KEY / OPENAI_BASE_URL 或本组）
 # API Key
-SENTENCE_MERGE_LLM_API_KEY = os.environ.get('SENTENCE_MERGE_LLM_API_KEY', '') or os.environ.get('OPENAI_API_KEY', '')
-# Base URL
-SENTENCE_MERGE_LLM_BASE_URL = os.environ.get('SENTENCE_MERGE_LLM_BASE_URL', '') or os.environ.get('OPENAI_BASE_URL', 'https://api.openai.com/v1')
-# 模型
-SENTENCE_MERGE_LLM_MODEL = os.environ.get('SENTENCE_MERGE_LLM_MODEL', 'gpt-4o-mini')
+SENTENCE_MERGE_LLM_API_KEY = os.getenv('DASHSCOPE_API_KEY', '')
+# 用于句子合并的LLM的Base URL
+SENTENCE_MERGE_LLM_BASE_URL = r'https://dashscope.aliyuncs.com/compatible-mode/v1'
+# 用于句子合并的LLM的模型
+SENTENCE_MERGE_LLM_MODEL = 'qwen-plus'
 # 超时时间
-SENTENCE_MERGE_LLM_TIMEOUT = int(os.environ.get('SENTENCE_MERGE_LLM_TIMEOUT', '30'))
+SENTENCE_MERGE_LLM_TIMEOUT = 30
 
 # 浅层精修：按窗口遍历，避免整段一次输入（内存与模型遗忘）
-PIPELINE_REFINE_WINDOW_SIZE = int(os.environ.get('PIPELINE_REFINE_WINDOW_SIZE', '20'))  # 每窗最多多少条（合并后的句子）
-PIPELINE_REFINE_WINDOW_OVERLAP = int(os.environ.get('PIPELINE_REFINE_WINDOW_OVERLAP', '0'))  # 窗间重叠条数，作上下文
+PIPELINE_REFINE_WINDOW_SIZE = 20  # 每窗最多多少条（合并后的句子）
+PIPELINE_REFINE_WINDOW_OVERLAP = 0  # 窗间重叠条数，作上下文
 
 # 精修后联网纠错：大模型尝试联网搜索，对突兀/疑似错误表述猜测与纠正（深层、浅层均可开）
-REFINE_WEB_SEARCH_ENABLED = os.environ.get('REFINE_WEB_SEARCH_ENABLED', 'false').lower() in ('true', '1', 'yes')
-REFINE_WEB_SEARCH_MAX_QUERIES = int(os.environ.get('REFINE_WEB_SEARCH_MAX_QUERIES', '5'))  # 最多发起几次搜索
-REFINE_WEB_SEARCH_TIMEOUT = int(os.environ.get('REFINE_WEB_SEARCH_TIMEOUT', '5'))  # 单次搜索超时（秒）
+REFINE_WEB_SEARCH_ENABLED = False
+REFINE_WEB_SEARCH_MAX_QUERIES = 5  # 最多发起几次搜索
+REFINE_WEB_SEARCH_TIMEOUT = 10  # 单次搜索超时（秒）

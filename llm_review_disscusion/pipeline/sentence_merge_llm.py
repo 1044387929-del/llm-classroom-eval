@@ -1,8 +1,12 @@
 # -*- coding: utf-8 -*-
 """
-用 LLM 对「按时间块切碎」的转写片段做合并与改写：
-向前看、向后看，合并成语义完整的句子，并做合适的猜测与顺滑改写。
-提示词由 LangChain 的 ChatPromptTemplate 管理；未配置或调用失败时由调用方回退到规则合并。
+精修前的「碎片合并」可选方案：用 LLM 把按时间块切碎的转写合并成语义完整的句子，并可轻度改写。
+
+使用方式：由 pipeline.runner._merge_for_refine 调用；若本模块未配置 LLM 或调用失败，
+runner 会回退到按句末标点（。？！等）的规则合并 _merge_utterances_to_sentences，保证精修前
+始终有一层合并，避免把半句话直接交给精修接口。
+
+提示词由 LangChain ChatPromptTemplate 管理，便于修改与版本化；输出要求「一句一义、句与句无交集」。
 """
 import json
 import logging
@@ -107,10 +111,12 @@ def _get_llm():
 
 def merge_fragments_with_llm(utterances: list) -> list | None:
     """
-    用 LLM 将按时间块切碎的 utterances 合并成语义完整的句子，并可做适当改写。
-    提示词由 LangChain ChatPromptTemplate 管理；调用 ChatOpenAI 后解析 JSON。
-    成功返回 list[dict]，每项含 speaker、text、start、end；
-    失败或未配置返回 None，由调用方回退到规则合并。
+    用 LLM 将按时间块切碎的 utterances 合并成语义完整的句子，并可做适当顺滑改写。
+
+    输入：list[dict]，每项含 speaker、text、start、end（转写碎片）。
+    输出：成功时 list[dict]，每项含 speaker、text、start、end（合并后的句子）；失败或未配置返回 None。
+    时间处理：LLM 只返回 speaker/text，这里在原文时间范围 [first_start, last_end] 内按句数均分，
+    精修阶段会再次按比例分配，此处仅保证每条有合法 start/end 即可。
     """
     if not utterances or not _is_llm_configured():
         return None
@@ -130,7 +136,7 @@ def merge_fragments_with_llm(utterances: list) -> list | None:
         if not isinstance(parsed, list) or len(parsed) == 0:
             logger.warning("LLM 合并句子：解析结果非非空数组 content=%s", content[:200])
             return None
-        # 规范为 list[dict]，每项至少 speaker、text；时间用原文首尾覆盖范围，精修不依赖精确时间
+        # 规范为 list[dict]，补全 speaker/text，并在原文时间范围内均分 start/end
         result = []
         first_start = utterances[0].get("start") if utterances and isinstance(utterances[0], dict) else 0
         last_end = utterances[-1].get("end") if utterances and isinstance(utterances[-1], dict) else 0
@@ -142,7 +148,7 @@ def merge_fragments_with_llm(utterances: list) -> list | None:
             text = str(item.get("text") or "").strip()
             if not text:
                 continue
-            # 按合并后句子的顺序，在 [first_start, last_end] 间均分时间区间
+            # 在 [first_start, last_end] 内均分，供精修阶段使用；精修后会再次按比例重算
             if n > 1 and last_end is not None and first_start is not None:
                 seg = (last_end - first_start) / n
                 start = first_start + i * seg

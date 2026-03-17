@@ -163,7 +163,15 @@ class PipelineLiveWsConfigAPIView(APIView):
 
 
 class PipelineLiveRefineLabelAPIView(APIView):
-    """POST 接收本段实时转写的 utterances，返回精修+标注结果，供前端边说边展示。"""
+    """
+    深度流水线实时精修+标注：POST 接收「当前已累积的整段转写」utterances，返回精修与标注结果。
+
+    请求体：utterances（必填，list）、student_ids（可选，用于 allowed_speakers）。
+    后端会先做碎片合并（LLM 或句末标点），再调用精修接口、分配时间戳、可选联网纠错、再标注。
+    返回：{ refined: [...], labeled: [...] }，每条含 text、speaker、start、end；labeled 还含 label、reason。
+
+    前端应将返回的 refined/labeled 整体替换展示，不要追加，否则会出现同一段话重复、语义重叠。
+    """
     permission_classes = [IsAuthenticated]
 
     def post(self, request):

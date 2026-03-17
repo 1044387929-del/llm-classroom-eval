@@ -109,6 +109,12 @@ const routes = [
     meta: { requireLogin: true }
   },
   {
+    path: '/pipeline/:id/live',
+    name: 'DeepPipelineLiveTask',
+    component: () => import('../views/DeepPipelineLive.vue'),
+    meta: { requireLogin: true }
+  },
+  {
     path: '/pipeline/:id',
     name: 'PipelineTaskDetail',
     component: () => import('../views/PipelineTaskDetail.vue'),

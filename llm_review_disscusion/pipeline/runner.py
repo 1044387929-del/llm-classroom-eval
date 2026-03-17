@@ -2,6 +2,15 @@
 流水线异步执行器：在后台线程中顺序执行 转录→精修→标注→指标→评价，
 每步完成后立即写库，支持断点续跑。用户关浏览器/退出登录不影响执行。
 每步成功后将 output 同步到中间表（utterances / metrics / eval），便于查询与索引。
+
+工作流程概览：
+- 浅层流水线：用户上传音频并点击开始 → start_pipeline_thread(task_id) 启动后台线程
+  → run_pipeline 顺序执行步骤 1～5，每步读取上一步 output，调用外部接口，结果写入
+  PipelineStepRun.output 并同步到 PipelineStepRunUtterance / Metrics / Eval 等规范表。
+- 深层流水线：用户在前端实时录音，转写/精修/标注通过 WebSocket + POST /live-refine-label
+  在浏览器侧「边说边出」；run_pipeline 只跑步骤 1～3（转录可离线重放音频）。录音结束后
+  前端调用接口传入 labeled_utterances → apply_deep_live_labels_and_run_metrics_eval 将
+  标注结果写入步骤 3，再 start_metrics_eval_thread 仅跑步骤 4、5（指标与评价）。
 """
 import json
 import logging
@@ -33,10 +42,10 @@ from pipeline.models import (
 from pipeline.serializers import get_step_run_output
 from pipeline.deep_runner import run_live_transcribe
 from school.models import Student, StudentVoiceProfile
+from typing import BinaryIO, List, Dict, Any, Final, Optional, Tuple, Union, Set
 
-
-def _parse_sse_line(line: bytes | str) -> dict | None:
-    # 解析SSE行，返回JSON对象或None
+def _parse_sse_line(line: Union[bytes, str]) -> Optional[Dict[str, Any]]:
+    """解析 SSE（Server-Sent Events）单行：data: {...} → 返回 JSON 对象，否则 None。用于转录/精修/标注的流式响应。"""
     if not line:
         return None
     s: str = line.decode("utf-8").strip() if isinstance(line, bytes) else line.strip()
@@ -48,7 +57,12 @@ def _parse_sse_line(line: bytes | str) -> dict | None:
         return None
 
 
-def _merge_chunks_to_output(chunks):
+def _merge_chunks_to_output(chunks: List[Dict[str, Any]]) -> Dict[str, Any]:
+    """
+    将流式步骤的多个 Chunk（PipelineStepRunChunk.payload）合并成一份 output。
+    若有 utterances 列表则全部拼到 merged["utterances"]；其余 key 以最后一块为准。
+    用于前端/API 查询某步「完整输出」时，从 chunks 还原为与非流式一致的 output 结构。
+    """
     merged = {}
     utterances_acc = []
     for p in chunks:
@@ -66,32 +80,40 @@ def _merge_chunks_to_output(chunks):
 
 logger = logging.getLogger(__name__)
 
+# 当前正在执行的任务：task_id -> Thread，用于避免同一任务被重复启动
 _running_tasks = {}
 _running_tasks_lock = threading.Lock()
 
 
-def _base_url():
-    # 获取转录服务URL，去掉末尾的斜杠
+def _base_url() -> str:
+    """转录服务根 URL（无末尾斜杠），转录/精修/标注/指标/评价接口均在其下。"""
     return (getattr(settings, "TRANSCRIPTION_SERVICE_URL", None) or "").rstrip("/")
 
 
 def _ensure_step_runs(task: PipelineTask) -> None:
-    # 确保任务有5个步骤的运行记录
+    """
+    确保该任务存在 5 条步骤运行记录（step_order=1～5），缺则创建、状态 pending。
+    在 run_pipeline 开头调用，保证后续按 step_order 循环时每条步骤都有对应 StepRun。
+    """
     existing = {s.step_order: s for s in task.step_runs.all()}
     for order in (1, 2, 3, 4, 5):
         if order not in existing:
-            PipelineStepRun.objects.create(task=task, step_order=order, status="pending")  # 创建步骤运行记录
-    task.refresh_from_db()  # 刷新任务对象，确保获取最新的状态
+            PipelineStepRun.objects.create(task=task, step_order=order, status="pending")
+    task.refresh_from_db()
 
 
-def _get_speakers_for_task(task) -> list[dict]:
-    # 获取任务的学生列表，返回学生ID、姓名和embedding
+def _get_speakers_for_task(task: PipelineTask) -> List[Dict[str, Any]]:
+    """
+    根据 task.student_ids 查询声纹表，返回参与人列表（student_id、name、embedding）。
+    用于转录步骤的说话人识别与精修步骤的 allowed_speakers；若某学号无声纹会由调用方校验并报错。
+    """
     student_ids: list[str] = list(task.student_ids) if task.student_ids else []
     if not student_ids:
         return []
     profiles = list(
         StudentVoiceProfile.objects.filter(student_id__in=student_ids).select_related("student")
     )
+    # 返回学生列表，每个学生包含ID、姓名和embedding
     return [
         {
             "student_id": p.student_id,
@@ -101,35 +123,57 @@ def _get_speakers_for_task(task) -> list[dict]:
         for p in profiles
     ]
 
-
-def _run_step_transcribe(task, step_run, base_url):
+# -------------------------------------------------------------------------------------------------
+# 转录步骤，浅层与深层
+# -------------------------------------------------------------------------------------------------
+def _run_step_transcribe(task: PipelineTask, step_run: PipelineStepRun, base_url: str) -> Dict[str, Any]:
+    """
+    浅层流水线转录步骤：对音频文件调用转录接口，返回 utterances。
+    @param task: PipelineTask 任务对象
+    @param step_run: PipelineStepRun 步骤运行对象
+    @param base_url: 转录服务URL
+    @return: 包含 utterances 的 dict
+    """
     # 运行转录步骤
     if not task.audio:
         raise ValueError("任务无音频文件")
-    speakers = _get_speakers_for_task(task)
+    # 获取学生列表和声纹
+    speakers: List[Dict[str, Any]] = _get_speakers_for_task(task)
     # 检查学生列表和声纹是否匹配
     if len(speakers) != len(task.student_ids or []):
-        missing = set(task.student_ids or []) - {s["student_id"] for s in speakers}
+        missing: Set[str] = set(task.student_ids or []) - {s["student_id"] for s in speakers}
         raise ValueError(f"以下学号无声纹，请先上传声纹：{', '.join(sorted(missing))}")
 
-    data = [("language", task.language or "zh")]
+    # 初始化请求数据，包括语言、学生ID、姓名、embedding
+    data: List[Tuple[str, str]] = [("language", task.language or "zh")]
+    # 遍历学生列表，添加学生ID、姓名、embedding
     for s in speakers:
         data.append(("student_id", s["student_id"]))
         data.append(("name", s["name"]))
         data.append(("embedding", json.dumps(s["embedding"], ensure_ascii=False)))
-    is_streaming = getattr(task, "is_streaming", False)
+    # 是否流式执行
+    is_streaming: bool = getattr(task, "is_streaming", False)
+    
+    # 如果流式执行，则添加流式标志
     if is_streaming:
         data.append(("stream", "true"))
-
-    path = task.audio.path if hasattr(task.audio, "path") else None
+    # 获取音频文件路径
+    path: Optional[str] = task.audio.path if hasattr(task.audio, "path") else None
+    # 如果音频文件路径存在，则读取音频文件
     if path and Path(path).exists():
+        # 打开音频文件
         with open(path, "rb") as f:
-            files = {"audio": (task.audio_filename or "audio.wav", f, "audio/wav")}
-            url = f"{base_url}/transcriptions"
+            # 创建文件字典
+            files: Dict[str, Tuple[str, BinaryIO, str]] = {"audio": (task.audio_filename or "audio.wav", f, "audio/wav")}
+            # 构建URL
+            url: str = f"{base_url}/transcriptions"
+            # 根据流式标志决定是否流式执行,过期时间600秒
             if is_streaming:
-                r = requests.post(url, data=data, files=files, timeout=600, stream=True)
+                r: requests.Response = requests.post(url, data=data, files=files, timeout=600, stream=True)
             else:
-                r = requests.post(url, data=data, files=files, timeout=600)
+                r: requests.Response = requests.post(url, data=data, files=files, timeout=600)
+    
+    # 如果音频文件路径不存在，则读取音频文件
     else:
         task.audio.open("rb")
         try:
@@ -138,7 +182,7 @@ def _run_step_transcribe(task, step_run, base_url):
             task.audio.close()
         if not audio_bytes:
             raise ValueError("音频文件为空或无法读取")
-        url = f"{base_url}/transcriptions"
+        url: str = f"{base_url}/transcriptions"
         # 根据流式标志决定是否流式执行
         if is_streaming:
             r = requests.post(
@@ -160,20 +204,25 @@ def _run_step_transcribe(task, step_run, base_url):
     # raise_for_status是requests库中的方法，用于检查请求是否成功
     r.raise_for_status()
 
+    # 上面都是请求转录接口，下面是处理转录结果
+    
+    # 如果用户选了流式执行，则处理流式结果
     if is_streaming:
-        # 流式执行
+        # 流式执行结果放在out_utterances列表中
         out_utterances = []
+        # 步骤运行块的序号,用于记录步骤运行块的序号
         chunk_order = 0
         # 解析SSE行
         for line in r.iter_lines():
             # 解析SSE行
-            obj = _parse_sse_line(line)
+            obj: Optional[Dict[str, Any]] = _parse_sse_line(line)
+            # 如果obj为空，则跳过
             if obj is None:
                 continue
-            # 检查状态，如果任务完成，则跳过
+            # 检查状态，如果任务完成，则跳过，具体逻辑见fastapi项目
             if obj.get("status") == "done":
                 continue
-            # 检查类型，如果类型为raw，则跳过
+            # 检查类型，如果类型为raw，则跳过，具体逻辑见fastapi项目
             if obj.get("type") == "raw":
                 continue
             # 检查类型，如果类型为refined，则添加到输出列表
@@ -181,54 +230,86 @@ def _run_step_transcribe(task, step_run, base_url):
                 # 添加到输出列表
                 u = {k: v for k, v in obj.items() if k != "type"}
                 out_utterances.append(u)
-                # 创建步骤运行块
+                # 创建步骤运行块，相当于sql语句中的insert into pipeline_step_run_chunks (step_run_id, chunk_order, payload) values (step_run.id, chunk_order, payload)
                 PipelineStepRunChunk.objects.create(
-                    step_run=step_run, chunk_order=chunk_order, payload={"utterances": [u]}
+                    # 步骤运行对象
+                    step_run=step_run, 
+                    # 步骤运行块的序号
+                    chunk_order=chunk_order, 
+                    # 步骤运行块的payload，相当于sql语句中的payload字段
+                    payload={"utterances": [u]}
                 )
+                # 步骤运行块的序号加1，也就是一个line对应一个步骤运行块
                 chunk_order += 1
                 continue
+
+            # 如果obj的类型为utterance，则添加到输出列表
             out_utterances.append(obj)
             PipelineStepRunChunk.objects.create(
-                step_run=step_run, chunk_order=chunk_order, payload={"utterances": [obj]}
+                step_run=step_run, 
+                chunk_order=chunk_order, 
+                payload={"utterances": [obj]}
             )
             chunk_order += 1
+        # 流式模式下也会返回最终的转录结果
         return {"utterances": out_utterances}
 
-    # 非流式执行
+    # 非流式执行，直接返回转录结果
     utterances = r.json().get("utterances", [])
     # 返回输出列表
     return {"utterances": utterances}
 
 
-def _run_step_transcribe_deep(task: PipelineTask, step_run: PipelineStepRun, base_url: str) -> dict:
-    """深层流水线：通过 WebSocket /ws/transcriptions/live 实时转录，返回 utterances。"""
+def _run_step_transcribe_deep(task: PipelineTask, step_run: PipelineStepRun, base_url: str) -> Dict[str, Any]:
+    """
+    深层流水线步骤 1：通过 deep_runner.run_live_transcribe 连接 WebSocket /ws/transcriptions/live，
+    按块发送音频并收集转录结果，返回整段 utterances。通常在前端「实时录音」时转写已在别处完成，
+    此处可用于「用已录好的音频再跑一遍」得到步骤 1 的产出并落库。
+    """
     if not task.audio:
         raise ValueError("任务无音频文件")
-    path = task.audio.path if hasattr(task.audio, "path") else None
+    path: Optional[str] = task.audio.path if hasattr(task.audio, "path") else None
     temp_path = None
+    # 如果音频文件路径不存在，则读取音频文件
     if not path or not Path(path).exists():
+        # 打开音频文件
         task.audio.open("rb")
         try:
-            audio_bytes = task.audio.read()
+            # 读取音频文件
+            audio_bytes: bytes = task.audio.read()
         finally:
+            # 关闭音频文件
             task.audio.close()
+        # 如果音频文件为空，则抛出异常
         if not audio_bytes:
             raise ValueError("音频文件为空或无法读取")
         import tempfile
+        # 创建临时文件
         f = tempfile.NamedTemporaryFile(suffix=".wav", delete=False)
+        # 写入音频文件
         f.write(audio_bytes)
         f.close()
+        # 设置临时文件路径
         temp_path = path = Path(f.name)
+    # 如果音频文件路径存在，则设置音频文件路径
     else:
         path = Path(path)
     try:
+        # 获取学生列表和声纹
         speakers = _get_speakers_for_task(task)
+        # 如果学生列表和声纹不匹配，则抛出异常
         if len(speakers) != len(task.student_ids or []):
-            missing = set(task.student_ids or []) - {s["student_id"] for s in speakers}
+            # 获取缺少的学生ID
+            missing: Set[str] = set(task.student_ids or []) - {s["student_id"] for s in speakers}
+            # 抛出异常
             raise ValueError(f"以下学号无声纹，请先上传声纹：{', '.join(sorted(missing))}")
+        # 获取分块秒数
         chunk_seconds = max(0.5, float(getattr(settings, "DEEP_PIPELINE_CHUNK_SECONDS", 10)))
+        # 获取是否在WebSocket上精修
         refine_on_ws = bool(getattr(settings, "DEEP_PIPELINE_REFINE_ON_WS", False))
-        utterances = run_live_transcribe(
+        
+        # 运行实时转录
+        utterances: List[Dict[str, Any]] = run_live_transcribe(
             path,
             speakers,
             task.language or "zh",
@@ -238,60 +319,92 @@ def _run_step_transcribe_deep(task: PipelineTask, step_run: PipelineStepRun, bas
         )
         return {"utterances": utterances}
     finally:
+        # 如果临时文件路径存在，则删除临时文件
         if temp_path and temp_path.exists():
             try:
                 temp_path.unlink()
             except OSError:
                 pass
 
+# -------------------------------------------------------------------------------------------------
+# 精修步骤，浅层与深层
+# -------------------------------------------------------------------------------------------------
 
 # 浅层精修：与深层共用「合并」逻辑（LLM 或句末标点），供精修前先合并再按窗口送
-def _merge_for_refine(utterances: list) -> list:
+def _merge_for_refine(utterances: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
     """
-    精修前合并碎片：优先 LLM 向前/向后看与改写，失败则按句末标点规则合并。
-    浅层、深层统一用此逻辑，避免长列表一股脑进导致内存大、模型遗忘。
+    精修前的「碎片合并」入口：把按时间块切碎的转写合并成更完整的句子，再交给精修接口。
+    @param utterances: List[Dict[str, Any]] 转写列表，其实是上一步的结果
+    @return: List[Dict[str, Any]] 合并后的转写列表
     """
+    # 如果转写列表为空，则返回空列表
     if not utterances:
         return []
     try:
+        # 使用LLM合并转写
         from pipeline.sentence_merge_llm import merge_fragments_with_llm
-        merged = merge_fragments_with_llm(utterances)
+        # 调用LLM合并转写
+        merged: List[Dict[str, Any]] = merge_fragments_with_llm(utterances)
+        # 如果合并成功，则返回合并后的转写列表
         if merged:
             return merged
     except Exception:
         pass
+    # 如果合并失败，则回退到按句末标点合并
     return _merge_utterances_to_sentences(utterances)
 
+# 浅层精修步骤
+def _run_step_refine(task: PipelineTask, step_run: PipelineStepRun, prev_output: Dict[str, Any], base_url: str) -> Dict[str, Any]:
+    """
+    浅层流水线精修步骤：对「上一步转写」做合并后，按窗口调用精修接口（非实时、整段转写已就绪）。
 
-def _run_step_refine(task, step_run, prev_output, base_url):
+    与 refine_and_label_chunk 的差异：这里是「整段转写一次性到位」后的批处理，用滑动窗口
+    切分 merged 再逐窗请求精修，避免单次请求过长；深度流水线则是「边说边出」，每次传入
+    当前已累积的整段，由前端整体替换展示。两者都共用 _merge_for_refine 做精修前合并。
     """
-    浅层精修：先对「上一步转写列表」做合并（句末标点或 LLM），再按窗口遍历调用精修接口，
-    避免整段一次输入带来的内存开销与模型遗忘；精修负责猜测说话人、纠正措词、合并等。
-    """
+    # 获取上一步的转写
     utterances = prev_output.get("utterances", []) if isinstance(prev_output, dict) else []
     if not utterances:
         return {"utterances": []}
-    # 先合并：与深层一致，得到语义更完整的句子列表，再按窗口送
+
+    # 精修前合并：与深度流水线一致
     merged = _merge_for_refine(utterances)
     if not merged:
         return {"utterances": []}
 
+    # 构建精修URL
     url = f"{base_url}/refinements"
-    is_streaming = getattr(task, "is_streaming", False)
-    speakers = _get_speakers_for_task(task)
-    window_size = max(1, int(getattr(settings, "PIPELINE_REFINE_WINDOW_SIZE", None) or 20))
-    window_overlap = max(0, int(getattr(settings, "PIPELINE_REFINE_WINDOW_OVERLAP", None) or 0))
-    # 按窗口切分：重叠部分仅作下一窗上下文，拼接时跳过下一窗前 overlap 条（尽力而为，因精修可能合并条数）
+    # getattr是Python中的方法，用于获取对象的属性
+    is_streaming: bool = getattr(task, "is_streaming", False)
+    # 获取学生列表和声纹
+    speakers: List[Dict[str, Any]] = _get_speakers_for_task(task)
+    # 获取窗口大小，默认20条，这个属性在django的settings.py文件中定义
+    window_size: int = max(1, int(getattr(settings, "PIPELINE_REFINE_WINDOW_SIZE", None) or 20))
+    # 获取窗口重叠大小，默认0条
+    window_overlap: int = max(0, int(getattr(settings, "PIPELINE_REFINE_WINDOW_OVERLAP", None) or 0))
+    
+    # 按窗口切分 merged，避免单次请求过长；overlap 使相邻窗有重叠，下一窗结果拼接时跳过前 overlap 条以减少重复
     windows = []
+    # 初始化窗口起始位置
     start = 0
+    # 当窗口起始位置小于合并后的转写列表长度时，继续切分窗口
     while start < len(merged):
+        # 计算窗口结束位置
         end = min(start + window_size, len(merged))
+        # 将窗口起始位置、窗口结束位置和窗口内的转写列表添加到窗口列表中
         windows.append((start, end, merged[start:end]))
         start = end - window_overlap if window_overlap > 0 and end < len(merged) else end
 
+    # 初始化精修结果列表
     all_refined = []
-    use_streaming = is_streaming and len(windows) == 1
+    # 如果流式执行且窗口数量为1，则使用流式执行
+    # 如果窗口长度不为1，则使用非流式执行，因为流式执行只能处理一个窗口
+    # 使用窗口本质上是为了综合上下文，便于LLM做精修
+    use_streaming: bool = is_streaming and len(windows) == 1
+    
+    # 遍历窗口列表
     for idx, (w_start, w_end, window_utts) in enumerate(windows):
+        # 构建精修请求体
         body = {
             "utterances": window_utts,
             "infer_speakers": True,
@@ -338,7 +451,9 @@ def _run_step_refine(task, step_run, prev_output, base_url):
     # 可选：联网搜索 + 大模型对突兀表述猜测与纠正（深层、浅层统一）
     if getattr(settings, "REFINE_WEB_SEARCH_ENABLED", False):
         try:
+            # 导入联网搜索 + 大模型对突兀表述猜测与纠正
             from pipeline.refine_with_web import correct_abrupt_with_web
+            # 调用联网搜索 + 大模型对突兀表述猜测与纠正
             all_refined = correct_abrupt_with_web(all_refined)
         except Exception:
             pass
@@ -350,9 +465,10 @@ _SENTENCE_END_CHARS = ("。", "？", "！", "?", "!", "；", ";", ".", "…")
 
 def _merge_utterances_to_sentences(utterances: list) -> list:
     """
-    把按时间块切碎的 utterances 按「句末标点」合并成语义完整的一句句再返回。
-    转写是一段一段来的，容易把一句话从中间截断；精修希望看到完整句，效果更好。
-    规则：若某条 text 不以句末符结尾，就和下一条合并，直到遇到句末或列表结束。
+    按「句末标点」规则合并碎片，作为 _merge_for_refine 的 LLM 失败时的回退方案。
+
+    规则：从左到右扫描；若当前条 text 不以句末符结尾，就与下一条合并（text 拼接、end 取最后一条），
+    直到遇到句末符或列表结束，再输出一条。保证输出每条都至少以句末符结尾（或已是最后一条）。
     """
     if not utterances:
         return []
@@ -365,7 +481,7 @@ def _merge_utterances_to_sentences(utterances: list) -> list:
         end = u.get("end")
         speaker = u.get("speaker") or ""
         j = i + 1
-        # 若当前 text 不以句末符结尾，则与后续条目合并，直到出现句末符或跑完
+        # 当前句未以句末符结尾：持续吞并后续条目，直到出现句末符或列表结束
         while j < len(utterances) and text and text[-1] not in _SENTENCE_END_CHARS:
             next_u = utterances[j] if isinstance(utterances[j], dict) else {}
             next_text = (next_u.get("text") or "").strip()
@@ -386,8 +502,15 @@ def _merge_utterances_to_sentences(utterances: list) -> list:
 
 def _assign_time_to_refined(refined: list, merged: list) -> list:
     """
-    给精修结果按比例分配时间戳。merged 为送入精修时的列表（每条有 start/end），
-    refined 为精修返回列表（可能条数不同）。条数一致时 1:1 沿用；否则按整段时间依每条 text 字符占比分配。
+    为精修结果补全时间戳（start/end）。精修接口通常只返回 text/speaker，不返回时间；
+    而前端需要时间用于展示与后续步骤，故用「合并后列表」的时间信息做分配。
+
+    规则：
+    - merged：送入精修时的列表，每条带 start/end，时间连续覆盖整段。
+    - refined：精修返回的列表，条数可能与 merged 不同（模型可能合并或拆句）。
+    - 若 len(refined) == len(merged)：按下标 1:1 沿用 merged 的 start/end。
+    - 若条数不等：在 [merged[0].start, merged[-1].end] 这段总时长内，按每条 refined 的
+      text 字符数占比分配时长，保证时间连续、不重叠。
     """
     if not refined or not merged:
         return refined
@@ -396,6 +519,7 @@ def _assign_time_to_refined(refined: list, merged: list) -> list:
     span = max(0, t1 - t0)
     out = []
     if len(refined) == len(merged):
+        # 条数一致：直接沿用对应合并句的时间
         for i, r in enumerate(refined):
             if not isinstance(r, dict):
                 out.append(r)
@@ -407,6 +531,7 @@ def _assign_time_to_refined(refined: list, merged: list) -> list:
         return out
     total_chars = sum(len(str(r.get("text") or "")) for r in refined)
     if total_chars <= 0:
+        # 无有效文字：整段时间赋给每条
         for r in refined:
             if isinstance(r, dict):
                 copy = dict(r)
@@ -416,6 +541,7 @@ def _assign_time_to_refined(refined: list, merged: list) -> list:
             else:
                 out.append(r)
         return out
+    # 按字符占比在 [t0, t1] 上分段
     cur = t0
     for r in refined:
         if not isinstance(r, dict):
@@ -433,13 +559,17 @@ def _assign_time_to_refined(refined: list, merged: list) -> list:
 
 def refine_and_label_chunk(utterances: list, speakers: list[dict], base_url: str) -> dict:
     """
-    对一段 utterances 调用精修+标注（不写库），用于实时深层流水线「边说边出」。
-    与浅层共用合并逻辑 _merge_for_refine（LLM 或句末标点），再送精修与标注；
-    精修后按比例分配时间戳，保证每条有 start/end。
-    返回 {"refined": [...], "labeled": [...]}，labeled 为精修结果并带 label/reason。
+    实时深度流水线用：对「当前这一段」转写做精修 + 标注，不落库，直接返回给前端展示。
+
+    调用方（前端）每次传入的是「当前已累积的整段转写」；这里先合并碎片，再精修、分配时间戳、
+    可选联网纠错、再标注。返回的 refined/labeled 每条都带 start/end，前端应整体替换展示，
+    不要追加，否则会出现同一段话被多次精修导致语义重叠。
+
+    流程概览：合并碎片 → 请求精修接口 → 为精修结果分配时间戳 → 可选联网纠错 → 请求标注接口 → 返回。
     """
     if not utterances:
         return {"refined": [], "labeled": []}
+    # 1. 精修前合并：LLM 或句末标点，得到语义更完整的句子列表（仍带 start/end）
     utterances = _merge_for_refine(utterances)
     if not utterances:
         return {"refined": [], "labeled": []}
@@ -462,15 +592,16 @@ def refine_and_label_chunk(utterances: list, speakers: list[dict], base_url: str
     refined = r.json().get("utterances", [])
     if not refined:
         return {"refined": [], "labeled": []}
-    # 按比例分配时间戳：合并后可能条数变化，按每句字符占比分配整段时长
+    # 2. 精修接口一般不返回时间；用合并列表的时间按比例分配给精修结果，供前端展示
     refined = _assign_time_to_refined(refined, utterances)
-    # 可选：联网搜索 + 大模型对突兀表述猜测与纠正（会保留 start/end）
+    # 3. 可选：联网搜索 + 大模型纠正明显错误（correct_abrupt_with_web 会保留 start/end）
     if getattr(settings, "REFINE_WEB_SEARCH_ENABLED", False):
         try:
             from pipeline.refine_with_web import correct_abrupt_with_web
             refined = correct_abrupt_with_web(refined)
         except Exception:
             pass
+    # 4. 标注：对精修后的每条做认知层级等标注，结果与 refined 逐条对应
     url_label = f"{base_url}/labels"
     payload = [{"text": u.get("text", ""), "speaker": u.get("speaker", "")} for u in refined]
     r2 = requests.post(
@@ -490,18 +621,21 @@ def refine_and_label_chunk(utterances: list, speakers: list[dict], base_url: str
     return {"refined": refined, "labeled": labeled}
 
 
-# 运行标注步骤
+# -------------------------------------------------------------------------------------------------
+# 标注步骤（步骤 3）：对上一步精修/转写结果做认知层级等标注
+# -------------------------------------------------------------------------------------------------
 def _run_step_label(task, step_run, prev_output, base_url):
-    # 获取上一步的输出
+    """
+    浅层流水线标注步骤：输入为步骤 2 精修后的 utterances，调用 /labels 接口为每句打 label/reason，
+    流式时逐条写 Chunk 并最后合并；非流式直接返回带 label/reason 的 utterances。
+    """
     utterances = prev_output.get("utterances", []) if isinstance(prev_output, dict) else []
     if not utterances:
         return {"utterances": []}
     url = f"{base_url}/labels"
-    # 构建payload
     payload = [{"text": u.get("text", ""), "speaker": u.get("speaker", "")} for u in utterances]
     is_streaming = getattr(task, "is_streaming", False)
     if is_streaming:
-        # 流式执行
         r = requests.post(
             url,
             json={"utterances": payload, "context_window": 3, "stream": True},
@@ -550,8 +684,15 @@ def _run_step_label(task, step_run, prev_output, base_url):
         merged.append(m)
     return {"utterances": merged}
 
-# 运行指标步骤
+
+# -------------------------------------------------------------------------------------------------
+# 指标步骤（步骤 4）：基于标注后的 utterances 算讨论与参与者的各项指标
+# -------------------------------------------------------------------------------------------------
 def _run_step_metrics(task: PipelineTask, step_run: PipelineStepRun, prev_output: dict, base_url: str) -> dict:
+    """
+    步骤 4 指标：将步骤 3 的 utterances（含 label）发给 /metrics，返回 summary（整体）、
+    participants（每人 surface/cognitive/entropy）、group（小组层面）。供 _sync_step_output_to_normalized_tables 写入 MetricsSummary / MetricsParticipant / MetricsGroup。
+    """
     utterances = prev_output.get("utterances", []) if isinstance(prev_output, dict) else []
     if not utterances:
         return {
@@ -559,28 +700,39 @@ def _run_step_metrics(task: PipelineTask, step_run: PipelineStepRun, prev_output
             "participants": [],
             "group": {"total_utterances": 0, "total_labeled": 0, "entropy_raw": 0, "entropy_normalized": 0, "label_counts": {}},
         }
-    # 获取指标服务URL
     url = f"{base_url}/metrics"
-    # 发送请求，过期时间为60秒
     r = requests.post(url, json={"utterances": utterances}, timeout=60)
     r.raise_for_status()
     return r.json()
 
-# 运行评价步骤
+
+# -------------------------------------------------------------------------------------------------
+# 评价步骤（步骤 5）：基于步骤 4 的指标数据生成小组评价与每人评价/建议
+# -------------------------------------------------------------------------------------------------
 def _run_step_evaluation(task, step_run, prev_output, base_url):
+    """
+    步骤 5 评价：将步骤 4 的 metrics 发给 /evaluation，返回 group_evaluation 与
+    participants_evaluation（每人 evaluation、suggestion）。无发言时直接返回占位文案。
+    """
     metrics_data = prev_output if isinstance(prev_output, dict) else {}
     total = (metrics_data.get("summary") or {}).get("total_utterances", 0)
     if not metrics_data or total == 0:
         return {"group_evaluation": "无发言内容，未生成评价。"}
     url = f"{base_url}/evaluation"
-    # 发送请求，过期时间为120秒
     r = requests.post(url, json={"metrics": metrics_data}, timeout=120)
     r.raise_for_status()
     return r.json()
 
-# 同步步骤输出到规范化表
+
+# -------------------------------------------------------------------------------------------------
+# 步骤输出同步与清理：将每步的 output 写入规范表，便于查询与展示
+# -------------------------------------------------------------------------------------------------
 def _sync_step_output_to_normalized_tables(step_run, output, step_order):
-    # 检查输出是否为空
+    """
+    将本步 output 同步到「规范表」：步骤 1/2/3 写 PipelineStepRunUtterance（先删后插）；
+    步骤 4 写 MetricsSummary / MetricsParticipant / MetricsGroup；步骤 5 写 EvalGroup / EvalParticipant。
+    这样前端和 API 既可读 step_run.output，也可直接查规范表做列表/筛选。
+    """
     if not output or not isinstance(output, dict):
         return
     if step_order in (PIPELINE_STEP_TRANSCRIBE, PIPELINE_STEP_REFINE, PIPELINE_STEP_LABEL):
@@ -670,11 +822,13 @@ def _sync_step_output_to_normalized_tables(step_run, output, step_order):
                 suggestion=str(pe.get("suggestion") or ""),
             )
 
-# 清除步骤运行部分数据
+
 def _clear_step_run_partial_data(step_run, step_order):
-    # 删除步骤运行块
+    """
+    重跑本步前先清理本步产生的「部分数据」：chunks 必删；若为 1/2/3 步则删 utterances，
+    4 步删 Metrics*，5 步删 Eval*。不删 step_run 本身，也不动 output（由后续写入覆盖）。
+    """
     step_run.chunks.all().delete()
-    # 删除步骤运行utterances
     if step_order in (PIPELINE_STEP_TRANSCRIBE, PIPELINE_STEP_REFINE, PIPELINE_STEP_LABEL):
         step_run.utterances.all().delete()
     elif step_order == PIPELINE_STEP_METRICS:
@@ -688,8 +842,9 @@ def _clear_step_run_partial_data(step_run, step_order):
 
 def apply_deep_live_labels_and_run_metrics_eval(task_id: str, labeled_utterances: list) -> None:
     """
-    深层流水线：录音时已实时完成转写/精修/标注，终止后只需用「标注结果」跑指标与评价。
-    将 labeled_utterances 写入步骤 3，把步骤 1/2/3 标为成功，然后仅执行步骤 4、5。
+    深层流水线「录音结束」后的收尾：前端在实时阶段已拿到精修+标注结果，这里把 labeled_utterances
+    写入步骤 3 的规范表，并把步骤 1/2/3 状态置为 success（不实际再跑转写/精修/标注），
+    然后启动后台线程仅执行步骤 4（指标）与步骤 5（评价）。由 start_deep_live_finish_thread 在后台调用。
     """
     try:
         task = PipelineTask.objects.get(id=task_id)
@@ -741,19 +896,27 @@ def apply_deep_live_labels_and_run_metrics_eval(task_id: str, labeled_utterances
 
 
 def start_deep_live_finish_thread(task_id: str, labeled_utterances: list) -> bool:
-    """后台执行：写入实时标注结果并仅跑指标与评价。返回是否已启动线程。"""
+    """
+    在后台线程中执行 apply_deep_live_labels_and_run_metrics_eval（写步骤 3 + 仅跑 4、5）。
+    返回 True 表示已启动线程。注意：本线程不写入 _running_tasks[task_id]，以便内部的
+    start_metrics_eval_thread 能正常把「仅跑指标与评价」的线程登记到 _running_tasks，避免重复启动检测误判。
+    """
     with _running_tasks_lock:
         if task_id in _running_tasks and _running_tasks[task_id].is_alive():
             return False
         def _run():
             apply_deep_live_labels_and_run_metrics_eval(task_id, labeled_utterances)
         t = threading.Thread(target=_run, daemon=False)
-        # 不占用 _running_tasks[task_id]，否则内部调用的 start_metrics_eval_thread 会因「任务已在跑」而拒绝启动指标/评价线程
         t.start()
     return True
 
 
 def run_pipeline(task_id: str) -> None:
+    """
+    流水线主循环：在后台线程中执行。确保 5 条 StepRun 存在后，按 step_order 顺序执行；
+    每步使用上一步的 output（prev_output），成功后同步到规范表并更新 task.current_step。
+    浅层跑 1～5；深层只跑 1～3（转录可离线重放），步骤 4、5 由录音结束后 start_deep_live_finish_thread 触发。
+    """
     base_url = _base_url()
     if not base_url:
         logger.error("TRANSCRIPTION_SERVICE_URL 未配置，流水线无法执行")
@@ -777,12 +940,14 @@ def run_pipeline(task_id: str) -> None:
     step_runs = {s.step_order: s for s in task.step_runs.all().order_by("step_order")}
     prev_output = None
     is_deep = getattr(task, "is_deep_pipeline", False)
+    # 深层：只执行 1～3；步骤 4、5 在用户终止录音后由 apply_deep_live_labels_and_run_metrics_eval 触发
     steps_to_run = (1, 2, 3) if is_deep else (1, 2, 3, 4, 5)
 
     for step_order in steps_to_run:
         step_run = step_runs.get(step_order)
         if not step_run:
             continue
+        # 该步已成功：只更新 prev_output 与 current_step，供下一步使用，不重跑
         if step_run.status == "success":
             prev_output = get_step_run_output(step_run) or step_run.output
             task.current_step = step_order
@@ -790,6 +955,7 @@ def run_pipeline(task_id: str) -> None:
             logger.info("任务 %s 步骤 %s 已成功，跳过", task_id, step_order)
             continue
 
+        # 本步待执行或曾失败：清空本步 chunks/utterances/metrics/eval，标记为 running，再执行
         with transaction.atomic():
             _clear_step_run_partial_data(step_run, step_order)
             step_run.status = "running"
@@ -814,6 +980,7 @@ def run_pipeline(task_id: str) -> None:
             else:
                 raise ValueError(f"未知步骤: {step_order}")
 
+            # 本步成功：同步 output 到规范表，更新 step_run 状态与 finished_at，并更新 prev_output 供下一步使用
             with transaction.atomic():
                 _sync_step_output_to_normalized_tables(step_run, output, step_order)
                 step_run.status = "success"
@@ -837,6 +1004,7 @@ def run_pipeline(task_id: str) -> None:
             task.save(update_fields=["status", "error_message", "updated_at"])
             return
 
+    # 深层流水线：此处只跑完了 1～3，步骤 4、5 标记为 skipped，等用户终止录音后由 start_deep_live_finish_thread 补跑
     if is_deep:
         for step_order in (PIPELINE_STEP_METRICS, PIPELINE_STEP_EVALUATION):
             sr = step_runs.get(step_order)
@@ -852,6 +1020,7 @@ def run_pipeline(task_id: str) -> None:
 
 
 def start_pipeline_thread(task_id: str) -> bool:
+    """在后台线程中执行 run_pipeline(task_id)。同一 task_id 若已在跑则不再启动。返回是否成功启动。"""
     with _running_tasks_lock:
         if task_id in _running_tasks and _running_tasks[task_id].is_alive():
             return False
@@ -862,7 +1031,10 @@ def start_pipeline_thread(task_id: str) -> bool:
 
 
 def run_pipeline_metrics_eval_only(task_id: str) -> None:
-    """仅运行步骤 4（指标）与步骤 5（评价），用于深层流水线完成后补跑。"""
+    """
+    仅运行步骤 4（指标）与步骤 5（评价）。用于深层流水线：录音结束后已将标注结果写入步骤 3，
+    此处读取步骤 3 的 output 作为 prev_output，顺序执行 4、5 并同步到规范表。由 start_metrics_eval_thread 在后台调用。
+    """
     base_url = _base_url()
     if not base_url:
         logger.error("TRANSCRIPTION_SERVICE_URL 未配置")
@@ -883,6 +1055,7 @@ def run_pipeline_metrics_eval_only(task_id: str) -> None:
         raise ValueError("标注步骤无有效输出")
     task.status = "running"
     task.save(update_fields=["status", "updated_at"])
+    # 顺序执行步骤 4、5，每步用上一步输出；与 run_pipeline 中 1～5 的循环逻辑一致
     for step_order in (PIPELINE_STEP_METRICS, PIPELINE_STEP_EVALUATION):
         step_run = step_runs.get(step_order)
         if not step_run:
@@ -925,7 +1098,7 @@ def run_pipeline_metrics_eval_only(task_id: str) -> None:
 
 
 def start_metrics_eval_thread(task_id: str) -> bool:
-    """后台仅跑指标与评价。"""
+    """在后台线程中执行 run_pipeline_metrics_eval_only(task_id)。同一 task_id 若已有线程在跑则不再启动。返回是否成功启动。"""
     with _running_tasks_lock:
         if task_id in _running_tasks and _running_tasks[task_id].is_alive():
             return False
