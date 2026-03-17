@@ -66,14 +66,16 @@ def validate_task_for_discussion(task):
             if not uts:
                 errors.append("标注结果无发言数据")
         elif step_order == PIPELINE_STEP_METRICS:
-            if not out.get("summary") or not out.get("participants") or not out.get("group"):
+            if not out.get("summary") or not isinstance(out.get("participants"), list) or not out.get("group"):
                 errors.append("指标结果不完整（需含 summary、participants、group）")
-            elif len(out.get("participants") or []) != len(student_ids):
-                errors.append("指标参与者数量与任务参与人不一致")
+            else:
+                n_p = len(out.get("participants") or [])
+                if n_p > len(student_ids):
+                    errors.append("指标参与者数量不能大于任务参与人数")
         elif step_order == PIPELINE_STEP_EVALUATION:
             evals = out.get("participants_evaluation") or []
-            if len(evals) != len(student_ids):
-                errors.append("评价参与者数量与任务参与人不一致")
+            if len(evals) > len(student_ids):
+                errors.append("评价参与者数量不能大于任务参与人数")
             for i, pe in enumerate(evals):
                 if not (pe.get("evaluation") or "").strip():
                     errors.append(f"第{i+1}位参与者缺少评价内容")
@@ -120,6 +122,27 @@ def write_pipeline_to_discussion(task):
             pass
 
     label_counts = group_metrics.get("label_counts") or {}
+
+    # 小组整体 CDI/IDI/MDI/KCI/CCI/BE：若 step4 的 group 未返回则用参与者指标取平均补算
+    group_cognitive_keys = ("CDI", "IDI", "MDI", "KCI", "CCI", "BE")
+    for key in group_cognitive_keys:
+        if group_metrics.get(key) is not None:
+            continue
+        vals = []
+        for pm in participants_metrics:
+            v = (pm.get("cognitive") or {}).get(key)
+            if v is not None:
+                try:
+                    vals.append(float(v))
+                except (TypeError, ValueError):
+                    pass
+        if vals:
+            group_metrics = dict(group_metrics)
+            group_metrics[key] = sum(vals) / len(vals)
+
+    group_Ts = int(group_metrics.get("total_utterances") or group_metrics.get("total_labeled") or 0)
+    if not group_Ts and summary.get("total_utterances"):
+        group_Ts = int(summary.get("total_utterances") or 0)
 
     try:
         with transaction.atomic():
@@ -185,12 +208,16 @@ def write_pipeline_to_discussion(task):
                 ent = pm.get("entropy") or {}
                 lc = cog.get("label_counts") or {}
                 sr_list = speech_rates_map.get(sid) or []
+                part_Ts = int(surf.get("utterance_count") or 0)
+                freq_ratio = surf.get("frequency_ratio")
+                if (freq_ratio is None or (isinstance(freq_ratio, (int, float)) and freq_ratio <= 0)) and group_Ts > 0 and part_Ts >= 0:
+                    freq_ratio = part_Ts / group_Ts
                 Participant.objects.create(
                     discussion=disc,
                     student=student,
                     speaker_name=(pm.get("speaker") or student.student_name or sid)[:50],
                     group_inner_id=i + 1 if i + 1 else None,
-                    Ts=int(surf.get("utterance_count") or 0),
+                    Ts=part_Ts,
                     speech_rates=sr_list if sr_list else None,
                     CDI=_dec(cog.get("CDI")),
                     IDI=_dec(cog.get("IDI")),
@@ -202,7 +229,7 @@ def write_pipeline_to_discussion(task):
                     avg_duration_sec=_dec(surf.get("avg_duration_sec")),
                     total_chars=int(surf.get("total_chars") or 0),
                     avg_speech_rate=_dec(surf.get("speech_rate_chars_per_sec")),
-                    speech_frequency_ratio=_dec(surf.get("frequency_ratio")),
+                    speech_frequency_ratio=_dec_ratio(freq_ratio),
                     entropy_H=_dec(ent.get("H_raw") or ent.get("H_normalized")),
                     fR=int(lc.get("R") or 0),
                     fCH=int(lc.get("CH") or 0),
@@ -251,6 +278,23 @@ def _dec(v):
         return None
     try:
         return Decimal(str(v))
+    except Exception:
+        return None
+
+
+def _dec_ratio(v):
+    """将发言频率比转为 Decimal 并限制在 [0, 0.999999]，避免 DB 列 max_digits=6, decimal_places=6 越界。"""
+    d = _dec(v)
+    if d is None:
+        return None
+    try:
+        if d.is_nan() or d.is_infinite():
+            return None
+        if d < 0:
+            return Decimal("0")
+        if d > Decimal("0.999999"):
+            return Decimal("0.999999")
+        return d
     except Exception:
         return None
 

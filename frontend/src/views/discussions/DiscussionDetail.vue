@@ -8,9 +8,9 @@
     <p v-else-if="error" class="mt-4 text-red-600">{{ error }}</p>
 
     <template v-else-if="discussion">
-      <div class="mt-6 space-y-4">
+      <div class="mt-6 space-y-6">
         <!-- 讨论基本信息（可折叠） -->
-        <section class="collapsible-section card-base" :data-collapsed="collapsed.basic">
+        <section class="collapsible-section card-base rounded-xl border border-gray-200 shadow-sm overflow-hidden" :data-collapsed="collapsed.basic">
           <button type="button" class="collapsible-header w-full flex items-center justify-between p-4 text-left font-semibold bg-gray-50/80 hover:bg-gray-100 transition" @click="collapsed.basic = !collapsed.basic">
             <span><span class="collapsible-icon mr-2">{{ collapsed.basic ? '▶' : '▼' }}</span> 讨论基本信息</span>
           </button>
@@ -26,39 +26,41 @@
         </section>
 
         <!-- 小组表现：指标图表 + 评价卡片 -->
-        <section class="collapsible-section card-base" :data-collapsed="collapsed.group">
+        <section class="collapsible-section card-base rounded-xl border border-gray-200 shadow-sm overflow-hidden" :data-collapsed="collapsed.group">
           <button type="button" class="collapsible-header w-full flex items-center justify-between p-4 text-left font-semibold bg-gray-50/80 hover:bg-gray-100 transition" @click="collapsed.group = !collapsed.group">
             <span><span class="collapsible-icon mr-2">{{ collapsed.group ? '▶' : '▼' }}</span> 小组表现</span>
           </button>
           <div v-show="!collapsed.group" class="collapsible-body p-6 border-t space-y-6">
-            <!-- 小组指标图表 -->
+            <!-- 小组指标图表：每个图表独立卡片分区 -->
             <div v-if="hasGroupCharts" class="group-metrics">
-              <div class="group-metrics-title text-base font-semibold mb-4">小组指标</div>
-              <div class="metrics-charts grid grid-cols-1 lg:grid-cols-2 gap-6">
-                <div v-if="hasGroupBar" class="chart-wrap" style="min-height: 260px;">
-                  <div class="chart-title text-sm font-medium text-gray-600 mb-2">比例与熵指标（小组汇总）</div>
+              <div class="group-metrics-title text-base font-semibold text-gray-800 mb-4 pb-2 border-b border-gray-200">小组指标</div>
+              <div class="metrics-charts grid grid-cols-1 lg:grid-cols-2 gap-5">
+                <div v-if="hasGroupBar" class="chart-module rounded-xl border border-gray-200 bg-white p-4 shadow-sm" style="min-height: 260px;">
+                  <div class="chart-title text-sm font-medium text-gray-700 mb-3 pb-2 border-b border-gray-100">比例与熵指标（小组汇总）</div>
                   <div class="chart-container" style="position: relative; height: 256px; width: 100%;"><canvas ref="chartGroupBar"></canvas></div>
                 </div>
-                <div v-if="hasGroupedBar" class="chart-wrap" style="min-height: 260px;">
-                  <div class="chart-title text-sm font-medium text-gray-600 mb-2">比例与熵指标（按组员）</div>
+                <div v-if="hasGroupedBar" class="chart-module rounded-xl border border-gray-200 bg-white p-4 shadow-sm" style="min-height: 260px;">
+                  <div class="chart-title text-sm font-medium text-gray-700 mb-3 pb-2 border-b border-gray-100">比例与熵指标（按组员）</div>
                   <div class="chart-container" style="position: relative; height: 256px; width: 100%;"><canvas ref="chartGroupedBar"></canvas></div>
                 </div>
-                <div v-if="hasGroupPie" class="chart-wrap" style="min-height: 260px;">
-                  <div class="chart-title text-sm font-medium text-gray-600 mb-2">行为类型分布</div>
+                <div v-if="hasGroupPie" class="chart-module rounded-xl border border-gray-200 bg-white p-4 shadow-sm" style="min-height: 260px;">
+                  <div class="chart-title text-sm font-medium text-gray-700 mb-3 pb-2 border-b border-gray-100">行为类型分布</div>
                   <div class="chart-container" style="position: relative; height: 256px; width: 100%;"><canvas ref="chartGroupPie"></canvas></div>
                 </div>
-                <div v-if="hasDensitySpeed" class="chart-wrap" style="min-height: 260px;">
-                  <div class="chart-title text-sm font-medium text-gray-600 mb-2">发言密度与语速（按组员）</div>
+                <div v-if="hasDensitySpeed" class="chart-module rounded-xl border border-gray-200 bg-white p-4 shadow-sm" style="min-height: 260px;">
+                  <div class="chart-title text-sm font-medium text-gray-700 mb-3 pb-2 border-b border-gray-100">发言密度与语速（按组员）</div>
                   <div class="chart-container" style="position: relative; height: 256px; width: 100%;"><canvas ref="chartDensitySpeed"></canvas></div>
                 </div>
-                <div v-if="hasDensityOverTime" class="chart-wrap lg:col-span-2" style="min-height: 260px;">
-                  <div class="chart-title text-sm font-medium text-gray-600 mb-2">发言密度随时间变化</div>
+                <div v-if="hasDensityOverTime" class="chart-module rounded-xl border border-gray-200 bg-white p-4 shadow-sm lg:col-span-2" style="min-height: 260px;">
+                  <div class="chart-title text-sm font-medium text-gray-700 mb-3 pb-2 border-b border-gray-100">发言密度随时间变化</div>
                   <div class="chart-container" style="position: relative; height: 256px; width: 100%;"><canvas ref="chartDensityOverTime"></canvas></div>
                 </div>
               </div>
             </div>
-            <!-- 小组评价卡片 -->
-            <div class="eval-cards-wrap grid grid-cols-1 md:grid-cols-2 gap-4">
+            <!-- 小组评价卡片：独立分区 -->
+            <div class="mt-6 pt-6 border-t border-gray-200">
+              <div class="text-base font-semibold text-gray-800 mb-4 pb-2 border-b border-gray-200">小组评价</div>
+              <div class="eval-cards-wrap grid grid-cols-1 md:grid-cols-2 gap-4">
               <div v-if="discussion.ai_group_evaluation" class="eval-card eval-card--ai border border-gray-100 rounded-xl overflow-hidden shadow-sm">
                 <div class="eval-card-header px-4 py-2 bg-blue-50 font-medium flex items-center gap-2"><span>💬</span> AI 小组评价</div>
                 <div class="eval-card-body p-4 text-gray-700 whitespace-pre-wrap text-sm">{{ discussion.ai_group_evaluation }}</div>
@@ -76,16 +78,17 @@
                 </div>
               </div>
             </div>
+            </div>
           </div>
         </section>
 
         <!-- 个人表现 -->
-        <section class="collapsible-section card-base" :data-collapsed="collapsed.participants">
+        <section class="collapsible-section card-base rounded-xl border border-gray-200 shadow-sm overflow-hidden" :data-collapsed="collapsed.participants">
           <button type="button" class="collapsible-header w-full flex items-center justify-between p-4 text-left font-semibold bg-gray-50/80 hover:bg-gray-100 transition" @click="collapsed.participants = !collapsed.participants">
             <span><span class="collapsible-icon mr-2">{{ collapsed.participants ? '▶' : '▼' }}</span> 个人表现</span>
           </button>
-          <div v-show="!collapsed.participants" class="collapsible-body p-6 border-t space-y-6">
-            <div v-for="(p, idx) in (discussion.participants || [])" :key="p.id" class="participant-card border rounded-lg p-4 space-y-4">
+          <div v-show="!collapsed.participants" class="collapsible-body p-6 border-t space-y-8">
+            <div v-for="(p, idx) in (discussion.participants || [])" :key="p.id" class="participant-card rounded-xl border border-gray-200 bg-white p-5 shadow-sm space-y-4">
               <div class="participant-head flex items-center gap-3 flex-wrap">
                 <img v-if="p.avatar_url" :src="fullAvatarUrl(p.avatar_url)" alt="" class="w-10 h-10 rounded-full object-cover" />
                 <span class="font-medium">{{ p.speaker_name || p.student_name || p.student_id || '—' }}</span>
@@ -93,21 +96,21 @@
                 <span v-if="p.student_id" class="text-sm text-gray-500">学号 {{ p.student_id }}</span>
                 <span v-if="p.gender" class="text-sm text-gray-500">{{ p.gender }}</span>
               </div>
-              <!-- 比例与熵 + 行为分布 -->
+              <!-- 比例与熵 + 行为分布：每个图表独立分区 -->
               <div v-if="hasParticipantCharts(p)" class="participant-metrics-charts grid grid-cols-1 md:grid-cols-2 gap-4">
-                <div v-if="hasParticipantBar(p)" class="chart-wrap" style="min-height: 200px;">
-                  <div class="chart-title text-sm font-medium text-gray-600 mb-2">比例与熵指标</div>
+                <div v-if="hasParticipantBar(p)" class="chart-module rounded-xl border border-gray-200 bg-gray-50/60 p-3" style="min-height: 200px;">
+                  <div class="chart-title text-sm font-medium text-gray-700 mb-2 pb-2 border-b border-gray-100">比例与熵指标</div>
                   <div style="position: relative; height: 192px; width: 100%;"><canvas :ref="el => setParticipantBarRef(el, idx)"></canvas></div>
                 </div>
-                <div v-if="hasParticipantPie(p)" class="chart-wrap" style="min-height: 200px;">
-                  <div class="chart-title text-sm font-medium text-gray-600 mb-2">行为类型分布</div>
+                <div v-if="hasParticipantPie(p)" class="chart-module rounded-xl border border-gray-200 bg-gray-50/60 p-3" style="min-height: 200px;">
+                  <div class="chart-title text-sm font-medium text-gray-700 mb-2 pb-2 border-b border-gray-100">行为类型分布</div>
                   <div style="position: relative; height: 192px; width: 100%;"><canvas :ref="el => setParticipantPieRef(el, idx)"></canvas></div>
                 </div>
               </div>
               <div v-if="p.Ts != null && p.Ts !== ''" class="text-sm">发言次数：<strong>{{ p.Ts }}</strong></div>
               <div v-if="participantSummary(p)" class="participant-metrics-summary text-sm text-gray-600">{{ participantSummary(p) }}</div>
-              <div v-if="hasSpeechRates(p)" class="participant-speech-rates" style="min-height: 180px;">
-                <div class="text-sm font-medium text-gray-600 mb-2">语速变化</div>
+              <div v-if="hasSpeechRates(p)" class="participant-speech-rates chart-module rounded-xl border border-gray-200 bg-gray-50/60 p-3" style="min-height: 180px;">
+                <div class="text-sm font-medium text-gray-700 mb-2 pb-2 border-b border-gray-100">语速变化</div>
                 <div style="position: relative; height: 160px; width: 100%;"><canvas :ref="el => setSpeechRatesRef(el, idx)"></canvas></div>
               </div>
               <!-- 四张评价卡片 -->
@@ -141,7 +144,7 @@
         </section>
 
         <!-- 发言记录 -->
-        <section class="collapsible-section card-base" :data-collapsed="collapsed.utterances">
+        <section class="collapsible-section card-base rounded-xl border border-gray-200 shadow-sm overflow-hidden" :data-collapsed="collapsed.utterances">
           <button type="button" class="collapsible-header w-full flex items-center justify-between p-4 text-left font-semibold bg-gray-50/80 hover:bg-gray-100 transition" @click="collapsed.utterances = !collapsed.utterances">
             <span><span class="collapsible-icon mr-2">{{ collapsed.utterances ? '▶' : '▼' }}</span> 发言记录</span>
             <span v-if="!utterancesLoading && utterances.length" class="text-sm font-normal text-gray-500">共 {{ utterances.length }} 条</span>

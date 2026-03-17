@@ -80,6 +80,7 @@
             <th class="px-4 py-3 text-left text-sm font-medium text-gray-700">类型</th>
             <th class="px-4 py-3 text-left text-sm font-medium text-gray-700">创建时间</th>
             <th class="px-4 py-3 text-left text-sm font-medium text-gray-700">状态</th>
+            <th class="px-4 py-3 text-left text-sm font-medium text-gray-700">讨论</th>
             <th class="px-4 py-3 text-left text-sm font-medium text-gray-700">当前步骤</th>
             <th class="px-4 py-3 text-left text-sm font-medium text-gray-700">音频</th>
             <th class="px-4 py-3 text-left text-sm font-medium text-gray-700">操作</th>
@@ -97,6 +98,11 @@
             </td>
             <td class="px-4 py-3 text-sm text-gray-600">{{ formatTime(t.created_at) }}</td>
             <td class="px-4 py-3 text-sm">{{ statusText(t.status) }}</td>
+            <td class="px-4 py-3 text-sm">
+              <span v-if="t.discussion_id" class="px-2 py-0.5 rounded text-xs font-medium bg-green-100 text-green-700">已写入</span>
+              <span v-else-if="t.status === 'completed'" class="px-2 py-0.5 rounded text-xs font-medium bg-amber-100 text-amber-700">未写入</span>
+              <span v-else class="text-gray-400">—</span>
+            </td>
             <td class="px-4 py-3 text-sm">{{ t.current_step ? t.current_step + '/5' : '—' }}</td>
             <td class="px-4 py-3 text-sm">{{ t.audio_filename || '—' }}</td>
             <td class="px-4 py-3">

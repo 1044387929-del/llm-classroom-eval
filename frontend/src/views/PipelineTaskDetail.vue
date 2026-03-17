@@ -103,13 +103,15 @@
             {{ saving ? '保存中…' : '保存' }}
           </button>
           <template v-if="task.is_deep_pipeline">
-            <router-link
-              :to="'/pipeline/' + taskId + '/live'"
-              class="px-4 py-2 rounded font-medium text-white bg-accent-teal hover:bg-teal-600 transition"
+            <button
+              type="button"
+              class="px-4 py-2 rounded font-medium text-white bg-accent-teal hover:bg-teal-600 transition disabled:opacity-50"
+              :disabled="saving"
+              @click="saveDraftAndGoLive"
             >
-              进入录音
-            </router-link>
-            <span class="text-sm text-gray-500">保存参数后进入录音页进行边说边录。</span>
+              {{ saving ? '保存中…' : '保存并进入录音' }}
+            </button>
+            <span class="text-sm text-gray-500">会先保存科目、讨论 ID 等参数，再跳转录音页。</span>
           </template>
           <template v-else>
             <button
@@ -133,8 +135,32 @@
         <p class="text-sm text-gray-600">
           状态：<strong>{{ statusLabel(task.status) }}</strong> · 当前步骤 {{ task.current_step || 0 }}/5
           <span v-if="task.is_streaming" class="ml-2 px-2 py-0.5 rounded-lg bg-primary-100 text-primary-700 text-xs">流式</span>
+          <span v-if="task.status === 'completed' && task.discussion_id" class="ml-2 px-2 py-0.5 rounded-lg bg-green-100 text-green-700 text-xs">已写入讨论</span>
+          <span v-else-if="task.status === 'completed' && !task.discussion_id" class="ml-2 px-2 py-0.5 rounded-lg bg-amber-100 text-amber-700 text-xs">未写入讨论</span>
         </p>
         <audio v-if="task.audio_url" :src="task.audio_url" controls class="w-full max-w-md rounded-lg" />
+        <!-- 已完成未写入讨论时：可补填讨论信息再确认 -->
+        <div v-if="showConfirmRow" class="rounded-xl border border-amber-200 bg-amber-50/80 p-4 space-y-3">
+          <p class="text-sm font-medium text-amber-800">写入讨论前请确认以下信息（缺失时可在此补填）</p>
+          <div class="flex flex-wrap gap-4 items-center">
+            <div>
+              <label class="text-xs text-gray-600 mr-2">科目</label>
+              <select v-model="form.subject" class="border rounded px-2 py-1.5 text-sm w-40">
+                <option value="">请选择</option>
+                <option v-for="s in options.subjects" :key="s" :value="s">{{ s }}</option>
+              </select>
+            </div>
+            <div>
+              <label class="text-xs text-gray-600 mr-2">讨论 ID</label>
+              <span class="text-sm text-gray-700 mr-2">{{ form.discussion_id || '—' }}</span>
+              <button type="button" class="px-2 py-1 rounded border text-xs hover:bg-white" @click="genDiscussionId">生成</button>
+            </div>
+            <div>
+              <label class="text-xs text-gray-600 mr-2">讨论时间</label>
+              <span class="text-sm text-gray-700">{{ formatUnixTime(form.discussion_timestamp) }}</span>
+            </div>
+          </div>
+        </div>
         <div class="flex flex-wrap gap-3">
           <button
             v-if="task.status === 'running'"
@@ -266,7 +292,8 @@ export default {
       if (!this.task) return ''
       const s = this.statusLabel(this.task.status)
       const step = this.task.current_step ? `，当前步骤 ${this.task.current_step}/5` : ''
-      return `状态：${s}${step}`
+      const discussion = this.task.status === 'completed' && this.task.discussion_id ? '，已写入讨论' : (this.task.status === 'completed' && !this.task.discussion_id ? '，未写入讨论' : '')
+      return `状态：${s}${step}${discussion}`
     },
     showConfirmRow() {
       return this.task && this.task.status === 'completed' && !this.task.discussion_id
@@ -355,6 +382,9 @@ export default {
           if (this.task.status === 'draft') {
             this.loadOptions()
             this.loadGroupMembers()
+          } else if (this.task.status === 'completed' && !this.task.discussion_id) {
+            // 补填讨论信息时也需要科目、教师下拉选项
+            this.loadOptions()
           } else {
             if (this.task.status === 'running' || this.task.status === 'pending') {
               if (this.pollTimer) clearInterval(this.pollTimer)
@@ -418,6 +448,22 @@ export default {
         .catch(err => showMessage((err.response && err.response.data && err.response.data.error) || '保存失败'))
         .finally(() => { this.saving = false })
     },
+    saveDraftAndGoLive() {
+      if (this.saving) return
+      if (!this.form.discussion_id || !(this.form.discussion_timestamp || '').trim() || !(this.form.subject || '').trim()) {
+        showMessage('请先填写科目、并点击「生成」生成讨论 ID 与时间后再进入录音', 'warning')
+        return
+      }
+      this.saving = true
+      axios
+        .patch('/api/pipeline/tasks/' + this.taskId + '/', this.buildFormData())
+        .then(() => {
+          showMessage('已保存参数，正在进入录音页…', 'info')
+          this.$router.push('/pipeline/' + this.taskId + '/live')
+        })
+        .catch(err => showMessage((err.response && err.response.data && err.response.data.error) || '保存失败'))
+        .finally(() => { this.saving = false })
+    },
     startPipeline() {
       if (!this.selectedStudentIds.length) {
         showMessage('请至少勾选一名已上传声纹的参与人')
@@ -451,20 +497,39 @@ export default {
     },
     confirmDiscussion() {
       this.confirmError = ''
+      if (!(this.form.subject || '').trim() || !(this.form.discussion_id || '').trim() || !(this.form.discussion_timestamp || '').trim()) {
+        this.confirmError = '请补全科目、讨论 ID 与讨论时间（可点击「生成」生成 ID 与时间）'
+        return
+      }
       this.saving = true
+      const body = {
+        subject: (this.form.subject || '').trim(),
+        discussion_id: (this.form.discussion_id || '').trim(),
+        discussion_timestamp: (this.form.discussion_timestamp || '').trim()
+      }
       axios
-        .post('/api/pipeline/tasks/' + this.taskId + '/confirm-discussion/')
+        .post('/api/pipeline/tasks/' + this.taskId + '/confirm-discussion/', body)
         .then(res => {
           if (res.status === 200) {
             showMessage('已写入讨论', 'info')
             this.loadTask()
           } else {
-            this.confirmError = (res.data && res.data.error) || '确认失败'
+            const msg = (res.data && res.data.error) || '确认失败'
+            const list = res.data && res.data.errors && Array.isArray(res.data.errors)
+            const detail = (res.data && res.data.detail) ? String(res.data.detail) : ''
+            this.confirmError = list ? `${msg}：${res.data.errors.join('；')}` : (detail ? `${msg}：${detail}` : msg)
           }
         })
         .catch(err => {
           const d = err.response && err.response.data
-          this.confirmError = (d && d.error) || (d && d.detail) || '确认失败'
+          const msg = (d && d.error) || (d && d.detail) || '确认失败'
+          const list = d && d.errors && Array.isArray(d.errors)
+          const detail = (d && d.detail) ? String(d.detail) : ''
+          if (list) {
+            this.confirmError = `${msg}：${d.errors.join('；')}`
+          } else {
+            this.confirmError = detail ? `${msg}：${detail}` : msg
+          }
         })
         .finally(() => { this.saving = false })
     },

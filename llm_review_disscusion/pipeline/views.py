@@ -474,8 +474,42 @@ class PipelineTaskConfirmDiscussionView(APIView):
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
+        # 允许请求体补全讨论信息（任务已完成但当时未保存时可用）
+        data = getattr(request, 'data', None) or {}
+        updated = []
+        did = (data.get('discussion_id') or '').strip()
+        if did:
+            task.reserved_discussion_id = did
+            updated.append('reserved_discussion_id')
+        ts = (str(data.get('discussion_timestamp') or '')[:20]).strip()
+        if ts:
+            task.discussion_timestamp = ts
+            updated.append('discussion_timestamp')
+        subj = (str(data.get('subject') or '')[:100]).strip()
+        if subj:
+            task.subject = subj
+            updated.append('subject')
+        if updated:
+            task.save(update_fields=list(set(updated)))
+
+        # 缺 group_id / school_class_id 时从当前用户（学生）补全
+        try:
+            me = Student.objects.get(student_id=request.user.username)
+            uf = []
+            if not (task.group_id or '').strip() and me.group_id is not None:
+                task.group_id = str(me.group_id)
+                uf.append('group_id')
+            if not task.school_class_id and me.school_class_id:
+                task.school_class_id = me.school_class_id
+                uf.append('school_class_id')
+            if uf:
+                task.save(update_fields=uf)
+        except Student.DoesNotExist:
+            pass
+
         errors = validate_task_for_discussion(task)
         if errors:
+            logger.warning("confirm-discussion 校验未通过 task_id=%s errors=%s", task_id, errors)
             return Response({'error': '校验未通过', 'errors': errors}, status=status.HTTP_400_BAD_REQUEST)
 
         disc, write_err = write_pipeline_to_discussion(task)

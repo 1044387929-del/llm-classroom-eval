@@ -213,7 +213,12 @@
               {{ metricsEvalRunning ? '计算中…' : '重新计算指标与评价' }}
             </button>
           </div>
-          <div v-if="showSubmitToDiscussion" class="mt-4 pt-4 border-t border-gray-100">
+          <div v-if="task && task.status === 'completed' && task.discussion_id" class="mt-4 pt-4 border-t border-gray-100">
+            <p class="text-gray-600 text-sm flex items-center gap-2">
+              <span class="px-2 py-1 rounded-lg bg-green-100 text-green-700 text-xs font-medium">已写入讨论</span>
+            </p>
+          </div>
+          <div v-else-if="showSubmitToDiscussion" class="mt-4 pt-4 border-t border-gray-100">
             <p class="text-gray-500 text-sm mb-2">流水线已完成，可将结果写入讨论表（与浅层流水线一致）。</p>
             <router-link
               :to="'/pipeline/' + taskId"
@@ -363,7 +368,9 @@ export default {
       recordingStartTime: null, // 本次开始录音的时间戳（毫秒）
       recordingPausedAt: null,   // 暂停时的已录时长（秒），用于显示
       waveformWidth: 800,
-      waveformAnimationId: null
+      waveformAnimationId: null,
+      waveformLastDrawTime: 0,
+      waveformThrottleMs: 80
     }
   },
   computed: {
@@ -528,30 +535,41 @@ export default {
     _drawWaveform() {
       const canvas = this.$refs.waveformCanvas
       if (!canvas || (!this.isRecordingOrPaused && this.recordState !== 'draining')) return
+      const now = Date.now()
+      if (now - this.waveformLastDrawTime < this.waveformThrottleMs) {
+        this.waveformAnimationId = requestAnimationFrame(() => this._drawWaveform())
+        return
+      }
+      this.waveformLastDrawTime = now
       const ctx = canvas.getContext('2d')
       const w = this.waveformWidth
       const h = 80
       const arr = this.samplesForBlob.length ? this.samplesForBlob : this.samples
+      const len = arr.length
       ctx.fillStyle = '#0f172a'
       ctx.fillRect(0, 0, w, h)
       const mid = h / 2
       const amp = mid - 6
-      if (arr.length >= 2) {
+      if (len >= 2) {
         let max = 0.001
-        for (let i = 0; i < arr.length; i++) max = Math.max(max, Math.abs(arr[i]))
+        const step = Math.max(1, Math.floor(len / (w * 2)))
+        for (let i = 0; i < len; i += step) {
+          const v = Math.abs(arr[i])
+          if (v > max) max = v
+        }
         const scale = Math.max(max, 0.05)
         ctx.fillStyle = 'rgba(56, 189, 248, 0.7)'
         ctx.beginPath()
         ctx.moveTo(0, mid)
         for (let x = 0; x < w; x++) {
-          const i = Math.min(Math.floor((x / w) * arr.length), arr.length - 1)
+          const i = Math.min(Math.floor((x / w) * len), len - 1)
           const v = (arr[i] || 0) / scale
           const y = mid - v * amp
           ctx.lineTo(x, y)
         }
         ctx.lineTo(w, mid)
         for (let x = w - 1; x >= 0; x--) {
-          const i = Math.min(Math.floor((x / w) * arr.length), arr.length - 1)
+          const i = Math.min(Math.floor((x / w) * len), len - 1)
           const v = (arr[i] || 0) / scale
           const y = mid + v * amp
           ctx.lineTo(x, y)
@@ -563,7 +581,7 @@ export default {
         ctx.beginPath()
         ctx.moveTo(0, mid)
         for (let x = 0; x < w; x++) {
-          const i = Math.min(Math.floor((x / w) * arr.length), arr.length - 1)
+          const i = Math.min(Math.floor((x / w) * len), len - 1)
           const v = (arr[i] || 0) / scale
           ctx.lineTo(x, mid - v * amp)
         }
