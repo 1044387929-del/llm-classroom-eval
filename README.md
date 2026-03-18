@@ -1,82 +1,176 @@
 <p align="center">
   <img src="https://img.shields.io/badge/Django-6.0-092E20?style=for-the-badge&logo=django&logoColor=white" alt="Django"/>
   <img src="https://img.shields.io/badge/DRF-3.16-9B59B6?style=for-the-badge" alt="DRF"/>
-  <img src="https://img.shields.io/badge/JWT-Djoser-000000?style=for-the-badge" alt="JWT"/>
+  <img src="https://img.shields.io/badge/Vue-3-42b883?style=for-the-badge&logo=vue.js&logoColor=white" alt="Vue"/>
   <img src="https://img.shields.io/badge/Python-3.12-3776AB?style=for-the-badge&logo=python&logoColor=white" alt="Python"/>
+  <img src="https://img.shields.io/badge/MySQL-PyMySQL-4479A1?style=for-the-badge&logo=mysql&logoColor=white" alt="MySQL"/>
 </p>
 
-<h1 align="center">🎓 LLM Review · 课堂讨论评价系统</h1>
+<h1 align="center">🎓 LLM Review</h1>
 <p align="center">
-  <strong>基于 T-SEDA 的课堂讨论自动分析与多角色协同评价</strong>
+  <strong>LLM-powered automated evaluation of classroom discussions</strong>
 </p>
 <p align="center">
-  学生查看参与讨论 · 教师点评与跨班浏览 · 认知指标与熵可视化
+  T-SEDA coding · Cognitive metrics · AI & teacher feedback · Student & teacher portals
 </p>
 
 ---
 
-## ✨ 项目简介
+## Table of Contents
 
-本系统面向**课堂小组讨论**场景：对讨论话语进行 **T-SEDA**（Teacher Scheme for Educational Dialogue Analysis）编码与指标计算，支持**学生**查看自己参与的讨论与 AI/教师评语，**教师**管理所教班级讨论、撰写评价，并可浏览其他班级讨论（只读）。指标包含认知深度（CDI）、探究驱动（IDI）、元认知（MDI）、知识联系（KCI）、协作建构（CCI）、基础表达（BE）及**信息熵**等，并提供多维度图表与参考文档。
-
----
-
-## 🚀 功能概览
-
-| 角色 | 能力 |
-|------|------|
-| **学生** | 登录后查看「我参与的讨论」列表与详情，查看小组/个人认知指标、行为分布图、AI 与教师评语，查阅 T-SEDA 参考文档 |
-| **教师** | 查看所教班级讨论列表与详情，编辑小组评价与每位参与者的教师评价/建议；浏览**其他教师**所教班级的讨论（只读）；浏览历史记录 |
-| **系统** | JWT 认证、头像上传、分页与时间/姓名筛选、讨论详情内双纵轴「比例 + 熵」柱状图、发言时间轴与语速等可视化 |
+- [Overview](#-overview)
+- [Features](#-features)
+- [Pipeline](#-pipeline)
+- [Tech Stack](#-tech-stack)
+- [Project Structure](#-project-structure)
+- [Quick Start](#-quick-start)
+- [API Overview](#-api-overview)
+- [T-SEDA & Metrics](#-t-seda--metrics)
+- [License & Notes](#-license--notes)
 
 ---
 
-## 🛠 技术栈
+## ✨ Overview
 
-- **后端**: Django 6.0 + Django REST Framework + Djoser（JWT）
-- **数据**: MySQL（PyMySQL），与既有 `hmxy_db` 讨论表结构对接
-- **前端**: 服务端渲染模板 + 原生 JS，Chart.js 图表
-- **配置**: python-dotenv（`config/config.env`）
+**LLM Review** is a classroom discussion evaluation system. It runs an **LLM-driven pipeline** on group discussion audio: transcribe → refine → T-SEDA label → compute metrics → generate **AI evaluations**. Students see their discussions and feedback; teachers manage evaluations and browse other classes. All metrics (CDI, IDI, MDI, KCI, CCI, BE, entropy) and T-SEDA reference docs are built in.
 
 ---
 
-## 📁 项目结构（核心）
+## 🚀 Features
+
+### Discussion & roles
+
+| Role | Description |
+|------|-------------|
+| **Students** | “My discussions” list and detail; group/individual cognitive metrics and behavior charts; AI and teacher feedback; T-SEDA reference docs. |
+| **Teachers** | Manage their classes’ discussions; edit group and per-participant evaluations/suggestions; browse other teachers’ class discussions (read-only); browse history. |
+| **System** | JWT auth, avatars, pagination and filters; dual-axis (ratio + entropy) bar charts; utterance timeline and speech-rate visualizations. |
+
+### Pipeline (main automation)
+
+- **Create task**: Choose class, participants, subject; upload discussion audio (WAV).
+- **Run pipeline**: Five steps run in sequence (transcribe → refine → label → metrics → evaluation). Supports **streaming** (see results step-by-step) or **batch**; optional **deep pipeline** (transcribe + refine + label only, no metrics/eval).
+- **Confirm & write**: When the pipeline succeeds, fill in discussion ID/time/subject and **confirm** to write results into the discussion tables; audio and intermediate artifacts are then cleaned up.
+- **External services**: Transcription and T-SEDA labeling call external APIs; refinement and evaluation use configurable LLM (e.g. OpenAI-compatible). Optional LLM-based sentence merging and web-backed refinement.
+
+---
+
+## 🔄 Pipeline
+
+The pipeline is the core automation: one task runs five steps in order. Each step has a run record and output; the next step consumes the previous step’s output.
+
+| Step | Name | Description |
+|------|------|-------------|
+| **1** | **Transcribe** | Speech-to-text (and optional speaker diarization). Supports streaming or batch; deep pipeline uses real-time transcription. |
+| **2** | **Refine** | Merge fragments into full sentences (rule-based or LLM), normalize wording. Optional web search–backed correction. |
+| **3** | **Label** | T-SEDA coding: assign dialogue codes (E, B, IB, CH, IRE, R, CA, C, RD, G) and reasons to each utterance. |
+| **4** | **Metrics** | Compute per-participant and group metrics: CDI, IDI, MDI, KCI, CCI, BE, entropy, behavior counts (fR, fCH, fB, …). |
+| **5** | **Evaluation** | LLM-generated group evaluation and per-participant evaluation/suggestion. |
+
+After all steps succeed, the user **confirms and writes to discussion**: discussion and participant records are created/updated, then task audio and intermediate data are cleaned (with file deletion deferred to `on_commit`).
+
+---
+
+## 🛠 Tech Stack
+
+<table>
+<tr>
+<td width="50%">
+
+**Backend**
+
+- [Django](https://www.djangoproject.com/) 6.0
+- [Django REST Framework](https://www.django-rest-framework.org/) 3.16
+- [Djoser](https://github.com/sunscrapers/djoser) (JWT auth)
+- [python-dotenv](https://github.com/theskumar/python-dotenv)
+- [LangChain](https://www.langchain.com/) (LLM merge / refinement)
+- [Requests](https://requests.readthedocs.io/) / [WebSockets](https://websockets.readthedocs.io/)
+
+</td>
+<td width="50%">
+
+**Frontend**
+
+- [Vue](https://vuejs.org/) 3
+- [Vue Router](https://router.vuejs.org/) 4
+- [Vuex](https://vuex.vuejs.org/) 4
+- [Chart.js](https://www.chartjs.org/) 4
+- [Axios](https://axios-http.com/)
+- [Tailwind CSS](https://tailwindcss.com/)
+
+</td>
+</tr>
+<tr>
+<td width="50%">
+
+**Data & storage**
+
+- [MySQL](https://www.mysql.com/) (via [PyMySQL](https://pymysql.readthedocs.io/))
+- [Redis](https://redis.io/) (django-redis, optional cache)
+- Django `FileField` for task audio (cleaned after write)
+
+</td>
+<td width="50%">
+
+**Pipeline / ML**
+
+- External ASR & diarization (configurable endpoints)
+- [pyannote.audio](https://github.com/pyannote/pyannote-audio) (optional, diarization)
+- [PyTorch](https://pytorch.org/) / torchaudio (optional, deep pipeline)
+- OpenAI-compatible LLM APIs (refine, label, evaluation, sentence merge)
+
+</td>
+</tr>
+</table>
+
+---
+
+## 📁 Project Structure
 
 ```
 django_hmxy/
 ├── README.md
 ├── requirements.txt
-├── llm_review_disscusion/          # 主应用目录
-│   ├── llm_review_disscusion/      # 项目配置
-│   │   ├── settings.py
-│   │   └── urls.py
-│   ├── accounts/                   # 用户、登录、头像
-│   ├── discussions/                # 讨论 API、浏览历史
-│   ├── school/                     # 班级、学生、教师、任课
-│   ├── templates/                  # 讨论详情、列表、参考文档等
-│   ├── static/                     # CSS、JS、图片
-│   ├── config/                     # config.env, qwen.env 等
-│   ├── all_api.md                  # 后端 API 文档
-│   └── media/avatars/              # 用户上传头像
-└── data/                           # 数据与 SQL 等
+├── frontend/                        # Vue 3 SPA
+│   ├── src/
+│   │   ├── views/                   # Discussion list/detail, pipeline list/detail, live
+│   │   ├── components/
+│   │   └── router/
+│   └── package.json
+├── llm_review_disscusion/           # Django project
+│   ├── llm_review_disscusion/       # Settings, URLs
+│   ├── accounts/                    # Users, JWT, avatars
+│   ├── discussions/                 # Discussion API, browse history
+│   ├── school/                      # Classes, students, teachers
+│   ├── pipeline/                    # Pipeline app
+│   │   ├── models.py                # PipelineTask, PipelineStepRun, chunks, metrics, eval
+│   │   ├── runner.py                # Shallow pipeline (steps 1–5)
+│   │   ├── deep_runner.py           # Deep pipeline (streaming transcribe + refine + label)
+│   │   ├── discussion.py            # Validate & write to discussion, cleanup
+│   │   ├── views.py                 # Task CRUD, run, confirm-discussion
+│   │   └── sentence_merge_llm.py    # LLM sentence merging
+│   ├── config/                      # config.env, API keys
+│   ├── templates/                   # Admin / manage UI
+│   └── media/
+└── data/                            # Optional data / SQL
 ```
 
 ---
 
-## ⚡ 快速开始
+## ⚡ Quick Start
 
-### 1. 环境与依赖
+### 1. Environment
 
 ```bash
-# 建议 Python 3.10+
+# Python 3.10+
 python -m venv venv
 source venv/bin/activate   # Windows: venv\Scripts\activate
 pip install -r requirements.txt
 ```
 
-### 2. 环境变量
+### 2. Environment variables
 
-在 `llm_review_disscusion/config/` 下创建或编辑 `config.env`，配置数据库等，例如：
+Create `llm_review_disscusion/config/config.env`:
 
 ```env
 DB_NAME=your_db
@@ -86,65 +180,74 @@ DB_HOST=127.0.0.1
 DB_PORT=3306
 ```
 
-### 3. 数据库与迁移
+### 3. Database
 
 ```bash
 cd llm_review_disscusion
 python manage.py migrate
-# 如需加载学校/班级/用户等初始数据，可执行自定义命令或 SQL
 ```
 
-### 4. 运行
+### 4. Run backend
 
 ```bash
+cd llm_review_disscusion
 python manage.py runserver
 ```
 
-访问 `http://127.0.0.1:8000/`，使用学号/工号与密码登录（需与 `school`、`accounts` 中数据一致）。
+→ Backend: `http://127.0.0.1:8000/`. Log in with student/teacher ID (must exist in `school` / `accounts`).
+
+### 5. Run frontend
+
+```bash
+cd frontend
+npm install
+npm run serve
+```
+
+→ Frontend dev server (proxies API to backend as configured).
 
 ---
 
-## 📡 API 一览
+## 📡 API Overview
 
-| 类型 | 方法 | 路径 | 说明 |
-|------|------|------|------|
-| 认证 | POST | `/api/jwt/create/` | 获取 JWT |
-| 认证 | GET | `/api/users/me/` | 当前用户（含头像、班级等） |
-| 认证 | POST | `/api/users/me/avatar/` | 上传头像 |
-| 讨论 | GET | `/api/discussions/student/mine/` | 学生 · 我参与的讨论列表 |
-| 讨论 | GET | `/api/discussions/student/mine/<id>/` | 学生 · 讨论详情 |
-| 讨论 | GET | `/api/discussions/teacher/mine/` | 教师 · 所教班级讨论列表 |
-| 讨论 | GET/PATCH | `/api/discussions/teacher/mine/<id>/` | 教师 · 详情与编辑评价 |
-| 讨论 | GET | `/api/discussions/teacher/all/` | 教师 · 其他班级讨论列表 |
-| 讨论 | GET | `/api/discussions/teacher/all/<id>/` | 教师 · 其他班级讨论详情（只读） |
-| 讨论 | GET | `/api/discussions/browse-history/` | 浏览历史 |
+| Category | Method | Path | Description |
+|----------|--------|------|-------------|
+| **Auth** | POST | `/api/jwt/create/` | Obtain JWT |
+| **Auth** | GET | `/api/users/me/` | Current user |
+| **Auth** | POST | `/api/users/me/avatar/` | Upload avatar |
+| **Discussions** | GET | `/api/discussions/student/mine/` | Student: my discussions |
+| **Discussions** | GET | `/api/discussions/student/mine/<id>/` | Student: discussion detail |
+| **Discussions** | GET | `/api/discussions/teacher/mine/` | Teacher: my classes’ discussions |
+| **Discussions** | GET / PATCH | `/api/discussions/teacher/mine/<id>/` | Teacher: detail & edit evaluation |
+| **Discussions** | GET | `/api/discussions/teacher/all/` | Teacher: other classes |
+| **Discussions** | GET | `/api/discussions/browse-history/` | Browse history |
+| **Pipeline** | GET / POST | `/api/pipeline/tasks/` | List / create tasks |
+| **Pipeline** | GET / PATCH | `/api/pipeline/tasks/<id>/` | Task detail / update |
+| **Pipeline** | POST | `/api/pipeline/tasks/<id>/confirm-discussion/` | Confirm & write to discussion |
 
-完整说明见 **[llm_review_disscusion/all_api.md](llm_review_disscusion/all_api.md)**。
-
----
-
-## 📚 参考文档与指标
-
-系统内嵌 **T-SEDA** 参考文档，说明 10 类对话编码（E, B, IB, CH, IRE, R, CA, C, RD, G）及下列指标含义与计算方式：
-
-- **认知与参与**: CDI、IDI、MDI、KCI、CCI、BE  
-- **信息熵**: 个体熵、小组熵、归一化熵  
-- **行为分布**: fR, fCH, fB, fCA, fIRE, fIB, fRD, fC, fE, fG  
-
-讨论详情页提供**比例与熵双纵轴柱状图**，便于同时观察比例类指标与熵的绝对值。
+See `llm_review_disscusion/docs/all_api.md` (or `all_api.md` in repo) for full API docs.
 
 ---
 
-## 📄 许可与说明
+## 📚 T-SEDA & Metrics
 
-- 文档与代码随项目更新，具体行为以实际接口与界面为准。
-- 生产部署前请修改 `SECRET_KEY`、关闭 `DEBUG` 并配置 `ALLOWED_HOSTS` 等。
+Built-in **T-SEDA** (Teacher Scheme for Educational Dialogue Analysis) reference: 10 dialogue codes (**E, B, IB, CH, IRE, R, CA, C, RD, G**) and:
+
+- **Cognitive & participation**: CDI, IDI, MDI, KCI, CCI, BE  
+- **Information entropy**: per-participant, group, normalized  
+- **Behavior counts**: fR, fCH, fB, fCA, fIRE, fIB, fRD, fC, fE, fG  
+
+Discussion detail views use **dual-axis (ratio + entropy) bar charts** for these metrics.
+
+---
+
+## 📄 License & Notes
+
+- Documentation and code follow the current release; behavior is defined by the API and UI.
+- **Production**: set a strong `SECRET_KEY`, disable `DEBUG`, and configure `ALLOWED_HOSTS` and related security options.
 
 ---
 
 <p align="center">
-  <sub>Built with Django · T-SEDA · Chart.js</sub>
+  <sub>Built with Django · Vue · T-SEDA · Chart.js</sub>
 </p>
-
-
-<>
