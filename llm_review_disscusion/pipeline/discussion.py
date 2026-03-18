@@ -3,7 +3,7 @@
 提供两个函数：
 - validate_task_for_discussion：校验任务是否满足写入讨论表的所有必填项。
 - write_pipeline_to_discussion：将流水线结果写入正式讨论表。
-写入成功后在同一事务内删除任务的多余音频与中间结果以释放磁盘与 DB 空间。
+写入成功后：事务内仅做 DB 清理；磁盘上的音频在事务提交后通过 on_commit 删除，避免回滚时文件已删的不一致。
 """
 import logging
 from pathlib import Path
@@ -30,36 +30,51 @@ from utils.cache_helpers import invalidate_discussion
 logger = logging.getLogger(__name__)
 
 
-def _cleanup_task_artifacts_after_write(task: PipelineTask) -> None:
+def _cleanup_task_artifacts_db_only(task: PipelineTask) -> tuple[str | None, str]:
     """
-    写入讨论成功后，在同一事务内删除任务的多余音频与中间结果以释放磁盘与 DB 空间。
-    删除：任务音频文件（FileField + media/pipeline_audio 下以 task_id 命名的所有文件）、
-         步骤流式块（chunks）、步骤 output 大 JSON。
-    不删：step_run 记录与规范表（utterances/metrics/eval），以便详情页仍可从规范表组装输出。
+    仅在事务内做 DB 清理：清空 task.audio 字段、删除 chunks、清空 step_run.output。
+    返回 (audio_path_or_none, task_id_str) 供 on_commit 删盘用；事务回滚时不会执行删文件。
     """
     if not task:
-        return
+        return None, ""
     task_id_str = str(task.id)
+    audio_path = None
     if getattr(task, "audio", None):
         try:
-            task.audio.delete(save=False)
-        except Exception as e:
-            logger.warning("写入讨论后删除任务音频文件失败 task_id=%s: %s", task.id, e)
+            audio_path = task.audio.path
+        except Exception:
+            pass
         task.audio = None
         task.audio_filename = ""
         task.save(update_fields=["audio", "audio_filename", "updated_at"])
-    media_root = getattr(settings, "MEDIA_ROOT", None)
-    if media_root:
-        pipeline_audio_dir = Path(media_root) / "pipeline_audio"
-        if pipeline_audio_dir.is_dir():
-            for f in pipeline_audio_dir.iterdir():
-                if f.is_file() and f.stem == task_id_str:
-                    try:
-                        f.unlink()
-                    except Exception as e:
-                        logger.warning("写入讨论后删除 media/pipeline_audio 下任务音频失败 path=%s: %s", f, e)
     PipelineStepRunChunk.objects.filter(step_run__task_id=task.id).delete()
     PipelineStepRun.objects.filter(task_id=task.id).update(output=None)
+    return audio_path, task_id_str
+
+
+def _delete_task_audio_files_after_commit(audio_path: str | None, task_id_str: str) -> None:
+    """
+    事务提交后执行：删除磁盘上的任务音频。仅在 on_commit 中调用，保证只有写入讨论成功后才删文件。
+    """
+    if audio_path:
+        try:
+            p = Path(audio_path)
+            if p.is_file():
+                p.unlink()
+        except Exception as e:
+            logger.warning("on_commit 删除任务音频文件失败 task_id=%s path=%s: %s", task_id_str, audio_path, e)
+    media_root = getattr(settings, "MEDIA_ROOT", None)
+    if not media_root:
+        return
+    pipeline_audio_dir = Path(media_root) / "pipeline_audio"
+    if not pipeline_audio_dir.is_dir():
+        return
+    for f in pipeline_audio_dir.iterdir():
+        if f.is_file() and f.stem == task_id_str:
+            try:
+                f.unlink()
+            except Exception as e:
+                logger.warning("on_commit 删除 media/pipeline_audio 下任务音频失败 path=%s: %s", f, e)
 
 
 def validate_task_for_discussion(task):
@@ -370,7 +385,8 @@ def write_pipeline_to_discussion(task):
             task.discussion_id = disc.id
             task.reserved_discussion_id = ""
             task.save(update_fields=["discussion_id", "reserved_discussion_id", "updated_at"])
-            _cleanup_task_artifacts_after_write(task)
+            audio_path, task_id_str = _cleanup_task_artifacts_db_only(task)
+            transaction.on_commit(lambda: _delete_task_audio_files_after_commit(audio_path, task_id_str))
         try:
             invalidate_discussion(cache, disc.id)
         except Exception:
