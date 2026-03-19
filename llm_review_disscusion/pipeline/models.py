@@ -47,62 +47,78 @@ class PipelineTask(models.Model):
         editable=False,
         db_column="id",
         verbose_name="任务ID",
+        db_comment="任务ID",
     )
     owner = models.ForeignKey(
         "accounts.User",
         on_delete=models.CASCADE,
         db_column="owner_id",
-        # 关联名称，用于反向查询
         related_name="pipeline_tasks",
+        db_comment="创建人，关联 accounts.User",
     )
     # 音频文件，关联到media目录下的pipeline_audio目录
     audio = models.FileField(
         upload_to=pipeline_audio_upload_to,
         null=True,
         blank=True,
-        # 最大长度指的是音频文件路径的最大长度，也就是500个字符
         max_length=500,
         verbose_name="音频文件",
+        db_comment="音频文件路径 pipeline_audio/<task_id>.<ext>",
     )
-    # 音频文件名
-    audio_filename = models.CharField(max_length=255, blank=True, db_column="audio_filename", verbose_name="原始文件名")
-    # 参与人学号列表
-    student_ids = models.JSONField(default=list, db_column="student_ids", help_text="参与人学号列表")
-    # 状态
+    audio_filename = models.CharField(
+        max_length=255, blank=True, db_column="audio_filename", verbose_name="原始文件名",
+        db_comment="原始音频文件名",
+    )
+    student_ids = models.JSONField(
+        default=list, db_column="student_ids", help_text="参与人学号列表",
+        db_comment="参与人学号列表 JSON",
+    )
     status = models.CharField(
         max_length=20,
         choices=STATUS_CHOICES,
         default="draft",
         db_column="status",
+        db_comment="draft/pending/running/paused/completed/failed",
     )
     # 是否流式执行
     is_streaming = models.BooleanField(
         default=False,
         db_column="is_streaming",
         help_text="是否流式执行；仅草稿时可设置，开始后不可更改，便于详情页实时查看每步结果",
+        db_comment="是否流式执行",
     )
-    # 是否深层流水线
     is_deep_pipeline = models.BooleanField(
         default=False,
         db_column="is_deep_pipeline",
         help_text="是否深层流水线：仅执行转录(WebSocket 实时)→精修→标注，不做指标与评价",
+        db_comment="是否深层流水线(仅转录精修标注)",
     )
-    # 当前执行到第几步
     current_step = models.PositiveSmallIntegerField(
         default=0,
         db_column="current_step",
         help_text="当前执行到第几步，1=转录 2=精修 3=标注 4=指标 5=评价，0=未开始",
+        db_comment="当前步骤 0~5",
     )
-    # 错误信息
-    error_message = models.TextField(blank=True, db_column="error_message")
-    # 转录语言
-    language = models.CharField(max_length=10, default="zh", db_column="language", help_text="转录语言")
-    # 科目
-    subject = models.CharField(max_length=100, blank=True, db_column="subject", verbose_name="科目")
-    # 讨论时间
-    discussion_timestamp = models.CharField(max_length=20, blank=True, db_column="discussion_timestamp", help_text="讨论时间")
-    # 教师工号
-    teacher_id = models.CharField(max_length=20, blank=True, db_column="teacher_id", verbose_name="教师工号")
+    error_message = models.TextField(
+        blank=True, db_column="error_message",
+        db_comment="失败时错误详情",
+    )
+    language = models.CharField(
+        max_length=10, default="zh", db_column="language", help_text="转录语言",
+        db_comment="转录语言",
+    )
+    subject = models.CharField(
+        max_length=100, blank=True, db_column="subject", verbose_name="科目",
+        db_comment="科目",
+    )
+    discussion_timestamp = models.CharField(
+        max_length=20, blank=True, db_column="discussion_timestamp", help_text="讨论时间",
+        db_comment="讨论时间",
+    )
+    teacher_id = models.CharField(
+        max_length=20, blank=True, db_column="teacher_id", verbose_name="教师工号",
+        db_comment="教师工号",
+    )
     # 班级，是 school.Class 的外键
     school_class = models.ForeignKey(
         "school.Class",
@@ -112,14 +128,19 @@ class PipelineTask(models.Model):
         db_column="school_class_id",
         related_name="pipeline_tasks",
         verbose_name="班级",
+        db_comment="班级",
     )
-    group_id = models.CharField(max_length=10, blank=True, db_column="group_id", help_text="小组 ID")
+    group_id = models.CharField(
+        max_length=10, blank=True, db_column="group_id", help_text="小组 ID",
+        db_comment="小组ID",
+    )
     reserved_discussion_id = models.CharField(
         max_length=100,
         blank=True,
         db_column="reserved_discussion_id",
         verbose_name="预占讨论ID",
         help_text="界面生成的讨论 UUID，写入讨论表时使用",
+        db_comment="预占讨论UUID",
     )
     discussion = models.ForeignKey(
         "discussions.Discussion",
@@ -130,16 +151,19 @@ class PipelineTask(models.Model):
         related_name="pipeline_tasks",
         verbose_name="关联讨论",
         help_text="五步全部完成后可关联到讨论表",
+        db_comment="五步完成后关联的讨论",
     )
     created_at = models.DateTimeField(
         auto_now_add=True,
         db_column="created_at",
         verbose_name="创建时间",
+        db_comment="创建时间",
     )
     updated_at = models.DateTimeField(
         auto_now=True,
         db_column="updated_at",
         verbose_name="更新时间",
+        db_comment="更新时间",
     )
 
     class Meta:
@@ -200,11 +224,13 @@ class PipelineStepRun(models.Model):
         db_column="task_id",
         related_name="step_runs",
         verbose_name="所属任务",
+        db_comment="所属任务",
     )
     step_order = models.PositiveSmallIntegerField(
         db_column="step_order",
         verbose_name="步骤序号",
         help_text="1=转录 2=精修 3=标注 4=指标 5=评价",
+        db_comment="步骤序号 1~5",
     )
     status = models.CharField(
         max_length=20,
@@ -212,6 +238,7 @@ class PipelineStepRun(models.Model):
         default="pending",
         db_column="status",
         verbose_name="状态",
+        db_comment="pending/running/success/failed/skipped",
     )
     input_snapshot = models.JSONField(
         null=True,
@@ -219,6 +246,7 @@ class PipelineStepRun(models.Model):
         db_column="input_snapshot",
         verbose_name="输入快照",
         help_text="该步骤的输入 JSON 快照",
+        db_comment="该步骤输入 JSON 快照",
     )
     output = models.JSONField(
         null=True,
@@ -226,23 +254,27 @@ class PipelineStepRun(models.Model):
         db_column="output",
         verbose_name="输出",
         help_text="该步骤的完整输出 JSON",
+        db_comment="该步骤完整输出 JSON",
     )
     error_message = models.TextField(
         blank=True,
         db_column="error_message",
         verbose_name="错误信息",
+        db_comment="错误信息",
     )
     started_at = models.DateTimeField(
         null=True,
         blank=True,
         db_column="started_at",
         verbose_name="开始时间",
+        db_comment="开始时间",
     )
     finished_at = models.DateTimeField(
         null=True,
         blank=True,
         db_column="finished_at",
         verbose_name="完成时间",
+        db_comment="完成时间",
     )
 
     class Meta:
@@ -266,16 +298,19 @@ class PipelineStepRunChunk(models.Model):
         db_column="step_run_id",
         related_name="chunks",
         verbose_name="所属步骤",
+        db_comment="所属步骤",
     )
     chunk_order = models.PositiveIntegerField(
         db_column="chunk_order",
         verbose_name="块序号",
         help_text="流式输出块的顺序",
+        db_comment="流式块序号",
     )
     payload = models.JSONField(
         db_column="payload",
         verbose_name="块内容",
         help_text="本块的 JSON 内容",
+        db_comment="本块 JSON 内容",
     )
 
     class Meta:
@@ -294,38 +329,47 @@ class PipelineStepRunUtterance(models.Model):
         db_column="step_run_id",
         related_name="utterances",
         verbose_name="所属步骤",
+        db_comment="所属步骤",
     )
     utterance_order = models.PositiveIntegerField(
         db_column="utterance_order",
         verbose_name="发言序号",
+        db_comment="发言序号",
     )
     start = models.DecimalField(
         max_digits=10, decimal_places=3, default=0, db_column="start",
         verbose_name="开始时间(秒)",
+        db_comment="开始时间(秒)",
     )
     end = models.DecimalField(
         max_digits=10, decimal_places=3, default=0, db_column="end",
         verbose_name="结束时间(秒)",
+        db_comment="结束时间(秒)",
     )
     speaker = models.CharField(
         max_length=128, blank=True, db_column="speaker",
         verbose_name="说话人",
+        db_comment="说话人",
     )
     student_id = models.CharField(
         max_length=64, blank=True, db_column="student_id",
         verbose_name="学生学号",
+        db_comment="学生学号",
     )
     text = models.TextField(
         blank=True, db_column="text",
         verbose_name="发言文本",
+        db_comment="发言文本",
     )
     label = models.CharField(
         max_length=16, blank=True, db_column="label",
         verbose_name="标注编码",
+        db_comment="标注编码",
     )
     reason = models.TextField(
         blank=True, db_column="reason",
         verbose_name="标注原因",
+        db_comment="标注原因",
     )
 
     class Meta:
@@ -344,16 +388,19 @@ class PipelineStepRunMetricsSummary(models.Model):
         db_column="step_run_id",
         related_name="metrics_summary",
         verbose_name="所属步骤",
+        db_comment="所属步骤",
     )
     total_utterances = models.PositiveIntegerField(
         default=0,
         db_column="total_utterances",
         verbose_name="发言总数",
+        db_comment="发言总数",
     )
     total_participants = models.PositiveIntegerField(
         default=0,
         db_column="total_participants",
         verbose_name="参与者总数",
+        db_comment="参与者总数",
     )
 
     class Meta:
@@ -370,89 +417,109 @@ class PipelineStepRunMetricsParticipant(models.Model):
         db_column="step_run_id",
         related_name="metrics_participants",
         verbose_name="所属步骤",
+        db_comment="所属步骤",
     )
     participant_order = models.PositiveIntegerField(
         db_column="participant_order",
         verbose_name="参与者序号",
+        db_comment="参与者序号",
     )
     speaker = models.CharField(
         max_length=128, blank=True, db_column="speaker",
         verbose_name="说话人",
+        db_comment="说话人",
     )
     student_id = models.CharField(
         max_length=64, blank=True, db_column="student_id",
         verbose_name="学生学号",
+        db_comment="学生学号",
     )
     utterance_count = models.PositiveIntegerField(
         default=0, db_column="utterance_count",
         verbose_name="发言次数",
+        db_comment="发言次数",
     )
     frequency_ratio = models.DecimalField(
         max_digits=8, decimal_places=4, default=0, db_column="frequency_ratio",
         verbose_name="发言频率比例",
+        db_comment="发言频率比例",
     )
     total_duration_sec = models.DecimalField(
         max_digits=10, decimal_places=2, default=0, db_column="total_duration_sec",
         verbose_name="发言总时长(秒)",
+        db_comment="发言总时长(秒)",
     )
     avg_duration_sec = models.DecimalField(
         max_digits=10, decimal_places=2, default=0, db_column="avg_duration_sec",
         verbose_name="平均发言时长(秒)",
+        db_comment="平均发言时长(秒)",
     )
     total_chars = models.PositiveIntegerField(
         default=0, db_column="total_chars",
         verbose_name="发言总字数",
+        db_comment="发言总字数",
     )
     speech_rate_chars_per_sec = models.DecimalField(
         max_digits=8, decimal_places=2, default=0, db_column="speech_rate_chars_per_sec",
         verbose_name="语速(字/秒)",
+        db_comment="语速(字/秒)",
     )
     labeled_count = models.PositiveIntegerField(
         default=0, db_column="labeled_count",
         verbose_name="被标注次数",
+        db_comment="被标注次数",
     )
     BE = models.DecimalField(
         max_digits=8, decimal_places=4, default=0, db_column="BE",
         verbose_name="基础表达比例",
         help_text="BE",
+        db_comment="基础表达比例 BE",
     )
     CDI = models.DecimalField(
         max_digits=8, decimal_places=4, default=0, db_column="CDI",
         verbose_name="认知深度指数",
         help_text="CDI",
+        db_comment="认知深度指数 CDI",
     )
     IDI = models.DecimalField(
         max_digits=8, decimal_places=4, default=0, db_column="IDI",
         verbose_name="探究驱动指数",
         help_text="IDI",
+        db_comment="探究驱动指数 IDI",
     )
     MDI = models.DecimalField(
         max_digits=8, decimal_places=4, default=0, db_column="MDI",
         verbose_name="元认知指数",
         help_text="MDI",
+        db_comment="元认知指数 MDI",
     )
     KCI = models.DecimalField(
         max_digits=8, decimal_places=4, default=0, db_column="KCI",
         verbose_name="知识联系指数",
         help_text="KCI",
+        db_comment="知识联系指数 KCI",
     )
     CCI = models.DecimalField(
         max_digits=8, decimal_places=4, default=0, db_column="CCI",
         verbose_name="协作建构指数",
         help_text="CCI",
+        db_comment="协作建构指数 CCI",
     )
     entropy_raw = models.DecimalField(
         max_digits=10, decimal_places=4, default=0, db_column="entropy_raw",
         verbose_name="信息熵(原始)",
+        db_comment="信息熵(原始)",
     )
     entropy_normalized = models.DecimalField(
         max_digits=8, decimal_places=4, default=0, db_column="entropy_normalized",
         verbose_name="归一化信息熵",
+        db_comment="归一化信息熵",
     )
     label_counts = models.JSONField(
         default=dict, blank=True, db_column="label_counts",
         verbose_name="各类编码条数",
         help_text="各标签编码的计数 dict",
+        db_comment="各标签编码计数 dict",
     )
 
     class Meta:
@@ -471,27 +538,33 @@ class PipelineStepRunMetricsGroup(models.Model):
         db_column="step_run_id",
         related_name="metrics_group",
         verbose_name="所属步骤",
+        db_comment="所属步骤",
     )
     total_utterances = models.PositiveIntegerField(
         default=0, db_column="total_utterances",
         verbose_name="发言总数",
+        db_comment="发言总数",
     )
     total_labeled = models.PositiveIntegerField(
         default=0, db_column="total_labeled",
         verbose_name="被标注总数",
+        db_comment="被标注总数",
     )
     entropy_raw = models.DecimalField(
         max_digits=10, decimal_places=4, default=0, db_column="entropy_raw",
         verbose_name="信息熵(原始)",
+        db_comment="信息熵(原始)",
     )
     entropy_normalized = models.DecimalField(
         max_digits=8, decimal_places=4, default=0, db_column="entropy_normalized",
         verbose_name="归一化信息熵",
+        db_comment="归一化信息熵",
     )
     label_counts = models.JSONField(
         default=dict, blank=True, db_column="label_counts",
         verbose_name="各类编码条数",
         help_text="各标签编码的计数 dict",
+        db_comment="各标签编码计数 dict",
     )
 
     class Meta:
@@ -508,11 +581,13 @@ class PipelineStepRunEvalGroup(models.Model):
         db_column="step_run_id",
         related_name="eval_group",
         verbose_name="所属步骤",
+        db_comment="所属步骤",
     )
     group_evaluation = models.TextField(
         blank=True,
         db_column="group_evaluation",
         verbose_name="小组整体评价",
+        db_comment="小组整体评价",
     )
 
     class Meta:
@@ -529,26 +604,32 @@ class PipelineStepRunEvalParticipant(models.Model):
         db_column="step_run_id",
         related_name="eval_participants",
         verbose_name="所属步骤",
+        db_comment="所属步骤",
     )
     participant_order = models.PositiveIntegerField(
         db_column="participant_order",
         verbose_name="参与者序号",
+        db_comment="参与者序号",
     )
     speaker = models.CharField(
         max_length=128, blank=True, db_column="speaker",
         verbose_name="说话人",
+        db_comment="说话人",
     )
     student_id = models.CharField(
         max_length=64, blank=True, db_column="student_id",
         verbose_name="学生学号",
+        db_comment="学生学号",
     )
     evaluation = models.TextField(
         blank=True, db_column="evaluation",
         verbose_name="评价",
+        db_comment="评价",
     )
     suggestion = models.TextField(
         blank=True, db_column="suggestion",
         verbose_name="建议",
+        db_comment="建议",
     )
 
     class Meta:

@@ -34,6 +34,7 @@ class User(AbstractUser):
         default='student',
         verbose_name='用户类型',
         help_text='教师或学生，用于权限与首页展示',
+        db_comment='用户类型 teacher/student',
     )
     avatar = models.ImageField(
         upload_to=avatar_upload_to,
@@ -41,6 +42,7 @@ class User(AbstractUser):
         blank=True,
         verbose_name='头像',
         help_text='头像图片，路径为 avatars/<学号或工号>.<扩展名>',
+        db_comment='头像路径 avatars/<学号或工号>.<ext>',
     )
 
     class Meta:

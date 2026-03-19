@@ -12,11 +12,13 @@ class Class(models.Model):
         unique=True,
         verbose_name='班级编号',
         help_text='班级唯一编号，如 2024-1',
+        db_comment='班级唯一编号，如 2024-1',
     )
     class_name = models.CharField(
         max_length=50,
         verbose_name='班级名称',
         help_text='班级显示名称',
+        db_comment='班级显示名称',
     )
 
     class Meta:
@@ -35,20 +37,24 @@ class Teacher(models.Model):
         unique=True,
         verbose_name='教师工号',
         help_text='教师唯一工号',
+        db_comment='教师唯一工号',
     )
     teacher_name = models.CharField(
         max_length=50,
         verbose_name='教师姓名',
+        db_comment='教师姓名',
     )
     gender = models.CharField(
         max_length=10,
         choices=GENDER_CHOICES,
         verbose_name='性别',
+        db_comment='性别：男/女',
     )
     password_plain = models.CharField(
         max_length=100,
         verbose_name='明文密码',
         help_text='登录用密码（明文存储，仅限内部环境）',
+        db_comment='登录用密码（明文，仅限内部）',
     )
     user = models.OneToOneField(
         settings.AUTH_USER_MODEL,
@@ -58,6 +64,7 @@ class Teacher(models.Model):
         related_name='teacher_profile',
         verbose_name='关联用户',
         help_text='与 accounts 用户表一对一，用于登录',
+        db_comment='关联 accounts 用户，用于登录',
     )
 
     class Meta:
@@ -79,34 +86,41 @@ class Student(models.Model):
         unique=True,
         verbose_name='学号',
         help_text='学生唯一学号',
+        db_comment='学生唯一学号',
     )
     student_name = models.CharField(
         max_length=50,
         verbose_name='学生姓名',
+        db_comment='学生姓名',
     )
     gender = models.CharField(
         max_length=2,
         choices=GENDER_CHOICES,
         verbose_name='性别',
+        db_comment='性别：男/女',
     )
     group_id = models.IntegerField(
         verbose_name='小组号',
         help_text='讨论时所在小组编号，同一班级内与 group_inner_id 组合唯一',
+        db_comment='讨论时小组编号，与 group_inner_id 组合唯一',
     )
     group_inner_id = models.IntegerField(
         verbose_name='组内序号',
         help_text='小组内的成员序号，从 1 开始',
+        db_comment='小组内成员序号，从 1 开始',
     )
     password_plain = models.CharField(
         max_length=100,
         verbose_name='明文密码',
         help_text='登录用密码（明文存储，仅限内部环境）',
+        db_comment='登录用密码（明文，仅限内部）',
     )
     school_class = models.ForeignKey(
         Class,
         on_delete=models.CASCADE,
         db_column='class_id',
         verbose_name='所属班级',
+        db_comment='所属班级',
     )
     user = models.OneToOneField(
         settings.AUTH_USER_MODEL,
@@ -116,6 +130,7 @@ class Student(models.Model):
         related_name='student_profile',
         verbose_name='关联用户',
         help_text='与 accounts 用户表一对一，用于登录',
+        db_comment='关联 accounts 用户，用于登录',
     )
 
     class Meta:
@@ -140,6 +155,7 @@ class ClassTeacher(models.Model):
         max_length=100,
         verbose_name='科目',
         help_text='如语文、数学',
+        db_comment='科目，如语文、数学',
     )
     school_class = models.ForeignKey(
         Class,
@@ -147,6 +163,7 @@ class ClassTeacher(models.Model):
         db_column='class_id',
         to_field='class_id',
         verbose_name='班级',
+        db_comment='班级',
     )
     teacher = models.ForeignKey(
         Teacher,
@@ -154,6 +171,7 @@ class ClassTeacher(models.Model):
         db_column='teacher_id',
         to_field='teacher_id',
         verbose_name='教师',
+        db_comment='教师',
     )
 
     class Meta:
@@ -171,15 +189,18 @@ class StudentVoiceProfile(models.Model):
         to_field='student_id',
         related_name='voice_profile',
         verbose_name='学生',
+        db_comment='学生',
     )
     embedding = models.JSONField(
         verbose_name='声纹向量',
         help_text='256 维声纹向量，如 [0.1, -0.2, ...]，用于说话人识别',
+        db_comment='256 维声纹向量，用于说话人识别',
     )
     created_at = models.DateTimeField(
         auto_now_add=True,
         db_column='created_at',
         verbose_name='创建时间',
+        db_comment='创建时间',
     )
 
     class Meta:
