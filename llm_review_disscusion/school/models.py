@@ -7,8 +7,17 @@ GENDER_CHOICES = [('男', '男'), ('女', '女')]
 
 class Class(models.Model):
     """班级，表 school_class"""
-    class_id = models.CharField(max_length=20, unique=True)
-    class_name = models.CharField(max_length=50)
+    class_id = models.CharField(
+        max_length=20,
+        unique=True,
+        verbose_name='班级编号',
+        help_text='班级唯一编号，如 2024-1',
+    )
+    class_name = models.CharField(
+        max_length=50,
+        verbose_name='班级名称',
+        help_text='班级显示名称',
+    )
 
     class Meta:
         db_table = 'school_class'
@@ -21,16 +30,34 @@ class Class(models.Model):
 
 class Teacher(models.Model):
     """教师，表 school_teacher"""
-    teacher_id = models.CharField(max_length=20, unique=True)
-    teacher_name = models.CharField(max_length=50)
-    gender = models.CharField(max_length=10, choices=GENDER_CHOICES)
-    password_plain = models.CharField(max_length=100)
+    teacher_id = models.CharField(
+        max_length=20,
+        unique=True,
+        verbose_name='教师工号',
+        help_text='教师唯一工号',
+    )
+    teacher_name = models.CharField(
+        max_length=50,
+        verbose_name='教师姓名',
+    )
+    gender = models.CharField(
+        max_length=10,
+        choices=GENDER_CHOICES,
+        verbose_name='性别',
+    )
+    password_plain = models.CharField(
+        max_length=100,
+        verbose_name='明文密码',
+        help_text='登录用密码（明文存储，仅限内部环境）',
+    )
     user = models.OneToOneField(
         settings.AUTH_USER_MODEL,
         on_delete=models.CASCADE,
         null=True,
         blank=True,
-        related_name='teacher_profile'
+        related_name='teacher_profile',
+        verbose_name='关联用户',
+        help_text='与 accounts 用户表一对一，用于登录',
     )
 
     class Meta:
@@ -47,23 +74,48 @@ class Teacher(models.Model):
 
 class Student(models.Model):
     """学生，表 school_student"""
-    student_id = models.CharField(max_length=20, unique=True)
-    student_name = models.CharField(max_length=50)
-    gender = models.CharField(max_length=2, choices=GENDER_CHOICES)
-    group_id = models.IntegerField()
-    group_inner_id = models.IntegerField()
-    password_plain = models.CharField(max_length=100)
+    student_id = models.CharField(
+        max_length=20,
+        unique=True,
+        verbose_name='学号',
+        help_text='学生唯一学号',
+    )
+    student_name = models.CharField(
+        max_length=50,
+        verbose_name='学生姓名',
+    )
+    gender = models.CharField(
+        max_length=2,
+        choices=GENDER_CHOICES,
+        verbose_name='性别',
+    )
+    group_id = models.IntegerField(
+        verbose_name='小组号',
+        help_text='讨论时所在小组编号，同一班级内与 group_inner_id 组合唯一',
+    )
+    group_inner_id = models.IntegerField(
+        verbose_name='组内序号',
+        help_text='小组内的成员序号，从 1 开始',
+    )
+    password_plain = models.CharField(
+        max_length=100,
+        verbose_name='明文密码',
+        help_text='登录用密码（明文存储，仅限内部环境）',
+    )
     school_class = models.ForeignKey(
         Class,
         on_delete=models.CASCADE,
-        db_column='class_id'
+        db_column='class_id',
+        verbose_name='所属班级',
     )
     user = models.OneToOneField(
         settings.AUTH_USER_MODEL,
         on_delete=models.CASCADE,
         null=True,
         blank=True,
-        related_name='student_profile'
+        related_name='student_profile',
+        verbose_name='关联用户',
+        help_text='与 accounts 用户表一对一，用于登录',
     )
 
     class Meta:
@@ -84,18 +136,24 @@ class Student(models.Model):
 
 class ClassTeacher(models.Model):
     """班级-教师-科目，表 school_class_teacher。表中 class_id、teacher_id 存的是字符串编号，需 to_field 与 Class/Teacher 对应字段关联。"""
-    subject = models.CharField(max_length=100)
+    subject = models.CharField(
+        max_length=100,
+        verbose_name='科目',
+        help_text='如语文、数学',
+    )
     school_class = models.ForeignKey(
         Class,
         on_delete=models.CASCADE,
         db_column='class_id',
-        to_field='class_id'
+        to_field='class_id',
+        verbose_name='班级',
     )
     teacher = models.ForeignKey(
         Teacher,
         on_delete=models.CASCADE,
         db_column='teacher_id',
-        to_field='teacher_id'
+        to_field='teacher_id',
+        verbose_name='教师',
     )
 
     class Meta:
@@ -112,11 +170,17 @@ class StudentVoiceProfile(models.Model):
         db_column='student_id',
         to_field='student_id',
         related_name='voice_profile',
+        verbose_name='学生',
     )
     embedding = models.JSONField(
-        help_text='256 维声纹向量，如 [0.1, -0.2, ...]',
+        verbose_name='声纹向量',
+        help_text='256 维声纹向量，如 [0.1, -0.2, ...]，用于说话人识别',
     )
-    created_at = models.DateTimeField(auto_now_add=True, db_column='created_at')
+    created_at = models.DateTimeField(
+        auto_now_add=True,
+        db_column='created_at',
+        verbose_name='创建时间',
+    )
 
     class Meta:
         db_table = 'school_student_voice_profile'

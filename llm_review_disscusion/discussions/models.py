@@ -7,41 +7,103 @@ from school.models import Class, Teacher, Student
 
 class Discussion(models.Model):
     """讨论场次，表 discussions（与 hmxy_db 中 discussions 表结构一致）"""
-    id = models.CharField(max_length=100, primary_key=True)
-    timestamp = models.CharField(max_length=20)
-    group_id = models.CharField(max_length=10)
-    subject = models.CharField(max_length=100)
-    source = models.CharField(max_length=100)
-    total_utterances = models.IntegerField()
-    participant_count = models.IntegerField()
+    id = models.CharField(
+        max_length=100,
+        primary_key=True,
+        verbose_name='讨论ID',
+        help_text='讨论场次唯一标识，如 UUID',
+    )
+    timestamp = models.CharField(
+        max_length=20,
+        verbose_name='时间戳',
+        help_text='讨论发生时间标识',
+    )
+    group_id = models.CharField(
+        max_length=10,
+        verbose_name='小组ID',
+    )
+    subject = models.CharField(
+        max_length=100,
+        verbose_name='科目',
+    )
+    source = models.CharField(
+        max_length=100,
+        verbose_name='来源',
+        help_text='数据来源标识',
+    )
+    total_utterances = models.IntegerField(
+        verbose_name='发言总数',
+    )
+    participant_count = models.IntegerField(
+        verbose_name='参与者人数',
+    )
 
-    # 小组指标
-    group_CDI = models.DecimalField(max_digits=10, decimal_places=4, null=True, blank=True)
-    group_IDI = models.DecimalField(max_digits=10, decimal_places=4, null=True, blank=True)
-    group_MDI = models.DecimalField(max_digits=10, decimal_places=4, null=True, blank=True)
-    group_KCI = models.DecimalField(max_digits=10, decimal_places=4, null=True, blank=True)
-    group_CCI = models.DecimalField(max_digits=10, decimal_places=4, null=True, blank=True)
-    group_BE = models.DecimalField(max_digits=10, decimal_places=4, null=True, blank=True)
-    group_entropy_H = models.DecimalField(max_digits=10, decimal_places=4, null=True, blank=True)
-    group_Ts = models.IntegerField(null=True, blank=True)
-    group_fR = models.IntegerField(null=True, blank=True)
-    group_fCH = models.IntegerField(null=True, blank=True)
-    group_fB = models.IntegerField(null=True, blank=True)
-    group_fCA = models.IntegerField(null=True, blank=True)
-    group_fIRE = models.IntegerField(null=True, blank=True)
-    group_fIB = models.IntegerField(null=True, blank=True)
-    group_fRD = models.IntegerField(null=True, blank=True)
-    group_fC = models.IntegerField(null=True, blank=True)
-    group_fE = models.IntegerField(null=True, blank=True)
-    group_fG = models.IntegerField(null=True, blank=True)
+    # 小组指标（小组层面汇总）
+    group_CDI = models.DecimalField(
+        max_digits=10, decimal_places=4, null=True, blank=True,
+        verbose_name='小组认知深度指数',
+        help_text='CDI = 小组层面认知深度指数',
+    )
+    group_IDI = models.DecimalField(
+        max_digits=10, decimal_places=4, null=True, blank=True,
+        verbose_name='小组探究驱动指数',
+        help_text='IDI = 小组层面探究驱动指数',
+    )
+    group_MDI = models.DecimalField(
+        max_digits=10, decimal_places=4, null=True, blank=True,
+        verbose_name='小组元认知指数',
+        help_text='MDI = 小组层面元认知指数',
+    )
+    group_KCI = models.DecimalField(
+        max_digits=10, decimal_places=4, null=True, blank=True,
+        verbose_name='小组知识联系指数',
+        help_text='KCI = 小组层面知识联系指数',
+    )
+    group_CCI = models.DecimalField(
+        max_digits=10, decimal_places=4, null=True, blank=True,
+        verbose_name='小组协作建构指数',
+        help_text='CCI = 小组层面协作建构指数',
+    )
+    group_BE = models.DecimalField(
+        max_digits=10, decimal_places=4, null=True, blank=True,
+        verbose_name='小组基础表达比例',
+        help_text='BE = 小组层面基础表达占比',
+    )
+    group_entropy_H = models.DecimalField(
+        max_digits=10, decimal_places=4, null=True, blank=True,
+        verbose_name='小组信息熵',
+        help_text='小组层面发言分布信息熵',
+    )
+    group_Ts = models.IntegerField(
+        null=True, blank=True,
+        verbose_name='小组发言总次数',
+        help_text='Ts = 小组内发言总次数',
+    )
+    group_fR = models.IntegerField(null=True, blank=True, verbose_name='小组编码fR条数', help_text='小组层面某类编码计数')
+    group_fCH = models.IntegerField(null=True, blank=True, verbose_name='小组编码fCH条数', help_text='小组层面某类编码计数')
+    group_fB = models.IntegerField(null=True, blank=True, verbose_name='小组编码fB条数', help_text='小组层面某类编码计数')
+    group_fCA = models.IntegerField(null=True, blank=True, verbose_name='小组编码fCA条数', help_text='小组层面某类编码计数')
+    group_fIRE = models.IntegerField(null=True, blank=True, verbose_name='小组编码fIRE条数', help_text='小组层面某类编码计数')
+    group_fIB = models.IntegerField(null=True, blank=True, verbose_name='小组编码fIB条数', help_text='小组层面某类编码计数')
+    group_fRD = models.IntegerField(null=True, blank=True, verbose_name='小组编码fRD条数', help_text='小组层面某类编码计数')
+    group_fC = models.IntegerField(null=True, blank=True, verbose_name='小组编码fC条数', help_text='小组层面某类编码计数')
+    group_fE = models.IntegerField(null=True, blank=True, verbose_name='小组编码fE条数', help_text='小组层面某类编码计数')
+    group_fG = models.IntegerField(null=True, blank=True, verbose_name='小组编码fG条数', help_text='小组层面某类编码计数')
 
-    ai_group_evaluation = models.TextField(blank=True)
-    teacher_group_evaluation = models.TextField(blank=True)
+    ai_group_evaluation = models.TextField(
+        blank=True,
+        verbose_name='AI小组评价',
+    )
+    teacher_group_evaluation = models.TextField(
+        blank=True,
+        verbose_name='教师小组评价',
+    )
 
     school_class = models.ForeignKey(
         Class,
         on_delete=models.CASCADE,
-        db_column='class_id'
+        db_column='class_id',
+        verbose_name='所属班级',
     )
     teacher = models.ForeignKey(
         Teacher,
@@ -50,6 +112,7 @@ class Discussion(models.Model):
         blank=True,
         db_column='teacher_id',
         to_field='teacher_id',
+        verbose_name='负责教师',
     )
 
     class Meta:
@@ -66,52 +129,106 @@ class Participant(models.Model):
     discussion = models.ForeignKey(
         Discussion,
         on_delete=models.CASCADE,
-        db_column='discussion_id'
+        db_column='discussion_id',
+        verbose_name='讨论场次',
     )
     student = models.ForeignKey(
         Student,
         on_delete=models.CASCADE,
         db_column='student_id',
-        to_field='student_id'
+        to_field='student_id',
+        verbose_name='学生',
     )
-    speaker_name = models.CharField(max_length=50)
-    group_inner_id = models.IntegerField(null=True, blank=True)
+    speaker_name = models.CharField(
+        max_length=50,
+        verbose_name='发言人姓名',
+    )
+    group_inner_id = models.IntegerField(
+        null=True,
+        blank=True,
+        verbose_name='组内序号',
+    )
 
-    Ts = models.IntegerField(null=True, blank=True)
-    CDI = models.DecimalField(max_digits=10, decimal_places=4, null=True, blank=True)
-    IDI = models.DecimalField(max_digits=10, decimal_places=4, null=True, blank=True)
-    MDI = models.DecimalField(max_digits=10, decimal_places=4, null=True, blank=True)
-    KCI = models.DecimalField(max_digits=10, decimal_places=4, null=True, blank=True)
-    CCI = models.DecimalField(max_digits=10, decimal_places=4, null=True, blank=True)
-    BE = models.DecimalField(max_digits=10, decimal_places=4, null=True, blank=True)
-    # 总发言时长（秒）
-    total_duration_sec = models.DecimalField(max_digits=12, decimal_places=4, null=True, blank=True)
-    # 平均每次发言时长（秒）
-    avg_duration_sec = models.DecimalField(max_digits=10, decimal_places=4, null=True, blank=True)
-    # 发言总字数
-    total_chars = models.IntegerField(null=True, blank=True)
-    # 平均语速（字/秒）
-    avg_speech_rate = models.DecimalField(max_digits=8, decimal_places=4, null=True, blank=True)
-    # 发言频率比（该人 Ts / 小组总 Ts）
-    speech_frequency_ratio = models.DecimalField(max_digits=6, decimal_places=6, null=True, blank=True)
-    # 语速时序（可选，用于图表）
-    speech_rates = models.JSONField(null=True, blank=True, help_text='[[timestamp, rate], ...]')
-    entropy_H = models.DecimalField(max_digits=10, decimal_places=4, null=True, blank=True)
-    fR = models.IntegerField(null=True, blank=True)
-    fCH = models.IntegerField(null=True, blank=True)
-    fB = models.IntegerField(null=True, blank=True)
-    fCA = models.IntegerField(null=True, blank=True)
-    fIRE = models.IntegerField(null=True, blank=True)
-    fIB = models.IntegerField(null=True, blank=True)
-    fRD = models.IntegerField(null=True, blank=True)
-    fC = models.IntegerField(null=True, blank=True)
-    fE = models.IntegerField(null=True, blank=True)
-    fG = models.IntegerField(null=True, blank=True)
+    Ts = models.IntegerField(
+        null=True, blank=True,
+        verbose_name='发言次数',
+        help_text='该参与者在本场讨论中的发言次数',
+    )
+    CDI = models.DecimalField(
+        max_digits=10, decimal_places=4, null=True, blank=True,
+        verbose_name='认知深度指数',
+        help_text='CDI = 认知深度指数',
+    )
+    IDI = models.DecimalField(
+        max_digits=10, decimal_places=4, null=True, blank=True,
+        verbose_name='探究驱动指数',
+        help_text='IDI = 探究驱动指数',
+    )
+    MDI = models.DecimalField(
+        max_digits=10, decimal_places=4, null=True, blank=True,
+        verbose_name='元认知指数',
+        help_text='MDI = 元认知指数',
+    )
+    KCI = models.DecimalField(
+        max_digits=10, decimal_places=4, null=True, blank=True,
+        verbose_name='知识联系指数',
+        help_text='KCI = 知识联系指数',
+    )
+    CCI = models.DecimalField(
+        max_digits=10, decimal_places=4, null=True, blank=True,
+        verbose_name='协作建构指数',
+        help_text='CCI = 协作建构指数',
+    )
+    BE = models.DecimalField(
+        max_digits=10, decimal_places=4, null=True, blank=True,
+        verbose_name='基础表达比例',
+        help_text='BE = 基础表达占比',
+    )
+    total_duration_sec = models.DecimalField(
+        max_digits=12, decimal_places=4, null=True, blank=True,
+        verbose_name='总发言时长(秒)',
+    )
+    avg_duration_sec = models.DecimalField(
+        max_digits=10, decimal_places=4, null=True, blank=True,
+        verbose_name='平均每次发言时长(秒)',
+    )
+    total_chars = models.IntegerField(
+        null=True, blank=True,
+        verbose_name='发言总字数',
+    )
+    avg_speech_rate = models.DecimalField(
+        max_digits=8, decimal_places=4, null=True, blank=True,
+        verbose_name='平均语速(字/秒)',
+    )
+    speech_frequency_ratio = models.DecimalField(
+        max_digits=6, decimal_places=6, null=True, blank=True,
+        verbose_name='发言频率比',
+        help_text='该人 Ts / 小组总 Ts',
+    )
+    speech_rates = models.JSONField(
+        null=True, blank=True,
+        verbose_name='语速时序',
+        help_text='[[timestamp, rate], ...]，用于图表',
+    )
+    entropy_H = models.DecimalField(
+        max_digits=10, decimal_places=4, null=True, blank=True,
+        verbose_name='信息熵',
+    )
+    fR = models.IntegerField(null=True, blank=True, verbose_name='编码fR条数', help_text='某类发言编码计数')
+    fCH = models.IntegerField(null=True, blank=True, verbose_name='编码fCH条数', help_text='某类发言编码计数')
+    fB = models.IntegerField(null=True, blank=True, verbose_name='编码fB条数', help_text='某类发言编码计数')
+    fCA = models.IntegerField(null=True, blank=True, verbose_name='编码fCA条数', help_text='某类发言编码计数')
+    fIRE = models.IntegerField(null=True, blank=True, verbose_name='编码fIRE条数', help_text='某类发言编码计数')
+    fIB = models.IntegerField(null=True, blank=True, verbose_name='编码fIB条数', help_text='某类发言编码计数')
+    fRD = models.IntegerField(null=True, blank=True, verbose_name='编码fRD条数', help_text='某类发言编码计数')
+    fC = models.IntegerField(null=True, blank=True, verbose_name='编码fC条数', help_text='某类发言编码计数')
+    fE = models.IntegerField(null=True, blank=True, verbose_name='编码fE条数', help_text='某类发言编码计数')
+    fG = models.IntegerField(null=True, blank=True, verbose_name='编码fG条数', help_text='某类发言编码计数')
 
-    ai_evaluation = models.TextField()
-    ai_suggestion = models.TextField()
-    teacher_evaluation = models.TextField(blank=True)
-    teacher_suggestion = models.TextField(blank=True)
+    ai_evaluation = models.TextField(verbose_name='AI评价')
+    ai_suggestion = models.TextField(verbose_name='AI建议')
+    teacher_evaluation = models.TextField(blank=True, verbose_name='教师评价')
+    teacher_suggestion = models.TextField(blank=True, verbose_name='教师建议')
 
     # # 参与度曲线相关（与备份中 3 个小数 + 一段 JSON 对应）
     # participation_mean = models.DecimalField(
@@ -139,7 +256,8 @@ class Utterance(models.Model):
     discussion = models.ForeignKey(
         Discussion,
         on_delete=models.CASCADE,
-        db_column='discussion_id'
+        db_column='discussion_id',
+        verbose_name='讨论场次',
     )
     student = models.ForeignKey(
         Student,
@@ -148,15 +266,23 @@ class Utterance(models.Model):
         blank=True,
         db_column='student_id',
         to_field='student_id',
+        verbose_name='学生',
     )
-    sequence = models.IntegerField()
-    speaker_name = models.CharField(max_length=50)
-    group_inner_id = models.IntegerField(null=True, blank=True)
-    text = models.TextField()
-    time_start = models.CharField(max_length=30)
-    time_end = models.CharField(max_length=30)
-    tag_code = models.CharField(max_length=20, null=True, blank=True)
-    annotation_reason = models.TextField(null=True, blank=True)
+    sequence = models.IntegerField(verbose_name='发言序号')
+    speaker_name = models.CharField(max_length=50, verbose_name='发言人姓名')
+    group_inner_id = models.IntegerField(null=True, blank=True, verbose_name='组内序号')
+    text = models.TextField(verbose_name='发言内容')
+    time_start = models.CharField(max_length=30, verbose_name='开始时间')
+    time_end = models.CharField(max_length=30, verbose_name='结束时间')
+    tag_code = models.CharField(
+        max_length=20, null=True, blank=True,
+        verbose_name='标注编码',
+        help_text='发言的标注/标签代码',
+    )
+    annotation_reason = models.TextField(
+        null=True, blank=True,
+        verbose_name='标注理由',
+    )
 
     class Meta:
         db_table = 'discussions_utterance'
@@ -174,20 +300,43 @@ class BrowseHistory(models.Model):
         ('teacher', '教师'),
         ('student', '学生'),
     ]
-    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False, db_column='browse_history_id')
+    id = models.UUIDField(
+        primary_key=True,
+        default=uuid.uuid4,
+        editable=False,
+        db_column='browse_history_id',
+        verbose_name='记录ID',
+    )
     user = models.ForeignKey(
         settings.AUTH_USER_MODEL,
         on_delete=models.CASCADE,
         db_column='user_id',
+        verbose_name='用户',
     )
-    username = models.CharField(max_length=150, db_column='username', blank=True)
-    user_type = models.CharField(max_length=10, choices=USER_TYPE_CHOICES, default='student', db_column='user_type')
+    username = models.CharField(
+        max_length=150,
+        db_column='username',
+        blank=True,
+        verbose_name='用户名',
+    )
+    user_type = models.CharField(
+        max_length=10,
+        choices=USER_TYPE_CHOICES,
+        default='student',
+        db_column='user_type',
+        verbose_name='用户类型',
+    )
     discussion = models.ForeignKey(
         Discussion,
         on_delete=models.CASCADE,
         db_column='discussion_id',
+        verbose_name='讨论场次',
     )
-    browsed_at = models.DateTimeField(auto_now_add=True, db_column='browsed_at')
+    browsed_at = models.DateTimeField(
+        auto_now_add=True,
+        db_column='browsed_at',
+        verbose_name='浏览时间',
+    )
 
     class Meta:
         db_table = 'discussions_browse_history'

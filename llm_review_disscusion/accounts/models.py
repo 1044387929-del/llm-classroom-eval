@@ -23,13 +23,25 @@ def avatar_upload_to(instance, filename):
 
 
 class User(AbstractUser):
-    """自定义用户，对应表 accounts。"""
+    """自定义用户，对应表 accounts。用于教师/学生登录，与 school.Teacher、school.Student 可一对一关联。"""
     USER_TYPE_CHOICES = [
         ('teacher', '教师'),
         ('student', '学生'),
     ]
-    user_type = models.CharField(max_length=10, choices=USER_TYPE_CHOICES, default='student')
-    avatar = models.ImageField(upload_to=avatar_upload_to, null=True, blank=True, verbose_name='头像')
+    user_type = models.CharField(
+        max_length=10,
+        choices=USER_TYPE_CHOICES,
+        default='student',
+        verbose_name='用户类型',
+        help_text='教师或学生，用于权限与首页展示',
+    )
+    avatar = models.ImageField(
+        upload_to=avatar_upload_to,
+        null=True,
+        blank=True,
+        verbose_name='头像',
+        help_text='头像图片，路径为 avatars/<学号或工号>.<扩展名>',
+    )
 
     class Meta:
         db_table = 'accounts'

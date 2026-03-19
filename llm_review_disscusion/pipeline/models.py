@@ -41,10 +41,13 @@ class PipelineTask(models.Model):
         ("completed", "已完成"),
         ("failed", "失败"),
     ]
-    # 任务ID
-    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False, db_column="id")
-    # 用户，关联accounts.User表，也就是说一个用户可以创建多个任务
-    # 如果删除了某个用户，则该用户创建的所有任务都会被删除
+    id = models.UUIDField(
+        primary_key=True,
+        default=uuid.uuid4,
+        editable=False,
+        db_column="id",
+        verbose_name="任务ID",
+    )
     owner = models.ForeignKey(
         "accounts.User",
         on_delete=models.CASCADE,
@@ -115,6 +118,7 @@ class PipelineTask(models.Model):
         max_length=100,
         blank=True,
         db_column="reserved_discussion_id",
+        verbose_name="预占讨论ID",
         help_text="界面生成的讨论 UUID，写入讨论表时使用",
     )
     discussion = models.ForeignKey(
@@ -124,10 +128,19 @@ class PipelineTask(models.Model):
         blank=True,
         db_column="discussion_id",
         related_name="pipeline_tasks",
+        verbose_name="关联讨论",
         help_text="五步全部完成后可关联到讨论表",
     )
-    created_at = models.DateTimeField(auto_now_add=True, db_column="created_at")
-    updated_at = models.DateTimeField(auto_now=True, db_column="updated_at")
+    created_at = models.DateTimeField(
+        auto_now_add=True,
+        db_column="created_at",
+        verbose_name="创建时间",
+    )
+    updated_at = models.DateTimeField(
+        auto_now=True,
+        db_column="updated_at",
+        verbose_name="更新时间",
+    )
 
     class Meta:
         db_table = "pipeline_tasks"
@@ -181,27 +194,56 @@ class PipelineStepRun(models.Model):
         ("failed", "失败"),
         ("skipped", "已跳过"),
     ]
-    # 任务，关联到PipelineTask表，也就是说一个任务可以有多个步骤运行
     task = models.ForeignKey(
         PipelineTask,
         on_delete=models.CASCADE,
         db_column="task_id",
         related_name="step_runs",
+        verbose_name="所属任务",
     )
-    # 步骤序号，这个PositiveSmallIntegerField是一种整数类型，用于表示步骤的序号，范围是0到65535
-    step_order = models.PositiveSmallIntegerField(db_column="step_order")
-    # 状态，是一种字符串类型，用于表示步骤的运行状态，长度是20个字符
-    status = models.CharField(max_length=20, choices=STATUS_CHOICES, default="pending", db_column="status")
-    # 输入快照，是一种JSON类型，用于表示步骤的输入快照，可以为空
-    input_snapshot = models.JSONField(null=True, blank=True, db_column="input_snapshot")
-    # 输出，是一种JSON类型，用于表示步骤的输出，可以为空
-    output = models.JSONField(null=True, blank=True, db_column="output")
-    # 错误信息，是一种文本类型，用于表示步骤的错误信息，可以为空
-    error_message = models.TextField(blank=True, db_column="error_message")
-    # 开始时间，是一种日期时间类型，用于表示步骤的开始时间，可以为空
-    started_at = models.DateTimeField(null=True, blank=True, db_column="started_at")
-    # 完成时间，是一种日期时间类型，用于表示步骤的完成时间，可以为空
-    finished_at = models.DateTimeField(null=True, blank=True, db_column="finished_at")
+    step_order = models.PositiveSmallIntegerField(
+        db_column="step_order",
+        verbose_name="步骤序号",
+        help_text="1=转录 2=精修 3=标注 4=指标 5=评价",
+    )
+    status = models.CharField(
+        max_length=20,
+        choices=STATUS_CHOICES,
+        default="pending",
+        db_column="status",
+        verbose_name="状态",
+    )
+    input_snapshot = models.JSONField(
+        null=True,
+        blank=True,
+        db_column="input_snapshot",
+        verbose_name="输入快照",
+        help_text="该步骤的输入 JSON 快照",
+    )
+    output = models.JSONField(
+        null=True,
+        blank=True,
+        db_column="output",
+        verbose_name="输出",
+        help_text="该步骤的完整输出 JSON",
+    )
+    error_message = models.TextField(
+        blank=True,
+        db_column="error_message",
+        verbose_name="错误信息",
+    )
+    started_at = models.DateTimeField(
+        null=True,
+        blank=True,
+        db_column="started_at",
+        verbose_name="开始时间",
+    )
+    finished_at = models.DateTimeField(
+        null=True,
+        blank=True,
+        db_column="finished_at",
+        verbose_name="完成时间",
+    )
 
     class Meta:
         db_table = "pipeline_step_runs"
@@ -223,9 +265,18 @@ class PipelineStepRunChunk(models.Model):
         on_delete=models.CASCADE,
         db_column="step_run_id",
         related_name="chunks",
+        verbose_name="所属步骤",
     )
-    chunk_order = models.PositiveIntegerField(db_column="chunk_order")
-    payload = models.JSONField(db_column="payload")
+    chunk_order = models.PositiveIntegerField(
+        db_column="chunk_order",
+        verbose_name="块序号",
+        help_text="流式输出块的顺序",
+    )
+    payload = models.JSONField(
+        db_column="payload",
+        verbose_name="块内容",
+        help_text="本块的 JSON 内容",
+    )
 
     class Meta:
         db_table = "pipeline_step_run_chunks"
@@ -237,29 +288,45 @@ class PipelineStepRunChunk(models.Model):
 
 class PipelineStepRunUtterance(models.Model):
     """步骤 1/2/3 的发言列表。"""
-    # 步骤运行对象，关联到PipelineStepRun表，也就是说一个步骤运行对象可以有多个发言
     step_run = models.ForeignKey(
         PipelineStepRun,
         on_delete=models.CASCADE,
         db_column="step_run_id",
         related_name="utterances",
+        verbose_name="所属步骤",
     )
-    # 发言序号，这是一种整数类型，用于表示发言的序号，范围是0到65535
-    utterance_order = models.PositiveIntegerField(db_column="utterance_order")
-    # 开始时间，这是一种小数类型，用于表示发言的开始时间，范围是0到10位小数
-    start = models.DecimalField(max_digits=10, decimal_places=3, default=0, db_column="start")
-    # 结束时间，这是一种小数类型，用于表示发言的结束时间，范围是0到10位小数
-    end = models.DecimalField(max_digits=10, decimal_places=3, default=0, db_column="end")
-    # 说话人，这是一种字符串类型，用于表示发言的说话人，长度是128个字符
-    speaker = models.CharField(max_length=128, blank=True, db_column="speaker")
-    # 学生学号，这是一种字符串类型，用于表示发言的学生学号，长度是64个字符
-    student_id = models.CharField(max_length=64, blank=True, db_column="student_id")
-    # 发言文本，这是一种文本类型，用于表示发言的文本，可以为空
-    text = models.TextField(blank=True, db_column="text")
-    # 标注，这是一种字符串类型，用于表示发言的标注，长度是16个字符
-    label = models.CharField(max_length=16, blank=True, db_column="label")
-    # 标注原因，这是一种文本类型，用于表示发言的标注原因，可以为空
-    reason = models.TextField(blank=True, db_column="reason")
+    utterance_order = models.PositiveIntegerField(
+        db_column="utterance_order",
+        verbose_name="发言序号",
+    )
+    start = models.DecimalField(
+        max_digits=10, decimal_places=3, default=0, db_column="start",
+        verbose_name="开始时间(秒)",
+    )
+    end = models.DecimalField(
+        max_digits=10, decimal_places=3, default=0, db_column="end",
+        verbose_name="结束时间(秒)",
+    )
+    speaker = models.CharField(
+        max_length=128, blank=True, db_column="speaker",
+        verbose_name="说话人",
+    )
+    student_id = models.CharField(
+        max_length=64, blank=True, db_column="student_id",
+        verbose_name="学生学号",
+    )
+    text = models.TextField(
+        blank=True, db_column="text",
+        verbose_name="发言文本",
+    )
+    label = models.CharField(
+        max_length=16, blank=True, db_column="label",
+        verbose_name="标注编码",
+    )
+    reason = models.TextField(
+        blank=True, db_column="reason",
+        verbose_name="标注原因",
+    )
 
     class Meta:
         db_table = "pipeline_step_run_utterances"
@@ -271,17 +338,23 @@ class PipelineStepRunUtterance(models.Model):
 
 class PipelineStepRunMetricsSummary(models.Model):
     """步骤 4 指标：讨论整体汇总。"""
-    # 这里所谓一对一，就是说一个步骤运行对象只能有一个指标汇总
     step_run = models.OneToOneField(
         PipelineStepRun,
         on_delete=models.CASCADE,
         db_column="step_run_id",
         related_name="metrics_summary",
+        verbose_name="所属步骤",
     )
-    # 发言总数，这是一种整数类型，用于表示发言的总数，范围是0到65535
-    total_utterances = models.PositiveIntegerField(default=0, db_column="total_utterances")
-    # 参与者总数，这是一种整数类型，用于表示参与者的总数，范围是0到65535
-    total_participants = models.PositiveIntegerField(default=0, db_column="total_participants")
+    total_utterances = models.PositiveIntegerField(
+        default=0,
+        db_column="total_utterances",
+        verbose_name="发言总数",
+    )
+    total_participants = models.PositiveIntegerField(
+        default=0,
+        db_column="total_participants",
+        verbose_name="参与者总数",
+    )
 
     class Meta:
         db_table = "pipeline_step_run_metrics_summary"
@@ -291,53 +364,96 @@ class PipelineStepRunMetricsSummary(models.Model):
 
 class PipelineStepRunMetricsParticipant(models.Model):
     """步骤 4 指标：每位参与者的 surface/cognitive/entropy。"""
-    # 步骤运行对象，关联到PipelineStepRun表，也就是说一个步骤运行对象可以有多个参与者
     step_run = models.ForeignKey(
         PipelineStepRun,
         on_delete=models.CASCADE,
         db_column="step_run_id",
         related_name="metrics_participants",
+        verbose_name="所属步骤",
     )
-    # 参与者序号
-    participant_order = models.PositiveIntegerField(db_column="participant_order")
-    # 说话人
-    speaker = models.CharField(max_length=128, blank=True, db_column="speaker")
-    # 学生学号
-    student_id = models.CharField(max_length=64, blank=True, db_column="student_id")
-    # 发言次数
-    utterance_count = models.PositiveIntegerField(default=0, db_column="utterance_count")
-    # 发言频率比例
-    frequency_ratio = models.DecimalField(max_digits=8, decimal_places=4, default=0, db_column="frequency_ratio")
-    # 发言总时长
-    total_duration_sec = models.DecimalField(max_digits=10, decimal_places=2, default=0, db_column="total_duration_sec")
-    # 平均发言时长
-    avg_duration_sec = models.DecimalField(max_digits=10, decimal_places=2, default=0, db_column="avg_duration_sec")
-    # 发言总字数
-    total_chars = models.PositiveIntegerField(default=0, db_column="total_chars")
-    # 语速
+    participant_order = models.PositiveIntegerField(
+        db_column="participant_order",
+        verbose_name="参与者序号",
+    )
+    speaker = models.CharField(
+        max_length=128, blank=True, db_column="speaker",
+        verbose_name="说话人",
+    )
+    student_id = models.CharField(
+        max_length=64, blank=True, db_column="student_id",
+        verbose_name="学生学号",
+    )
+    utterance_count = models.PositiveIntegerField(
+        default=0, db_column="utterance_count",
+        verbose_name="发言次数",
+    )
+    frequency_ratio = models.DecimalField(
+        max_digits=8, decimal_places=4, default=0, db_column="frequency_ratio",
+        verbose_name="发言频率比例",
+    )
+    total_duration_sec = models.DecimalField(
+        max_digits=10, decimal_places=2, default=0, db_column="total_duration_sec",
+        verbose_name="发言总时长(秒)",
+    )
+    avg_duration_sec = models.DecimalField(
+        max_digits=10, decimal_places=2, default=0, db_column="avg_duration_sec",
+        verbose_name="平均发言时长(秒)",
+    )
+    total_chars = models.PositiveIntegerField(
+        default=0, db_column="total_chars",
+        verbose_name="发言总字数",
+    )
     speech_rate_chars_per_sec = models.DecimalField(
-        max_digits=8, decimal_places=2, default=0, db_column="speech_rate_chars_per_sec"
+        max_digits=8, decimal_places=2, default=0, db_column="speech_rate_chars_per_sec",
+        verbose_name="语速(字/秒)",
     )
-    # 被标注次数
-    labeled_count = models.PositiveIntegerField(default=0, db_column="labeled_count")
-    # 基础表达比例
-    BE = models.DecimalField(max_digits=8, decimal_places=4, default=0, db_column="BE")
-    # 认知深度指数
-    CDI = models.DecimalField(max_digits=8, decimal_places=4, default=0, db_column="CDI")
-    # 探究驱动指数
-    IDI = models.DecimalField(max_digits=8, decimal_places=4, default=0, db_column="IDI")
-    # 元认知指数
-    MDI = models.DecimalField(max_digits=8, decimal_places=4, default=0, db_column="MDI")
-    # 知识联系指数
-    KCI = models.DecimalField(max_digits=8, decimal_places=4, default=0, db_column="KCI")
-    # 协作建构指数
-    CCI = models.DecimalField(max_digits=8, decimal_places=4, default=0, db_column="CCI")
-    # 信息熵
-    entropy_raw = models.DecimalField(max_digits=10, decimal_places=4, default=0, db_column="entropy_raw")
-    # 归一化信息熵
-    entropy_normalized = models.DecimalField(max_digits=8, decimal_places=4, default=0, db_column="entropy_normalized")
-    # 各类编码条数
-    label_counts = models.JSONField(default=dict, blank=True, db_column="label_counts")
+    labeled_count = models.PositiveIntegerField(
+        default=0, db_column="labeled_count",
+        verbose_name="被标注次数",
+    )
+    BE = models.DecimalField(
+        max_digits=8, decimal_places=4, default=0, db_column="BE",
+        verbose_name="基础表达比例",
+        help_text="BE",
+    )
+    CDI = models.DecimalField(
+        max_digits=8, decimal_places=4, default=0, db_column="CDI",
+        verbose_name="认知深度指数",
+        help_text="CDI",
+    )
+    IDI = models.DecimalField(
+        max_digits=8, decimal_places=4, default=0, db_column="IDI",
+        verbose_name="探究驱动指数",
+        help_text="IDI",
+    )
+    MDI = models.DecimalField(
+        max_digits=8, decimal_places=4, default=0, db_column="MDI",
+        verbose_name="元认知指数",
+        help_text="MDI",
+    )
+    KCI = models.DecimalField(
+        max_digits=8, decimal_places=4, default=0, db_column="KCI",
+        verbose_name="知识联系指数",
+        help_text="KCI",
+    )
+    CCI = models.DecimalField(
+        max_digits=8, decimal_places=4, default=0, db_column="CCI",
+        verbose_name="协作建构指数",
+        help_text="CCI",
+    )
+    entropy_raw = models.DecimalField(
+        max_digits=10, decimal_places=4, default=0, db_column="entropy_raw",
+        verbose_name="信息熵(原始)",
+    )
+    entropy_normalized = models.DecimalField(
+        max_digits=8, decimal_places=4, default=0, db_column="entropy_normalized",
+        verbose_name="归一化信息熵",
+    )
+    label_counts = models.JSONField(
+        default=dict, blank=True, db_column="label_counts",
+        verbose_name="各类编码条数",
+        help_text="各标签编码的计数 dict",
+    )
 
     class Meta:
         db_table = "pipeline_step_run_metrics_participants"
@@ -354,17 +470,29 @@ class PipelineStepRunMetricsGroup(models.Model):
         on_delete=models.CASCADE,
         db_column="step_run_id",
         related_name="metrics_group",
+        verbose_name="所属步骤",
     )
-    # 发言总数
-    total_utterances = models.PositiveIntegerField(default=0, db_column="total_utterances")
-    # 被标注总数
-    total_labeled = models.PositiveIntegerField(default=0, db_column="total_labeled")
-    # 信息熵
-    entropy_raw = models.DecimalField(max_digits=10, decimal_places=4, default=0, db_column="entropy_raw")
-    # 归一化信息熵
-    entropy_normalized = models.DecimalField(max_digits=8, decimal_places=4, default=0, db_column="entropy_normalized")
-    # 各类编码条数
-    label_counts = models.JSONField(default=dict, blank=True, db_column="label_counts")
+    total_utterances = models.PositiveIntegerField(
+        default=0, db_column="total_utterances",
+        verbose_name="发言总数",
+    )
+    total_labeled = models.PositiveIntegerField(
+        default=0, db_column="total_labeled",
+        verbose_name="被标注总数",
+    )
+    entropy_raw = models.DecimalField(
+        max_digits=10, decimal_places=4, default=0, db_column="entropy_raw",
+        verbose_name="信息熵(原始)",
+    )
+    entropy_normalized = models.DecimalField(
+        max_digits=8, decimal_places=4, default=0, db_column="entropy_normalized",
+        verbose_name="归一化信息熵",
+    )
+    label_counts = models.JSONField(
+        default=dict, blank=True, db_column="label_counts",
+        verbose_name="各类编码条数",
+        help_text="各标签编码的计数 dict",
+    )
 
     class Meta:
         db_table = "pipeline_step_run_metrics_group"
@@ -379,8 +507,13 @@ class PipelineStepRunEvalGroup(models.Model):
         on_delete=models.CASCADE,
         db_column="step_run_id",
         related_name="eval_group",
+        verbose_name="所属步骤",
     )
-    group_evaluation = models.TextField(blank=True, db_column="group_evaluation")
+    group_evaluation = models.TextField(
+        blank=True,
+        db_column="group_evaluation",
+        verbose_name="小组整体评价",
+    )
 
     class Meta:
         db_table = "pipeline_step_run_eval_group"
@@ -390,23 +523,33 @@ class PipelineStepRunEvalGroup(models.Model):
 
 class PipelineStepRunEvalParticipant(models.Model):
     """步骤 5 评价：每位参与者的评价与建议。"""
-    # 挂在某一条 StepRun 上，多对一
     step_run = models.ForeignKey(
         PipelineStepRun,
         on_delete=models.CASCADE,
         db_column="step_run_id",
         related_name="eval_participants",
+        verbose_name="所属步骤",
     )
-    # 参与者序号
-    participant_order = models.PositiveIntegerField(db_column="participant_order")
-    # 说话人
-    speaker = models.CharField(max_length=128, blank=True, db_column="speaker")
-    # 学生学号
-    student_id = models.CharField(max_length=64, blank=True, db_column="student_id")
-    # 评价，这是一种文本类型，用于表示参与者的评价，可以为空
-    evaluation = models.TextField(blank=True, db_column="evaluation")
-    # 建议，这是一种文本类型，用于表示参与者的建议，可以为空
-    suggestion = models.TextField(blank=True, db_column="suggestion")
+    participant_order = models.PositiveIntegerField(
+        db_column="participant_order",
+        verbose_name="参与者序号",
+    )
+    speaker = models.CharField(
+        max_length=128, blank=True, db_column="speaker",
+        verbose_name="说话人",
+    )
+    student_id = models.CharField(
+        max_length=64, blank=True, db_column="student_id",
+        verbose_name="学生学号",
+    )
+    evaluation = models.TextField(
+        blank=True, db_column="evaluation",
+        verbose_name="评价",
+    )
+    suggestion = models.TextField(
+        blank=True, db_column="suggestion",
+        verbose_name="建议",
+    )
 
     class Meta:
         db_table = "pipeline_step_run_eval_participants"
