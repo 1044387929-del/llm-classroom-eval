@@ -54,6 +54,7 @@
 
 <script>
 import axios from 'axios'
+import { resolveMediaUrl } from '@/utils/mediaUrl'
 
 export default {
   name: 'Profile',
@@ -65,8 +66,7 @@ export default {
   },
   methods: {
     fullAvatarUrl(url) {
-      if (!url || url.startsWith('http')) return url || ''
-      return (process.env.VUE_APP_DJANGO_URL || '') + (url.startsWith('/') ? '' : '/media/') + url
+      return resolveMediaUrl(url, process.env.VUE_APP_DJANGO_URL)
     },
     formatDate(iso) {
       if (!iso) return '—'

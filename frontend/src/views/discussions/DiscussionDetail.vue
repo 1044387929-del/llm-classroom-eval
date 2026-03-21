@@ -1,39 +1,46 @@
 <template>
-  <div class="max-w-5xl mx-auto px-6 py-10 discussion-detail-page">
-    <p class="nav-links mb-6">
-      <router-link :to="listPath" class="text-primary-600 hover:text-primary-700 text-sm font-medium">← 返回讨论列表</router-link>
-    </p>
+  <div class="discussion-detail-page max-w-5xl mx-auto px-6 py-10">
+    <div class="mb-8">
+      <p class="nav-links mb-2">
+        <router-link :to="listPath" class="text-primary-600 hover:text-primary-700 text-sm font-medium">← 返回讨论列表</router-link>
+      </p>
+      <h1 v-if="!loading && discussion" class="text-2xl font-bold text-gray-900 tracking-tight">
+        {{ discussion.subject || '讨论详情' }}
+      </h1>
+      <h1 v-else-if="loading" class="text-2xl font-bold text-gray-400">加载中…</h1>
+    </div>
 
-    <p v-if="loading" class="mt-4 text-gray-500">加载中…</p>
-    <p v-else-if="error" class="mt-4 text-red-600">{{ error }}</p>
+    <div v-if="loading" class="dd-card dd-card--muted p-10 text-center text-gray-500 text-sm">正在加载讨论数据…</div>
+    <p v-else-if="error" class="dd-card border-red-100 bg-red-50/80 p-5 text-red-700 text-sm rounded-xl">{{ error }}</p>
 
     <template v-else-if="discussion">
-      <div class="mt-6 space-y-6">
-        <!-- 讨论基本信息（可折叠） -->
-        <section class="collapsible-section card-base rounded-xl border border-gray-200 shadow-sm overflow-hidden" :data-collapsed="collapsed.basic">
-          <button type="button" class="collapsible-header w-full flex items-center justify-between p-4 text-left font-semibold bg-gray-50/80 hover:bg-gray-100 transition" @click="collapsed.basic = !collapsed.basic">
-            <span><span class="collapsible-icon mr-2">{{ collapsed.basic ? '▶' : '▼' }}</span> 讨论基本信息</span>
-          </button>
-          <div v-show="!collapsed.basic" class="collapsible-body p-6 border-t">
-            <div class="text-gray-700 space-y-1">
-              <p><strong>主题：</strong>{{ discussion.subject || '（无）' }}</p>
-              <p><strong>时间：</strong>{{ formatTime(discussion.timestamp) }}</p>
-              <p><strong>班级：</strong>{{ discussion.school_class_name || '—' }}</p>
-              <p><strong>组别：</strong>第{{ discussion.group_id || '—' }}组</p>
-              <p><strong>教师：</strong>{{ discussion.teacher_name || '—' }}{{ discussion.teacher_id ? `（${discussion.teacher_id}）` : '' }}</p>
-            </div>
-          </div>
-        </section>
+      <!-- 顶部信息卡：与列表页卡片风格一致 -->
+      <section class="dd-hero card-base p-6 mb-8 shadow-card border border-gray-100" aria-label="讨论概要">
+        <p class="text-xs font-medium text-gray-500 mb-3">讨论概要</p>
+        <div class="dd-meta-row flex flex-wrap gap-x-5 gap-y-2 text-sm text-gray-600">
+          <span v-if="formatTime(discussion.timestamp)"><span class="text-gray-400">时间</span> {{ formatTime(discussion.timestamp) }}</span>
+          <span v-if="discussion.school_class_name"><span class="text-gray-400">班级</span> {{ classDisplayName(discussion.school_class_name) }}</span>
+          <span v-if="discussion.group_id != null && discussion.group_id !== ''"><span class="text-gray-400">组别</span> 第{{ discussion.group_id }}组</span>
+          <span v-if="discussion.teacher_name"><span class="text-gray-400">教师</span> {{ discussion.teacher_name }}{{ discussion.teacher_id ? `（${discussion.teacher_id}）` : '' }}</span>
+          <span v-if="participantCount != null"><span class="text-gray-400">参与</span> {{ participantCount }} 人</span>
+          <span v-if="utterances.length"><span class="text-gray-400">发言</span> {{ utterances.length }} 条</span>
+        </div>
+        <div v-if="participantsDisplay" class="mt-3 text-sm text-gray-500 leading-relaxed">
+          <span class="text-gray-400">参与学生</span> {{ participantsDisplay }}
+        </div>
+      </section>
 
+      <div class="space-y-6">
         <!-- 小组表现：指标图表 + 评价卡片 -->
-        <section class="collapsible-section card-base rounded-xl border border-gray-200 shadow-sm overflow-hidden" :data-collapsed="collapsed.group">
-          <button type="button" class="collapsible-header w-full flex items-center justify-between p-4 text-left font-semibold bg-gray-50/80 hover:bg-gray-100 transition" @click="collapsed.group = !collapsed.group">
-            <span><span class="collapsible-icon mr-2">{{ collapsed.group ? '▶' : '▼' }}</span> 小组表现</span>
+        <section class="dd-section collapsible-section card-base overflow-hidden" :data-collapsed="collapsed.group">
+          <button type="button" class="dd-section-head collapsible-header w-full flex items-center justify-between px-5 py-4 text-left" @click="collapsed.group = !collapsed.group">
+            <span class="dd-section-head-title"><span class="collapsible-icon mr-2 text-primary-brand font-bold">{{ collapsed.group ? '▶' : '▼' }}</span> 小组表现</span>
+            <span class="text-xs text-gray-400 font-normal">指标与评价</span>
           </button>
-          <div v-show="!collapsed.group" class="collapsible-body p-6 border-t space-y-6">
+          <div v-show="!collapsed.group" class="collapsible-body dd-section-body p-6 border-t border-gray-100 space-y-6">
             <!-- 小组指标图表：每个图表独立卡片分区 -->
             <div v-if="hasGroupCharts" class="group-metrics">
-              <div class="group-metrics-title text-base font-semibold text-gray-800 mb-4 pb-2 border-b border-gray-200">小组指标</div>
+              <div class="group-metrics-title dd-subtitle">小组指标</div>
               <div class="metrics-charts grid grid-cols-1 lg:grid-cols-2 gap-5">
                 <div v-if="hasGroupBar" class="chart-module rounded-xl border border-gray-200 bg-white p-4 shadow-sm" style="min-height: 260px;">
                   <div class="chart-title text-sm font-medium text-gray-700 mb-3 pb-2 border-b border-gray-100">比例与熵指标（小组汇总）</div>
@@ -58,18 +65,18 @@
               </div>
             </div>
             <!-- 小组评价卡片：独立分区 -->
-            <div class="mt-6 pt-6 border-t border-gray-200">
-              <div class="text-base font-semibold text-gray-800 mb-4 pb-2 border-b border-gray-200">小组评价</div>
+            <div class="mt-6 pt-6 border-t border-gray-100">
+              <div class="dd-subtitle">小组评价</div>
               <div class="eval-cards-wrap grid grid-cols-1 md:grid-cols-2 gap-4">
               <div v-if="discussion.ai_group_evaluation" class="eval-card eval-card--ai border border-gray-100 rounded-xl overflow-hidden shadow-sm">
-                <div class="eval-card-header px-4 py-2 bg-blue-50 font-medium flex items-center gap-2"><span>💬</span> AI 小组评价</div>
+                <div class="eval-card-header px-4 py-2.5 bg-primary-50 text-primary-800 font-medium flex items-center gap-2 border-b border-primary-100"><span aria-hidden="true">💬</span> AI 小组评价</div>
                 <div class="eval-card-body p-4 text-gray-700 whitespace-pre-wrap text-sm">{{ discussion.ai_group_evaluation }}</div>
               </div>
               <div class="eval-card eval-card--teacher border border-gray-100 rounded-xl overflow-hidden shadow-sm">
-                <div class="eval-card-header px-4 py-2 bg-gray-100 font-medium flex items-center gap-2"><span>👤</span> 教师小组评价</div>
+                <div class="eval-card-header px-4 py-2.5 bg-gray-50 font-medium text-gray-800 flex items-center gap-2 border-b border-gray-100"><span aria-hidden="true">👤</span> 教师小组评价</div>
                 <div class="eval-card-body p-4">
                   <template v-if="canEdit">
-                    <textarea v-model="teacherGroupEval" class="w-full border rounded px-3 py-2 text-sm" rows="4" placeholder="输入教师小组评价" />
+                    <textarea v-model="teacherGroupEval" class="dd-textarea w-full border border-gray-200 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-primary-200 focus:border-primary-300 outline-none transition" rows="4" placeholder="输入教师小组评价" />
                     <button type="button" class="mt-2 btn-primary text-sm" :disabled="saving" @click="saveGroupEval">{{ saving ? '保存中…' : '保存' }}</button>
                   </template>
                   <template v-else>
@@ -83,13 +90,14 @@
         </section>
 
         <!-- 个人表现 -->
-        <section class="collapsible-section card-base rounded-xl border border-gray-200 shadow-sm overflow-hidden" :data-collapsed="collapsed.participants">
-          <button type="button" class="collapsible-header w-full flex items-center justify-between p-4 text-left font-semibold bg-gray-50/80 hover:bg-gray-100 transition" @click="collapsed.participants = !collapsed.participants">
-            <span><span class="collapsible-icon mr-2">{{ collapsed.participants ? '▶' : '▼' }}</span> 个人表现</span>
+        <section class="dd-section collapsible-section card-base overflow-hidden" :data-collapsed="collapsed.participants">
+          <button type="button" class="dd-section-head collapsible-header w-full flex items-center justify-between px-5 py-4 text-left" @click="collapsed.participants = !collapsed.participants">
+            <span class="dd-section-head-title"><span class="collapsible-icon mr-2 text-primary-brand font-bold">{{ collapsed.participants ? '▶' : '▼' }}</span> 个人表现</span>
+            <span class="text-xs text-gray-400 font-normal">{{ (discussion.participants || []).length }} 人</span>
           </button>
-          <div v-show="!collapsed.participants" class="collapsible-body p-6 border-t space-y-8">
-            <div v-for="(p, idx) in (discussion.participants || [])" :key="p.id" class="participant-card rounded-xl border border-gray-200 bg-white p-5 shadow-sm space-y-4">
-              <div class="participant-head flex items-center gap-3 flex-wrap">
+          <div v-show="!collapsed.participants" class="collapsible-body dd-section-body p-6 border-t border-gray-100 space-y-8">
+            <div v-for="(p, idx) in (discussion.participants || [])" :key="p.id" class="participant-card dd-person-card rounded-xl border border-gray-100 bg-white p-6 shadow-card space-y-4">
+              <div class="participant-head flex items-center gap-3 flex-wrap pb-3 border-b border-gray-50">
                 <img v-if="p.avatar_url" :src="fullAvatarUrl(p.avatar_url)" alt="" class="w-10 h-10 rounded-full object-cover" />
                 <span class="font-medium">{{ p.speaker_name || p.student_name || p.student_id || '—' }}</span>
                 <span v-if="p.group_inner_id != null" class="text-sm text-gray-500">{{ p.group_inner_id }}号组员</span>
@@ -115,25 +123,25 @@
               </div>
               <!-- 四张评价卡片 -->
               <div class="eval-cards-wrap grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div v-if="p.ai_evaluation" class="eval-card border rounded p-3">
-                  <div class="text-xs font-medium text-gray-500 mb-1">💬 AI 评价</div>
+                <div v-if="p.ai_evaluation" class="eval-card border border-gray-100 rounded-lg p-3 bg-gray-50/50">
+                  <div class="text-xs font-medium text-primary-700 mb-1">💬 AI 评价</div>
                   <div class="text-sm text-gray-700 whitespace-pre-wrap">{{ p.ai_evaluation }}</div>
                 </div>
-                <div v-if="p.ai_suggestion" class="eval-card border rounded p-3">
-                  <div class="text-xs font-medium text-gray-500 mb-1">💡 AI 建议</div>
+                <div v-if="p.ai_suggestion" class="eval-card border border-gray-100 rounded-lg p-3 bg-gray-50/50">
+                  <div class="text-xs font-medium text-primary-700 mb-1">💡 AI 建议</div>
                   <div class="text-sm text-gray-700 whitespace-pre-wrap">{{ p.ai_suggestion }}</div>
                 </div>
-                <div class="eval-card border rounded p-3">
-                  <div class="text-xs font-medium text-gray-500 mb-1">👤 教师评价</div>
+                <div class="eval-card border border-gray-100 rounded-lg p-3">
+                  <div class="text-xs font-medium text-gray-600 mb-1">👤 教师评价</div>
                   <template v-if="canEdit">
-                    <textarea v-model="participantEvals[p.id].evaluation" class="w-full border rounded px-2 py-1 text-sm" rows="2" placeholder="教师评价" />
+                    <textarea v-model="participantEvals[p.id].evaluation" class="dd-textarea w-full border border-gray-200 rounded-lg px-2 py-1.5 text-sm focus:ring-2 focus:ring-primary-200 outline-none" rows="2" placeholder="教师评价" />
                   </template>
                   <div v-else class="text-sm text-gray-700 whitespace-pre-wrap">{{ p.teacher_evaluation || '尚待教师点评' }}</div>
                 </div>
-                <div class="eval-card border rounded p-3">
-                  <div class="text-xs font-medium text-gray-500 mb-1">📋 教师建议</div>
+                <div class="eval-card border border-gray-100 rounded-lg p-3">
+                  <div class="text-xs font-medium text-gray-600 mb-1">📋 教师建议</div>
                   <template v-if="canEdit">
-                    <textarea v-model="participantEvals[p.id].suggestion" class="w-full border rounded px-2 py-1 text-sm" rows="2" placeholder="教师建议" />
+                    <textarea v-model="participantEvals[p.id].suggestion" class="dd-textarea w-full border border-gray-200 rounded-lg px-2 py-1.5 text-sm focus:ring-2 focus:ring-primary-200 outline-none" rows="2" placeholder="教师建议" />
                   </template>
                   <div v-else class="text-sm text-gray-700 whitespace-pre-wrap">{{ p.teacher_suggestion || '尚待教师点评' }}</div>
                 </div>
@@ -144,16 +152,16 @@
         </section>
 
         <!-- 发言记录 -->
-        <section class="collapsible-section card-base rounded-xl border border-gray-200 shadow-sm overflow-hidden" :data-collapsed="collapsed.utterances">
-          <button type="button" class="collapsible-header w-full flex items-center justify-between p-4 text-left font-semibold bg-gray-50/80 hover:bg-gray-100 transition" @click="collapsed.utterances = !collapsed.utterances">
-            <span><span class="collapsible-icon mr-2">{{ collapsed.utterances ? '▶' : '▼' }}</span> 发言记录</span>
-            <span v-if="!utterancesLoading && utterances.length" class="text-sm font-normal text-gray-500">共 {{ utterances.length }} 条</span>
+        <section class="dd-section collapsible-section card-base overflow-hidden" :data-collapsed="collapsed.utterances">
+          <button type="button" class="dd-section-head collapsible-header w-full flex items-center justify-between px-5 py-4 text-left" @click="collapsed.utterances = !collapsed.utterances">
+            <span class="dd-section-head-title"><span class="collapsible-icon mr-2 text-primary-brand font-bold">{{ collapsed.utterances ? '▶' : '▼' }}</span> 发言记录</span>
+            <span v-if="!utterancesLoading && utterances.length" class="text-sm font-medium text-primary-brand">共 {{ utterances.length }} 条</span>
           </button>
-          <div v-show="!collapsed.utterances" class="collapsible-body p-6 border-t">
+          <div v-show="!collapsed.utterances" class="collapsible-body dd-section-body p-6 border-t border-gray-100">
             <p v-if="utterancesLoading" class="text-gray-500">加载中…</p>
             <div v-else-if="!utterances.length" class="text-gray-500">暂无发言记录</div>
             <ul v-else class="utterance-list max-h-[55vh] overflow-y-auto space-y-3">
-              <li v-for="(u, i) in utterances" :key="i" class="utterance-item flex gap-4 p-4 rounded-xl bg-slate-50/80 border-l-4 border-primary-brand">
+              <li v-for="(u, i) in utterances" :key="i" class="utterance-item flex gap-4 p-4 rounded-xl bg-white border border-gray-100 shadow-sm border-l-4 border-l-primary-brand hover:shadow-md transition-shadow">
                 <div class="utterance-avatar-wrap shrink-0">
                   <img v-if="speakerAvatarUrl(u.speaker_name)" :src="speakerAvatarUrl(u.speaker_name)" alt="" class="utterance-avatar w-11 h-11 rounded-full object-cover" />
                   <span v-else class="utterance-avatar-placeholder block w-11 h-11 rounded-full bg-slate-200" />
@@ -180,6 +188,7 @@
 <script>
 import axios from 'axios'
 import { Chart } from 'chart.js/auto'
+import { resolveMediaUrl } from '@/utils/mediaUrl'
 
 const CHART_COLORS = ['#5470c6', '#91cc75', '#fac858', '#ee6666', '#73c0de', '#3ba272', '#fc8452', '#9a60b4', '#ea7ccc', '#5ad8a6']
 const BEHAVIOR_LABEL_COLORS = { fR: '#5470c6', fCH: '#91cc75', fB: '#fac858', fCA: '#ee6666', fIRE: '#73c0de', fIB: '#3ba272', fRD: '#fc8452', fC: '#9a60b4', fE: '#ea7ccc', fG: '#5ad8a6' }
@@ -214,7 +223,7 @@ export default {
       teacherGroupEval: '',
       participantEvals: {},
       saving: false,
-      collapsed: { basic: false, group: false, participants: false, utterances: false },
+      collapsed: { group: false, participants: false, utterances: false },
       chartInstances: []
     }
   },
@@ -239,6 +248,21 @@ export default {
       if (this.apiSegment === 'teacher') return '/discussions/teacher/mine'
       if (this.apiSegment === 'teacher_all') return '/discussions/teacher/all'
       return '/discussions/student/mine'
+    },
+    participantCount() {
+      const n = this.discussion?.participant_count
+      if (n != null && n !== '') return Number(n)
+      const arr = this.discussion?.participants
+      return Array.isArray(arr) ? arr.length : null
+    },
+    participantsDisplay() {
+      const arr = (this.discussion?.participants || []).map(p => {
+        const name = p.student_name || p.speaker_name || ''
+        const sid = p.student_id || ''
+        if (name && sid) return `${name}（${sid}）`
+        return name || sid || ''
+      }).filter(Boolean)
+      return arr.join('、')
     },
     hasGroupBar() {
       if (!this.discussion) return false
@@ -294,10 +318,12 @@ export default {
   },
   methods: {
     colorForBehaviorLabel,
+    classDisplayName(name) {
+      if (!name) return ''
+      return /班$/.test(name) ? name : name + '班'
+    },
     fullAvatarUrl(url) {
-      if (!url) return ''
-      if (url.startsWith('http')) return url
-      return (process.env.VUE_APP_DJANGO_URL || '') + (url.startsWith('/') ? '' : '/media/') + url
+      return resolveMediaUrl(url, process.env.VUE_APP_DJANGO_URL)
     },
     formatTime(ts) {
       if (ts == null || ts === '') return ''
@@ -577,3 +603,47 @@ export default {
   }
 }
 </script>
+
+<style scoped>
+.discussion-detail-page {
+  font-feature-settings: 'kern' 1;
+}
+.dd-card {
+  @apply bg-white rounded-xl border border-gray-100 shadow-card;
+}
+.dd-card--muted {
+  @apply border-dashed border-gray-200 text-gray-500;
+}
+.dd-hero {
+  @apply relative;
+  box-shadow: 0 2px 12px rgba(0, 0, 0, 0.06);
+}
+.dd-meta-row span .text-gray-400 {
+  margin-right: 0.35rem;
+}
+.dd-section {
+  @apply border-l-4 border-primary-brand rounded-r-xl bg-white;
+  box-shadow: 0 2px 12px rgba(0, 0, 0, 0.06);
+}
+.dd-section-head {
+  @apply bg-white font-semibold text-gray-900 transition-colors;
+}
+.dd-section-head:hover {
+  @apply bg-gray-50/90;
+}
+.dd-section-head-title {
+  @apply text-base text-gray-900;
+}
+.dd-section-body {
+  @apply bg-[#fafbfc];
+}
+.dd-subtitle {
+  @apply text-base font-semibold text-gray-900 mb-4 pb-2 border-b border-gray-100;
+}
+.dd-person-card {
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.05);
+}
+.chart-module {
+  @apply bg-white;
+}
+</style>

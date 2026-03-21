@@ -63,6 +63,7 @@
 <script>
 import axios from 'axios'
 import { kamiuMascot } from '@/assets/brandAssets.js'
+import { resolveMediaUrl } from '@/utils/mediaUrl'
 
 export default {
   name: 'Header',
@@ -123,8 +124,7 @@ export default {
         })
     },
     fullAvatarUrl(url) {
-      if (!url || url.startsWith('http')) return url || ''
-      return (process.env.VUE_APP_DJANGO_URL || '') + (url.startsWith('/') ? '' : '/media/') + url
+      return resolveMediaUrl(url, process.env.VUE_APP_DJANGO_URL)
     },
     logout() {
       localStorage.removeItem('accessToken')
