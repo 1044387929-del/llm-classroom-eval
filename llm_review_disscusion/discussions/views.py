@@ -2,6 +2,9 @@ import json
 import logging
 
 from rest_framework.views import APIView
+from rest_framework.viewsets import GenericViewSet
+from rest_framework.mixins import ListModelMixin, RetrieveModelMixin, UpdateModelMixin
+from rest_framework.decorators import action
 from rest_framework.response import Response
 from rest_framework.permissions import IsAuthenticated
 from rest_framework import status
@@ -75,438 +78,231 @@ def _cache_set(key, value, timeout):
         pass
 
 
-class StudentMyDiscussionsAPIView(APIView):
-    """学生登录后，先查参与的讨论 id，再用 id 在 Discussion 模型里查完整信息返回。
-    GET /api/discussions/student/mine/
-    返回含 student 段（与教师 API 的 teacher 段对称）。
-    """
-    # 权限控制：仅学生可访问
-    permission_classes = [IsAuthenticated]
+def _segment_student(student):
+    return {"student_id": student.student_id, "student_name": getattr(student, "student_name", None)}
 
-    def get(self, request):
-        try:
-            student = Student.objects.get(student_id=request.user.username)
-        except Student.DoesNotExist:
-            return _err_code(
-                *StudentError.STUDENT_NOT_FOUND,
-                status_code=status.HTTP_403_FORBIDDEN,
-                detail_override="当前账号不是学生或学号不存在，无法查询讨论列表。",
-            )
-        student_segment = {
-            "student_id": student.student_id,
-            "student_name": getattr(student, "student_name", None),
-        }
-        cache_key = cache_key_student_list(request.user.username, request)
-        cached = _cache_get(cache_key)
-        if cached is not None:
-            return HttpResponse(cached, content_type='application/json; charset=utf-8', status=200)
-        try:
-            discussion_ids = list(
-                Discussion.objects
-                .filter(participant__student__student_id=student.student_id)
-                .distinct()
-                .values_list('id', flat=True)
-            )
-        except DatabaseError as e:
-            logger.exception("StudentMyDiscussions: discussion_ids query failed")
-            return _err_code(
-                *DiscussionError.DISCUSSION_QUERY,
-                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-                detail_override="查询讨论列表失败，请稍后重试。",
-            )
-        if not discussion_ids:
-            data = {
-                "student": student_segment,
-                "count": 0,
-                "total_pages": 0,
-                "current_page": 1,
-                "page_size": getattr(settings, 'REST_FRAMEWORK', {}).get('PAGE_SIZE', 12),
-                "next": None,
-                "previous": None,
-                "results": [],
-            }
-            _cache_set(cache_key, json.dumps(data, ensure_ascii=False, default=str), CACHE_LIST_TTL)
-            return HttpResponse(json.dumps(data, ensure_ascii=False, default=str), content_type='application/json; charset=utf-8', status=200)
-        try:
-            qs = (
-                Discussion.objects
-                .filter(id__in=discussion_ids)
-                .select_related('teacher', 'school_class')
-                .prefetch_related(
-                    Prefetch('participant_set', queryset=Participant.objects.select_related('student').order_by('group_inner_id'))
-                )
-                .order_by('-timestamp')
-            )
-            qs = _apply_participant_filter(qs, request)
-            qs = _apply_time_filter(qs, request)
-            paginator = PageNumberPagination()
-            paginator.page_size = getattr(settings, 'REST_FRAMEWORK', {}).get('PAGE_SIZE', 12)
-            page_qs = paginator.paginate_queryset(qs, request)
-            avatar_cache = build_avatar_cache_for_discussions(request, page_qs)
-            results = [
-                DiscussionListSerializer(d, context={'request': request, 'avatar_cache': avatar_cache}).data
-                for d in page_qs
-            ]
-        except DatabaseError as e:
-            logger.exception("StudentMyDiscussions: list query or serialize failed")
-            return _err_code(
-                *DiscussionError.DISCUSSION_LIST,
-                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            )
-        except Exception as e:
-            logger.exception("StudentMyDiscussions: unexpected error")
-            return _err_code(
-                *StudentError.STUDENT_MINE_LIST,
-                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-                detail_override=f"服务器内部错误：{str(e)}",
-            )
+
+def _segment_teacher(teacher):
+    return {"teacher_id": teacher.teacher_id, "teacher_name": getattr(teacher, "teacher_name", None)}
+
+
+def _discussion_list_response(request, segment_key, segment_val, cache_key_fn, get_ids_fn, get_qs_fn, empty_ids_means_empty=True, list_error=None):
+    """通用讨论列表响应：含 segment、分页、筛选。list_error: 列表查询异常时的错误码，默认 StudentError.STUDENT_MINE_LIST。"""
+    cache_key = cache_key_fn(request.user.username, request)
+    cached = _cache_get(cache_key)
+    if cached is not None:
+        return HttpResponse(cached, content_type='application/json; charset=utf-8', status=200)
+    try:
+        discussion_ids = get_ids_fn()
+    except DatabaseError as e:
+        logger.exception("discussion_ids query failed")
+        return _err_code(*DiscussionError.DISCUSSION_QUERY, status_code=status.HTTP_500_INTERNAL_SERVER_ERROR)
+    if empty_ids_means_empty and not discussion_ids:
         data = {
-            "student": student_segment,
-            "count": paginator.page.paginator.count,
-            "total_pages": paginator.page.paginator.num_pages,
-            "current_page": paginator.page.number,
-            "page_size": paginator.page_size,
-            "next": paginator.get_next_link(),
-            "previous": paginator.get_previous_link(),
-            "results": results,
+            segment_key: segment_val,
+            "count": 0, "total_pages": 0, "current_page": 1,
+            "page_size": getattr(settings, 'REST_FRAMEWORK', {}).get('PAGE_SIZE', 12),
+            "next": None, "previous": None, "results": [],
         }
         _cache_set(cache_key, json.dumps(data, ensure_ascii=False, default=str), CACHE_LIST_TTL)
         return HttpResponse(json.dumps(data, ensure_ascii=False, default=str), content_type='application/json; charset=utf-8', status=200)
+    try:
+        qs = get_qs_fn(discussion_ids)
+        qs = _apply_participant_filter(qs, request)
+        qs = _apply_time_filter(qs, request)
+        paginator = PageNumberPagination()
+        paginator.page_size = getattr(settings, 'REST_FRAMEWORK', {}).get('PAGE_SIZE', 12)
+        page_qs = paginator.paginate_queryset(qs, request)
+        avatar_cache = build_avatar_cache_for_discussions(request, page_qs)
+        results = [DiscussionListSerializer(d, context={'request': request, 'avatar_cache': avatar_cache}).data for d in page_qs]
+    except DatabaseError as e:
+        logger.exception("list query failed")
+        return _err_code(*DiscussionError.DISCUSSION_LIST, status_code=status.HTTP_500_INTERNAL_SERVER_ERROR)
+    except Exception as e:
+        logger.exception("unexpected error")
+        err = list_error or StudentError.STUDENT_MINE_LIST
+        return _err_code(*err, status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail_override=f"服务器内部错误：{str(e)}")
+    data = {
+        segment_key: segment_val,
+        "count": paginator.page.paginator.count,
+        "total_pages": paginator.page.paginator.num_pages,
+        "current_page": paginator.page.number,
+        "page_size": paginator.page_size,
+        "next": paginator.get_next_link(),
+        "previous": paginator.get_previous_link(),
+        "results": results,
+    }
+    _cache_set(cache_key, json.dumps(data, ensure_ascii=False, default=str), CACHE_LIST_TTL)
+    return HttpResponse(json.dumps(data, ensure_ascii=False, default=str), content_type='application/json; charset=utf-8', status=200)
 
 
-class StudentDiscussionDetailAPIView(APIView):
-    """GET 返回当前学生参与的某一场讨论的完整详情（同列表单条结构）。
-    GET /api/discussions/student/mine/<id>/
-    返回含 student 段（与教师 API 的 teacher 段对称）。
-    """
+def _discussion_detail_response(request, discussion_id, segment_key, segment_val, cache_key_fn, get_d_fn, detail_error=None):
+    """通用讨论详情响应：含 segment、discussion、浏览记录。detail_error: 序列化失败时的错误码。"""
+    d = get_d_fn()
+    if isinstance(d, Response):
+        return d
+    cache_key = cache_key_fn(discussion_id)
+    cached = _cache_get(cache_key)
+    if cached is not None:
+        return HttpResponse(cached, content_type='application/json; charset=utf-8', status=200)
+    try:
+        BrowseHistory.objects.update_or_create(
+            user=request.user, discussion=d,
+            defaults={'username': request.user.username, 'user_type': getattr(request.user, 'user_type', 'student'), 'browsed_at': timezone.now()},
+        )
+        avatar_cache = build_avatar_cache_for_discussions(request, [d])
+        disc = DiscussionSerializer(d, context={'request': request, 'avatar_cache': avatar_cache, 'include_utterances': False}).data
+    except (DatabaseError, Exception) as e:
+        logger.exception("browse history or serialize failed")
+        err = detail_error or StudentError.STUDENT_DETAIL
+        return _err_code(*err, status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail_override=f"保存浏览记录或序列化失败：{str(e)}")
+    data = {segment_key: segment_val, "discussion": disc}
+    _cache_set(cache_key, json.dumps(data, ensure_ascii=False, default=str), CACHE_DETAIL_TTL)
+    return HttpResponse(json.dumps(data, ensure_ascii=False, default=str), content_type='application/json; charset=utf-8', status=200)
+
+
+def _utterances_response(request, discussion_id, get_d_fn):
+    d = get_d_fn()
+    if isinstance(d, Response):
+        return d
+    cache_key = cache_key_utterances(discussion_id)
+    cached = _cache_get(cache_key)
+    if cached is not None:
+        return HttpResponse(cached, content_type='application/json; charset=utf-8', status=200)
+    data = {"utterances": serialize_discussion_utterances(d)}
+    _cache_set(cache_key, json.dumps(data, ensure_ascii=False, default=str), CACHE_UTTERANCES_TTL)
+    return HttpResponse(json.dumps(data, ensure_ascii=False, default=str), content_type='application/json; charset=utf-8', status=200)
+
+
+class StudentDiscussionViewSet(ListModelMixin, RetrieveModelMixin, GenericViewSet):
+    """学生参与讨论：list / retrieve / utterances。GET /api/discussions/student/mine/"""
     permission_classes = [IsAuthenticated]
+    lookup_field = 'id'
+    lookup_url_kwarg = 'discussion_id'
 
-    def get(self, request, discussion_id):
+    def get_queryset(self):
+        try:
+            student = Student.objects.get(student_id=self.request.user.username)
+        except Student.DoesNotExist:
+            return Discussion.objects.none()
+        ids = list(Discussion.objects.filter(participant__student__student_id=student.student_id).distinct().values_list('id', flat=True))
+        return Discussion.objects.filter(id__in=ids).select_related('teacher', 'school_class').prefetch_related(
+            Prefetch('participant_set', queryset=Participant.objects.select_related('student').order_by('group_inner_id'))
+        ).order_by('-timestamp')
+
+    def list(self, request, *args, **kwargs):
+        try:
+            student = Student.objects.get(student_id=request.user.username)
+        except Student.DoesNotExist:
+            return _err_code(*StudentError.STUDENT_NOT_FOUND, status_code=status.HTTP_403_FORBIDDEN, detail_override="当前账号不是学生或学号不存在，无法查询讨论列表。")
+        def get_ids():
+            return list(Discussion.objects.filter(participant__student__student_id=student.student_id).distinct().values_list('id', flat=True))
+        def get_qs(ids):
+            return (
+                Discussion.objects.filter(id__in=ids)
+                .select_related('teacher', 'school_class')
+                .prefetch_related(Prefetch('participant_set', queryset=Participant.objects.select_related('student').order_by('group_inner_id')))
+                .order_by('-timestamp')
+            )
+        return _discussion_list_response(
+            request, "student", _segment_student(student), cache_key_student_list, get_ids, get_qs
+        )
+
+    def retrieve(self, request, *args, **kwargs):
+        discussion_id = kwargs.get('discussion_id', kwargs.get('pk'))
         try:
             student = Student.objects.get(student_id=request.user.username)
         except Student.DoesNotExist:
             return _err_code(*StudentError.STUDENT_NOT_FOUND, status_code=status.HTTP_403_FORBIDDEN)
-        student_segment = {
-            "student_id": student.student_id,
-            "student_name": getattr(student, "student_name", None),
-        }
-        try:
-            participated = Discussion.objects.filter(
-                id=discussion_id,
-                participant__student__student_id=student.student_id
-            ).exists()
-        except DatabaseError as e:
-            logger.exception("StudentDiscussionDetail: participated check failed")
-            return _err_code(*DiscussionError.DISCUSSION_CHECK, status_code=status.HTTP_500_INTERNAL_SERVER_ERROR)
-        if not participated:
-            return _err_code(*DiscussionError.DISCUSSION_NOT_PARTICIPATED, status_code=status.HTTP_404_NOT_FOUND)
-        try:
-            qs = (
-                Discussion.objects
-                .filter(id=discussion_id)
-                .select_related('teacher', 'school_class')
-                .prefetch_related(
+        def get_d():
+            try:
+                if not Discussion.objects.filter(id=discussion_id, participant__student__student_id=student.student_id).exists():
+                    return _err_code(*DiscussionError.DISCUSSION_NOT_PARTICIPATED, status_code=status.HTTP_404_NOT_FOUND)
+            except DatabaseError:
+                return _err_code(*DiscussionError.DISCUSSION_CHECK, status_code=status.HTTP_500_INTERNAL_SERVER_ERROR)
+            try:
+                d = Discussion.objects.filter(id=discussion_id).select_related('teacher', 'school_class').prefetch_related(
                     Prefetch('utterance_set', queryset=Utterance.objects.order_by('sequence')),
-                    Prefetch('participant_set', queryset=Participant.objects.select_related('student').order_by('group_inner_id'))
-                )
-            )
-            d = qs.first()
-        except DatabaseError as e:
-            logger.exception("StudentDiscussionDetail: discussion query failed")
-            return _err_code(
-                *DiscussionError.DISCUSSION_QUERY,
-                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-                detail_override="加载讨论详情失败。",
-            )
-        if not d:
-            return _err_code(*DiscussionError.DISCUSSION_NOT_FOUND, status_code=status.HTTP_404_NOT_FOUND)
-        cache_key = cache_key_detail_student(discussion_id)
-        cached = _cache_get(cache_key)
-        if cached is not None:
-            return HttpResponse(cached, content_type='application/json; charset=utf-8', status=200)
+                    Prefetch('participant_set', queryset=Participant.objects.select_related('student').order_by('group_inner_id')),
+                ).first()
+            except DatabaseError:
+                return _err_code(*DiscussionError.DISCUSSION_QUERY, status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail_override="加载讨论详情失败。")
+            return d or _err_code(*DiscussionError.DISCUSSION_NOT_FOUND, status_code=status.HTTP_404_NOT_FOUND)
+        return _discussion_detail_response(
+            request, discussion_id, "student", _segment_student(student), cache_key_detail_student, get_d
+        )
+
+    @action(detail=True, methods=['get'], url_path='utterances')
+    def utterances(self, request, discussion_id=None):
         try:
-            BrowseHistory.objects.update_or_create(
-                user=request.user,
-                discussion=d,
-                defaults={
-                    'username': request.user.username,
-                    'user_type': getattr(request.user, 'user_type', 'student'),
-                    'browsed_at': timezone.now(),
-                },
-            )
-            avatar_cache = build_avatar_cache_for_discussions(request, [d])
-            disc = DiscussionSerializer(
-                d,
-                context={'request': request, 'avatar_cache': avatar_cache, 'include_utterances': False},
-            ).data
-        except (DatabaseError, Exception) as e:
-            logger.exception("StudentDiscussionDetail: browse history or serialize failed")
-            return _err_code(
-                *StudentError.STUDENT_DETAIL,
-                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-                detail_override=f"保存浏览记录或序列化失败：{str(e)}",
-            )
-        data = {"student": student_segment, "discussion": disc}
-        _cache_set(cache_key, json.dumps(data, ensure_ascii=False, default=str), CACHE_DETAIL_TTL)
-        return HttpResponse(json.dumps(data, ensure_ascii=False, default=str), content_type='application/json; charset=utf-8', status=200)
+            student = Student.objects.get(student_id=request.user.username)
+        except Student.DoesNotExist:
+            return _err_code(*StudentError.STUDENT_NOT_FOUND, status_code=status.HTTP_403_FORBIDDEN)
+        def get_d():
+            try:
+                if not Discussion.objects.filter(id=discussion_id, participant__student__student_id=student.student_id).exists():
+                    return _err_code(*DiscussionError.DISCUSSION_NOT_PARTICIPATED, status_code=status.HTTP_404_NOT_FOUND)
+            except DatabaseError:
+                return _err_code(*DiscussionError.DISCUSSION_CHECK, status_code=status.HTTP_500_INTERNAL_SERVER_ERROR)
+            d = Discussion.objects.filter(id=discussion_id).prefetch_related(
+                Prefetch('utterance_set', queryset=Utterance.objects.order_by('sequence')),
+            ).first()
+            return d or _err_code(*DiscussionError.DISCUSSION_NOT_FOUND, status_code=status.HTTP_404_NOT_FOUND)
+        return _utterances_response(request, discussion_id, get_d)
 
 
-class TeacherMyDiscussionsAPIView(APIView):
-    """教师登录后，用教师 id 锁定所教班级（ClassTeacher），再按班级 id 查该班级所有讨论。
-    GET /api/discussions/teacher/mine/
-    """
+class TeacherMyDiscussionViewSet(ListModelMixin, RetrieveModelMixin, UpdateModelMixin, GenericViewSet):
+    """教师所教班级讨论：list / retrieve / partial_update / utterances。GET /api/discussions/teacher/mine/"""
     permission_classes = [IsAuthenticated]
+    lookup_field = 'id'
+    lookup_url_kwarg = 'discussion_id'
 
-    def get(self, request):
+    def list(self, request, *args, **kwargs):
         try:
             teacher = Teacher.objects.get(teacher_id=request.user.username)
         except Teacher.DoesNotExist:
-            return _err_code(
-                *TeacherError.TEACHER_NOT_FOUND,
-                status_code=status.HTTP_403_FORBIDDEN,
-                detail_override="当前账号不是教师或工号不存在，无法查询讨论列表。",
-            )
-        teacher_segment = {
-            "teacher_id": teacher.teacher_id,
-            "teacher_name": getattr(teacher, "teacher_name", None),
-        }
-        cache_key = cache_key_teacher_mine_list(request.user.username, request)
-        cached = _cache_get(cache_key)
-        if cached is not None:
-            return HttpResponse(cached, content_type='application/json; charset=utf-8', status=200)
+            return _err_code(*TeacherError.TEACHER_NOT_FOUND, status_code=status.HTTP_403_FORBIDDEN, detail_override="当前账号不是教师或工号不存在，无法查询讨论列表。")
         try:
-            class_ids = list(
-                ClassTeacher.objects
-                .filter(teacher__teacher_id=teacher.teacher_id)
-                .values_list('school_class_id', flat=True)
-                .distinct()
-            )
-        except DatabaseError as e:
-            logger.exception("TeacherMyDiscussions: class_ids query failed")
+            class_ids = list(ClassTeacher.objects.filter(teacher__teacher_id=teacher.teacher_id).values_list('school_class_id', flat=True).distinct())
+        except DatabaseError:
             return _err_code(*TeacherError.TEACHER_CLASS_QUERY, status_code=status.HTTP_500_INTERNAL_SERVER_ERROR)
-        if not class_ids:
-            data = {
-                "teacher": teacher_segment,
-                "count": 0,
-                "total_pages": 0,
-                "current_page": 1,
-                "page_size": getattr(settings, 'REST_FRAMEWORK', {}).get('PAGE_SIZE', 12),
-                "next": None,
-                "previous": None,
-                "results": [],
-            }
-            _cache_set(cache_key, json.dumps(data, ensure_ascii=False, default=str), CACHE_LIST_TTL)
-            return HttpResponse(json.dumps(data, ensure_ascii=False, default=str), content_type='application/json; charset=utf-8', status=200)
-        try:
-            qs = (
-                Discussion.objects
-                .filter(school_class__class_id__in=class_ids)
+        def get_ids():
+            return class_ids if class_ids else []
+        def get_qs(ids):
+            if not ids:
+                return Discussion.objects.none()
+            return (
+                Discussion.objects.filter(school_class__class_id__in=ids)
                 .select_related('teacher', 'school_class')
-                .prefetch_related(
-                    Prefetch('participant_set', queryset=Participant.objects.select_related('student').order_by('group_inner_id'))
-                )
+                .prefetch_related(Prefetch('participant_set', queryset=Participant.objects.select_related('student').order_by('group_inner_id')))
                 .order_by('-timestamp')
             )
-            qs = _apply_participant_filter(qs, request)
-            qs = _apply_time_filter(qs, request)
-            paginator = PageNumberPagination()
-            paginator.page_size = getattr(settings, 'REST_FRAMEWORK', {}).get('PAGE_SIZE', 12)
-            page_qs = paginator.paginate_queryset(qs, request)
-            avatar_cache = build_avatar_cache_for_discussions(request, page_qs)
-            results = [
-                DiscussionListSerializer(d, context={'request': request, 'avatar_cache': avatar_cache}).data
-                for d in page_qs
-            ]
-        except (DatabaseError, Exception) as e:
-            logger.exception("TeacherMyDiscussions: list query or serialize failed")
-            return _err_code(
-                *TeacherError.TEACHER_MINE_LIST,
-                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-                detail_override=f"加载讨论列表失败：{str(e)}",
-            )
-        data = {
-            "teacher": teacher_segment,
-            "count": paginator.page.paginator.count,
-            "total_pages": paginator.page.paginator.num_pages,
-            "current_page": paginator.page.number,
-            "page_size": paginator.page_size,
-            "next": paginator.get_next_link(),
-            "previous": paginator.get_previous_link(),
-            "results": results,
-        }
-        _cache_set(cache_key, json.dumps(data, ensure_ascii=False, default=str), CACHE_LIST_TTL)
-        return HttpResponse(json.dumps(data, ensure_ascii=False, default=str), content_type='application/json; charset=utf-8', status=200)
+        return _discussion_list_response(
+            request, "teacher", _segment_teacher(teacher), cache_key_teacher_mine_list,
+            lambda: class_ids, get_qs, list_error=TeacherError.TEACHER_MINE_LIST,
+        )
 
-
-class TeacherAllDiscussionsAPIView(APIView):
-    """教师：查看所有其他讨论（非自己所教班级的讨论）分页列表。
-    GET /api/discussions/teacher/all/
-    """
-    permission_classes = [IsAuthenticated]
-
-    def get(self, request):
-        try:
-            teacher = Teacher.objects.get(teacher_id=request.user.username)
-        except Teacher.DoesNotExist:
-            return _err_code(
-                *TeacherError.TEACHER_NOT_FOUND,
-                status_code=status.HTTP_403_FORBIDDEN,
-                detail_override="当前账号不是教师或工号不存在，无法查询讨论列表。",
-            )
-        teacher_segment = {
-            "teacher_id": teacher.teacher_id,
-            "teacher_name": getattr(teacher, "teacher_name", None),
-        }
-        cache_key = cache_key_teacher_all_list(request.user.username, request)
-        cached = _cache_get(cache_key)
-        if cached is not None:
-            return HttpResponse(cached, content_type='application/json; charset=utf-8', status=200)
-        try:
-            class_ids = list(
-                ClassTeacher.objects
-                .filter(teacher__teacher_id=teacher.teacher_id)
-                .values_list('school_class_id', flat=True)
-                .distinct()
-            )
-            qs = (
-                Discussion.objects
-                .exclude(school_class__class_id__in=class_ids)
-                .select_related('teacher', 'school_class')
-                .prefetch_related(
-                    Prefetch('participant_set', queryset=Participant.objects.select_related('student').order_by('group_inner_id'))
-                )
-                .order_by('-timestamp')
-            )
-            qs = _apply_participant_filter(qs, request)
-            qs = _apply_time_filter(qs, request)
-            paginator = PageNumberPagination()
-            paginator.page_size = (getattr(settings, 'REST_FRAMEWORK', None) or {}).get('PAGE_SIZE', 12)
-            page_qs = paginator.paginate_queryset(qs, request)
-            avatar_cache = build_avatar_cache_for_discussions(request, page_qs)
-            results = [
-                DiscussionListSerializer(d, context={'request': request, 'avatar_cache': avatar_cache}).data
-                for d in page_qs
-            ]
-        except (DatabaseError, Exception) as e:
-            logger.exception("TeacherAllDiscussions: list query or serialize failed")
-            return _err_code(
-                *TeacherError.TEACHER_ALL_LIST,
-                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-                detail_override=f"加载讨论列表失败：{str(e)}",
-            )
-        data = {
-            "teacher": teacher_segment,
-            "count": paginator.page.paginator.count,
-            "total_pages": paginator.page.paginator.num_pages,
-            "current_page": paginator.page.number,
-            "page_size": paginator.page_size,
-            "next": paginator.get_next_link(),
-            "previous": paginator.get_previous_link(),
-            "results": results,
-        }
-        _cache_set(cache_key, json.dumps(data, ensure_ascii=False, default=str), CACHE_LIST_TTL)
-        return HttpResponse(json.dumps(data, ensure_ascii=False, default=str), content_type='application/json; charset=utf-8', status=200)
-
-
-class TeacherAllDiscussionDetailAPIView(APIView):
-    """GET 返回某场讨论的完整详情（只读，讨论必须不在教师自己所教班级内）。
-    GET /api/discussions/teacher/all/<id>/
-    """
-    permission_classes = [IsAuthenticated]
-
-    def get(self, request, discussion_id):
-        teacher, d_or_resp = _get_teacher_all_discussion_or_403_404(request, discussion_id)
-        if teacher is None:
-            return d_or_resp
-        d = d_or_resp
-        cache_key = cache_key_detail_teacher_all(discussion_id)
-        cached = _cache_get(cache_key)
-        if cached is not None:
-            return HttpResponse(cached, content_type='application/json; charset=utf-8', status=200)
-        try:
-            BrowseHistory.objects.update_or_create(
-                user=request.user,
-                discussion=d,
-                defaults={
-                    'username': request.user.username,
-                    'user_type': getattr(request.user, 'user_type', 'student'),
-                    'browsed_at': timezone.now(),
-                },
-            )
-            avatar_cache = build_avatar_cache_for_discussions(request, [d])
-            disc = DiscussionSerializer(
-                d,
-                context={'request': request, 'avatar_cache': avatar_cache, 'include_utterances': False},
-            ).data
-        except (DatabaseError, Exception) as e:
-            logger.exception("TeacherAllDiscussionDetail: browse history or serialize failed")
-            return _err_code(
-                *TeacherError.TEACHER_ALL_DETAIL,
-                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-                detail_override=f"保存浏览记录或序列化失败：{str(e)}",
-            )
-        data = {
-            "teacher": {"teacher_id": teacher.teacher_id, "teacher_name": getattr(teacher, "teacher_name", None)},
-            "discussion": disc,
-        }
-        _cache_set(cache_key, json.dumps(data, ensure_ascii=False, default=str), CACHE_DETAIL_TTL)
-        return HttpResponse(json.dumps(data, ensure_ascii=False, default=str), content_type='application/json; charset=utf-8', status=200)
-
-
-class TeacherDiscussionDetailAPIView(APIView):
-    """GET 返回某场讨论的完整详情；PATCH 更新教师小组评价/参与者评价与建议。仅负责该讨论所在班级的教师可访问，学生与其他教师不可修改。
-    GET /api/discussions/teacher/mine/<id>/
-    PATCH /api/discussions/teacher/mine/<id>/  body: { "teacher_group_evaluation": "..." } 或 { "participants": [{ "id", "teacher_evaluation", "teacher_suggestion" }] }
-    """
-    permission_classes = [IsAuthenticated]
-
-    def get(self, request, discussion_id):
+    def retrieve(self, request, *args, **kwargs):
+        discussion_id = kwargs.get('discussion_id', kwargs.get('pk'))
         teacher, d_or_resp = _get_teacher_discussion_or_403_404(request, discussion_id)
         if teacher is None:
             return d_or_resp
-        d = d_or_resp
-        cache_key = cache_key_detail_teacher_mine(discussion_id)
-        cached = _cache_get(cache_key)
-        if cached is not None:
-            return HttpResponse(cached, content_type='application/json; charset=utf-8', status=200)
-        try:
-            BrowseHistory.objects.update_or_create(
-                user=request.user,
-                discussion=d,
-                defaults={
-                    'username': request.user.username,
-                    'user_type': getattr(request.user, 'user_type', 'student'),
-                    'browsed_at': timezone.now(),
-                },
-            )
-            avatar_cache = build_avatar_cache_for_discussions(request, [d])
-            disc = DiscussionSerializer(
-                d,
-                context={'request': request, 'avatar_cache': avatar_cache, 'include_utterances': False},
-            ).data
-        except (DatabaseError, Exception) as e:
-            logger.exception("TeacherDiscussionDetail GET: browse history or serialize failed")
-            return _err_code(
-                *TeacherError.TEACHER_MINE_DETAIL,
-                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-                detail_override=f"保存浏览记录或序列化失败：{str(e)}",
-            )
-        data = {
-            "teacher": {"teacher_id": teacher.teacher_id, "teacher_name": getattr(teacher, "teacher_name", None)},
-            "discussion": disc,
-        }
-        _cache_set(cache_key, json.dumps(data, ensure_ascii=False, default=str), CACHE_DETAIL_TTL)
-        return HttpResponse(json.dumps(data, ensure_ascii=False, default=str), content_type='application/json; charset=utf-8', status=200)
+        def get_d():
+            return d_or_resp
+        return _discussion_detail_response(
+            request, discussion_id, "teacher", _segment_teacher(teacher), cache_key_detail_teacher_mine, get_d,
+            detail_error=TeacherError.TEACHER_MINE_DETAIL,
+        )
 
-    def patch(self, request, discussion_id):
+    def partial_update(self, request, *args, **kwargs):
+        discussion_id = kwargs.get('discussion_id', kwargs.get('pk'))
         teacher, d_or_resp = _get_teacher_discussion_or_403_404(request, discussion_id)
         if teacher is None:
             return d_or_resp
         d = d_or_resp
         try:
             data = request.data if hasattr(request, 'data') else {}
-        except Exception as e:
-            logger.warning("TeacherDiscussionDetail PATCH: request.data read failed: %s", e)
+        except Exception:
             return _err_code(*PatchError.PATCH_BAD_BODY, status_code=status.HTTP_400_BAD_REQUEST)
         if not isinstance(data, dict):
             return _err_code(*PatchError.PATCH_INVALID_BODY, status_code=status.HTTP_400_BAD_REQUEST)
@@ -514,53 +310,92 @@ class TeacherDiscussionDetailAPIView(APIView):
             if 'teacher_group_evaluation' in data:
                 d.teacher_group_evaluation = data.get('teacher_group_evaluation') or ''
                 d.save(update_fields=['teacher_group_evaluation'])
-            participants_payload = data.get('participants')
-            if isinstance(participants_payload, list):
-                valid_ids = {p.pk for p in d.participant_set.all()}
-                for item in participants_payload:
-                    if not isinstance(item, dict):
-                        continue
-                    pid = item.get('id')
-                    if pid is None:
-                        continue
-                    try:
-                        pid = int(pid)
-                    except (TypeError, ValueError):
-                        continue
-                    if pid not in valid_ids:
-                        continue
-                    part = Participant.objects.filter(pk=pid, discussion=d).first()
-                    if not part:
-                        continue
-                    if 'teacher_evaluation' in item:
-                        part.teacher_evaluation = item.get('teacher_evaluation') or ''
-                    if 'teacher_suggestion' in item:
-                        part.teacher_suggestion = item.get('teacher_suggestion') or ''
-                    part.save(update_fields=['teacher_evaluation', 'teacher_suggestion'])
+            for item in (data.get('participants') or []):
+                if not isinstance(item, dict):
+                    continue
+                pid = item.get('id')
+                if pid is None:
+                    continue
+                try:
+                    pid = int(pid)
+                except (TypeError, ValueError):
+                    continue
+                part = Participant.objects.filter(pk=pid, discussion=d).first()
+                if not part or pid not in {p.pk for p in d.participant_set.all()}:
+                    continue
+                if 'teacher_evaluation' in item:
+                    part.teacher_evaluation = item.get('teacher_evaluation') or ''
+                if 'teacher_suggestion' in item:
+                    part.teacher_suggestion = item.get('teacher_suggestion') or ''
+                part.save(update_fields=['teacher_evaluation', 'teacher_suggestion'])
             avatar_cache = build_avatar_cache_for_discussions(request, [d])
-            disc = DiscussionSerializer(
-                d,
-                context={'request': request, 'avatar_cache': avatar_cache, 'include_utterances': False},
-            ).data
-        except DatabaseError as e:
-            logger.exception("TeacherDiscussionDetail PATCH: save or serialize failed")
-            return _err_code(
-                *PatchError.PATCH_SAVE,
-                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-                detail_override=f"保存评价或序列化失败：{str(e)}",
-            )
-        except Exception as e:
-            logger.exception("TeacherDiscussionDetail PATCH: unexpected error")
-            return _err_code(
-                *PatchError.PATCH,
-                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-                detail_override=f"更新失败：{str(e)}",
-            )
+            disc = DiscussionSerializer(d, context={'request': request, 'avatar_cache': avatar_cache, 'include_utterances': False}).data
+        except DatabaseError:
+            return _err_code(*PatchError.PATCH_SAVE, status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail_override="保存评价或序列化失败。")
+        except Exception:
+            return _err_code(*PatchError.PATCH, status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail_override="更新失败。")
         invalidate_discussion(cache, d.id)
-        return Response({
-            "teacher": {"teacher_id": teacher.teacher_id, "teacher_name": getattr(teacher, "teacher_name", None)},
-            "discussion": disc,
-        })
+        return Response({"teacher": _segment_teacher(teacher), "discussion": disc})
+
+    @action(detail=True, methods=['get'], url_path='utterances')
+    def utterances(self, request, discussion_id=None):
+        teacher, d_or_resp = _get_teacher_discussion_or_403_404(request, discussion_id)
+        if teacher is None:
+            return d_or_resp
+        def get_d():
+            return d_or_resp
+        return _utterances_response(request, discussion_id, get_d)
+
+
+class TeacherAllDiscussionViewSet(ListModelMixin, RetrieveModelMixin, GenericViewSet):
+    """教师查看非自己所教班级讨论：list / retrieve / utterances。GET /api/discussions/teacher/all/"""
+    permission_classes = [IsAuthenticated]
+    lookup_field = 'id'
+    lookup_url_kwarg = 'discussion_id'
+
+    def list(self, request, *args, **kwargs):
+        try:
+            teacher = Teacher.objects.get(teacher_id=request.user.username)
+        except Teacher.DoesNotExist:
+            return _err_code(*TeacherError.TEACHER_NOT_FOUND, status_code=status.HTTP_403_FORBIDDEN, detail_override="当前账号不是教师或工号不存在，无法查询讨论列表。")
+        try:
+            class_ids = list(ClassTeacher.objects.filter(teacher__teacher_id=teacher.teacher_id).values_list('school_class_id', flat=True).distinct())
+        except DatabaseError:
+            return _err_code(*TeacherError.TEACHER_CLASS_QUERY, status_code=status.HTTP_500_INTERNAL_SERVER_ERROR)
+        def get_ids():
+            return class_ids
+        def get_qs(ids):
+            return (
+                Discussion.objects.exclude(school_class__class_id__in=ids)
+                .select_related('teacher', 'school_class')
+                .prefetch_related(Prefetch('participant_set', queryset=Participant.objects.select_related('student').order_by('group_inner_id')))
+                .order_by('-timestamp')
+            )
+        return _discussion_list_response(
+            request, "teacher", _segment_teacher(teacher), cache_key_teacher_all_list, get_ids, get_qs,
+            empty_ids_means_empty=False, list_error=TeacherError.TEACHER_ALL_LIST,
+        )
+
+    def retrieve(self, request, *args, **kwargs):
+        discussion_id = kwargs.get('discussion_id', kwargs.get('pk'))
+        teacher, d_or_resp = _get_teacher_all_discussion_or_403_404(request, discussion_id)
+        if teacher is None:
+            return d_or_resp
+        def get_d():
+            return d_or_resp
+        return _discussion_detail_response(
+            request, discussion_id, "teacher", _segment_teacher(teacher), cache_key_detail_teacher_all, get_d,
+            detail_error=TeacherError.TEACHER_ALL_DETAIL,
+        )
+
+    @action(detail=True, methods=['get'], url_path='utterances')
+    def utterances(self, request, discussion_id=None):
+        teacher, d_or_resp = _get_teacher_all_discussion_or_403_404(request, discussion_id)
+        if teacher is None:
+            return d_or_resp
+        def get_d():
+            return d_or_resp
+        return _utterances_response(request, discussion_id, get_d)
 
 
 class BrowseHistoryListAPIView(APIView):
@@ -643,78 +478,4 @@ class BrowseHistoryListAPIView(APIView):
             "previous": paginator.get_previous_link(),
             "results": results,
         }
-        return HttpResponse(json.dumps(data, ensure_ascii=False, default=str), content_type='application/json; charset=utf-8', status=200)
-
-
-class StudentDiscussionUtterancesAPIView(APIView):
-    """GET 返回该场讨论的发言列表，用于详情页懒加载。GET /api/discussions/student/mine/<id>/utterances/"""
-    permission_classes = [IsAuthenticated]
-
-    def get(self, request, discussion_id):
-        try:
-            student = Student.objects.get(student_id=request.user.username)
-        except Student.DoesNotExist:
-            return _err_code(*StudentError.STUDENT_NOT_FOUND, status_code=status.HTTP_403_FORBIDDEN)
-        try:
-            participated = Discussion.objects.filter(
-                id=discussion_id,
-                participant__student__student_id=student.student_id
-            ).exists()
-        except DatabaseError:
-            return _err_code(*DiscussionError.DISCUSSION_CHECK, status_code=status.HTTP_500_INTERNAL_SERVER_ERROR)
-        if not participated:
-            return _err_code(*DiscussionError.DISCUSSION_NOT_PARTICIPATED, status_code=status.HTTP_404_NOT_FOUND)
-        try:
-            d = (
-                Discussion.objects
-                .filter(id=discussion_id)
-                .prefetch_related(Prefetch('utterance_set', queryset=Utterance.objects.order_by('sequence')))
-                .first()
-            )
-        except DatabaseError:
-            return _err_code(*DiscussionError.DISCUSSION_QUERY, status_code=status.HTTP_500_INTERNAL_SERVER_ERROR)
-        if not d:
-            return _err_code(*DiscussionError.DISCUSSION_NOT_FOUND, status_code=status.HTTP_404_NOT_FOUND)
-        cache_key = cache_key_utterances(discussion_id)
-        cached = _cache_get(cache_key)
-        if cached is not None:
-            return HttpResponse(cached, content_type='application/json; charset=utf-8', status=200)
-        data = {"utterances": serialize_discussion_utterances(d)}
-        _cache_set(cache_key, json.dumps(data, ensure_ascii=False, default=str), CACHE_UTTERANCES_TTL)
-        return HttpResponse(json.dumps(data, ensure_ascii=False, default=str), content_type='application/json; charset=utf-8', status=200)
-
-
-class TeacherDiscussionUtterancesAPIView(APIView):
-    """GET 返回该场讨论的发言列表，用于详情页懒加载。GET /api/discussions/teacher/mine/<id>/utterances/"""
-    permission_classes = [IsAuthenticated]
-
-    def get(self, request, discussion_id):
-        teacher, d_or_resp = _get_teacher_discussion_or_403_404(request, discussion_id)
-        if teacher is None:
-            return d_or_resp
-        d = d_or_resp
-        cache_key = cache_key_utterances(discussion_id)
-        cached = _cache_get(cache_key)
-        if cached is not None:
-            return HttpResponse(cached, content_type='application/json; charset=utf-8', status=200)
-        data = {"utterances": serialize_discussion_utterances(d)}
-        _cache_set(cache_key, json.dumps(data, ensure_ascii=False, default=str), CACHE_UTTERANCES_TTL)
-        return HttpResponse(json.dumps(data, ensure_ascii=False, default=str), content_type='application/json; charset=utf-8', status=200)
-
-
-class TeacherAllDiscussionUtterancesAPIView(APIView):
-    """GET 返回该场讨论的发言列表，用于详情页懒加载。GET /api/discussions/teacher/all/<id>/utterances/"""
-    permission_classes = [IsAuthenticated]
-
-    def get(self, request, discussion_id):
-        teacher, d_or_resp = _get_teacher_all_discussion_or_403_404(request, discussion_id)
-        if teacher is None:
-            return d_or_resp
-        d = d_or_resp
-        cache_key = cache_key_utterances(discussion_id)
-        cached = _cache_get(cache_key)
-        if cached is not None:
-            return HttpResponse(cached, content_type='application/json; charset=utf-8', status=200)
-        data = {"utterances": serialize_discussion_utterances(d)}
-        _cache_set(cache_key, json.dumps(data, ensure_ascii=False, default=str), CACHE_UTTERANCES_TTL)
         return HttpResponse(json.dumps(data, ensure_ascii=False, default=str), content_type='application/json; charset=utf-8', status=200)

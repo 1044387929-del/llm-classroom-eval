@@ -1,4 +1,22 @@
-"""纯后端模式：流水线页面已移除，仅保留 API（在 main urls 中注册）。"""
-from django.urls import path
+"""流水线 API 路由。"""
+from django.urls import path, include
+from rest_framework.routers import DefaultRouter
 
-urlpatterns = []
+from pipeline.views import (
+    PipelineGroupMembersAPIView,
+    PipelineOptionsAPIView,
+    PipelineLiveWsConfigAPIView,
+    PipelineLiveRefineLabelAPIView,
+    PipelineTaskViewSet,
+)
+
+router = DefaultRouter()
+router.register(r'tasks', PipelineTaskViewSet, basename='pipeline-task')
+
+urlpatterns = [
+    path('group-members/', PipelineGroupMembersAPIView.as_view(), name='pipeline-group-members'),
+    path('live-ws-config/', PipelineLiveWsConfigAPIView.as_view(), name='pipeline-live-ws-config'),
+    path('live-refine-label/', PipelineLiveRefineLabelAPIView.as_view(), name='pipeline-live-refine-label'),
+    path('options/', PipelineOptionsAPIView.as_view(), name='pipeline-options'),
+    path('', include(router.urls)),
+]
