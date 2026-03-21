@@ -57,14 +57,16 @@
         }"
       >
         <div class="home-welcome-panel__main">
-          <img
-            class="home-welcome-panel__mascot"
-            :src="kamiuMascot"
-            width="72"
-            height="72"
-            alt=""
-            aria-hidden="true"
-          />
+          <div class="home-welcome-panel__mascot-wrap">
+            <img
+              class="home-welcome-panel__mascot"
+              :src="kamiuMascot"
+              width="80"
+              height="80"
+              alt=""
+              aria-hidden="true"
+            />
+          </div>
           <div class="home-welcome-panel__copy">
             <span v-if="roleLabel" class="home-welcome-panel__pill">{{ roleLabel }}专属工作台</span>
             <p class="home-welcome-panel__name">{{ welcomeLine }}</p>
@@ -72,6 +74,7 @@
           </div>
         </div>
         <figure class="home-welcome-panel__art">
+          <div class="home-welcome-panel__art-edge" aria-hidden="true" />
           <div class="home-welcome-panel__art-frame">
             <img
               class="home-welcome-panel__art-img"
@@ -98,8 +101,8 @@
 
         <div v-if="userType === 'student'" class="home-grid home-grid--grand">
           <router-link to="/discussions/student/mine" class="entry-card entry-card--grand">
-            <span class="entry-card__icon entry-card__icon--rose">
-              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+            <span class="entry-card__thumb-wrap">
+              <img class="entry-card__thumb" :src="entryThumb.student.mine" alt="" loading="lazy" decoding="async" width="112" height="112" />
             </span>
             <span class="entry-card__body">
               <span class="entry-card__name">我参与的讨论</span>
@@ -108,8 +111,8 @@
             <span class="entry-card__arrow" aria-hidden="true">→</span>
           </router-link>
           <router-link to="/voice-upload" class="entry-card entry-card--grand">
-            <span class="entry-card__icon entry-card__icon--teal">
-              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="23"/></svg>
+            <span class="entry-card__thumb-wrap">
+              <img class="entry-card__thumb" :src="entryThumb.student.voice" alt="" loading="lazy" decoding="async" width="112" height="112" />
             </span>
             <span class="entry-card__body">
               <span class="entry-card__name">上传声纹</span>
@@ -118,8 +121,8 @@
             <span class="entry-card__arrow" aria-hidden="true">→</span>
           </router-link>
           <router-link to="/pipeline" class="entry-card entry-card--grand">
-            <span class="entry-card__icon entry-card__icon--blue">
-              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><polyline points="3.27 6.96 12 12.01 20.73 6.96"/><line x1="12" y1="22.08" x2="12" y2="12"/></svg>
+            <span class="entry-card__thumb-wrap">
+              <img class="entry-card__thumb" :src="entryThumb.student.pipeline" alt="" loading="lazy" decoding="async" width="112" height="112" />
             </span>
             <span class="entry-card__body">
               <span class="entry-card__name">流水线任务</span>
@@ -128,8 +131,8 @@
             <span class="entry-card__arrow" aria-hidden="true">→</span>
           </router-link>
           <router-link to="/pipeline/live" class="entry-card entry-card--grand">
-            <span class="entry-card__icon entry-card__icon--violet">
-              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"><polygon points="23 7 16 12 23 17 23 7"/><rect x="1" y="5" width="15" height="14" rx="2"/></svg>
+            <span class="entry-card__thumb-wrap">
+              <img class="entry-card__thumb" :src="entryThumb.student.live" alt="" loading="lazy" decoding="async" width="112" height="112" />
             </span>
             <span class="entry-card__body">
               <span class="entry-card__name">实时转写（深层）</span>
@@ -141,8 +144,8 @@
 
         <div v-else-if="userType === 'teacher'" class="home-grid home-grid--grand">
           <router-link to="/discussions/teacher/mine" class="entry-card entry-card--grand">
-            <span class="entry-card__icon entry-card__icon--rose">
-              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+            <span class="entry-card__thumb-wrap">
+              <img class="entry-card__thumb" :src="entryThumb.teacher.mine" alt="" loading="lazy" decoding="async" width="112" height="112" />
             </span>
             <span class="entry-card__body">
               <span class="entry-card__name">我相关的讨论</span>
@@ -151,8 +154,8 @@
             <span class="entry-card__arrow" aria-hidden="true">→</span>
           </router-link>
           <router-link to="/discussions/teacher/search" class="entry-card entry-card--grand">
-            <span class="entry-card__icon entry-card__icon--teal">
-              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+            <span class="entry-card__thumb-wrap">
+              <img class="entry-card__thumb" :src="entryThumb.teacher.chat" alt="" loading="lazy" decoding="async" width="112" height="112" />
             </span>
             <span class="entry-card__body">
               <span class="entry-card__name">智能对话</span>
@@ -161,8 +164,8 @@
             <span class="entry-card__arrow" aria-hidden="true">→</span>
           </router-link>
           <router-link to="/discussions/teacher/all" class="entry-card entry-card--grand">
-            <span class="entry-card__icon entry-card__icon--blue">
-              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></svg>
+            <span class="entry-card__thumb-wrap">
+              <img class="entry-card__thumb" :src="entryThumb.teacher.all" alt="" loading="lazy" decoding="async" width="112" height="112" />
             </span>
             <span class="entry-card__body">
               <span class="entry-card__name">全部讨论</span>
@@ -171,8 +174,8 @@
             <span class="entry-card__arrow" aria-hidden="true">→</span>
           </router-link>
           <router-link to="/profile" class="entry-card entry-card--grand">
-            <span class="entry-card__icon entry-card__icon--slate">
-              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+            <span class="entry-card__thumb-wrap">
+              <img class="entry-card__thumb" :src="entryThumb.teacher.profile" alt="" loading="lazy" decoding="async" width="112" height="112" />
             </span>
             <span class="entry-card__body">
               <span class="entry-card__name">账号与资料</span>
@@ -241,11 +244,28 @@ const WELCOME_PHOTO = {
   fallback: UNSPLASH('photo-1523240795612-9a054b0db644', 1200)
 }
 
+/** 常用入口：小块配图（不铺满卡片）。chat/profile 曾用 ID 在 CDN 上 404，已换为可用图 */
+const ENTRY_THUMB = {
+  teacher: {
+    mine: UNSPLASH('photo-1522071820081-009f0129c71c', 280),
+    chat: UNSPLASH('photo-1552664730-d307ca884978', 280),
+    all: UNSPLASH('photo-1456513080510-7bf3a84b82f8', 280),
+    profile: UNSPLASH('photo-1560250097-0b93528c311a', 280)
+  },
+  student: {
+    mine: UNSPLASH('photo-1523240795612-9a054b0db644', 280),
+    voice: UNSPLASH('photo-1478737270239-2f02b77fc618', 280),
+    pipeline: UNSPLASH('photo-1551288049-bebda4e38f71', 280),
+    live: UNSPLASH('photo-1517245386807-bb43f82c33c4', 280)
+  }
+}
+
 export default {
   name: 'HomeView',
   data() {
     return {
       kamiuMascot,
+      entryThumb: ENTRY_THUMB,
       loading: true,
       userType: '',
       displayName: '',
@@ -511,15 +531,16 @@ export default {
   z-index: 1;
 }
 
-/* 欢迎区：浅色卡片 + 教师/学生不同插画（无负 margin，与 Hero 清晰分层） */
+/* 欢迎区：左侧主题底 + 右侧摄影；--welcome-edge-fade 用于与照片衔接 */
 .home-welcome-panel {
+  --welcome-edge-fade: #ffffff;
   display: grid;
   grid-template-columns: 1fr;
   margin-bottom: 2.5rem;
   border-radius: 1.35rem;
   overflow: hidden;
   border: 1px solid rgba(15, 23, 42, 0.08);
-  background: linear-gradient(135deg, #ffffff 0%, #f8fafc 55%, #f1f5f9 100%);
+  background: #f8fafc;
   box-shadow:
     0 4px 6px -1px rgba(15, 23, 42, 0.06),
     0 20px 40px -16px rgba(15, 23, 42, 0.1);
@@ -533,12 +554,14 @@ export default {
 }
 
 .home-welcome-panel--teacher {
+  --welcome-edge-fade: #faf5ff;
   border-color: rgba(67, 56, 202, 0.25);
   box-shadow:
     0 4px 6px -1px rgba(67, 56, 202, 0.08),
     0 20px 40px -16px rgba(49, 46, 129, 0.15);
 }
 .home-welcome-panel--student {
+  --welcome-edge-fade: #f0f9ff;
   border-color: rgba(2, 132, 199, 0.28);
   box-shadow:
     0 4px 6px -1px rgba(2, 132, 199, 0.08),
@@ -556,19 +579,77 @@ export default {
 
 .home-welcome-panel__main {
   display: flex;
-  align-items: flex-start;
-  gap: 1.1rem;
-  padding: clamp(1.35rem, 3vw, 1.85rem) clamp(1.25rem, 3vw, 2rem);
+  align-items: center;
+  gap: 1.25rem;
+  padding: clamp(1.5rem, 3vw, 2.25rem) clamp(1.35rem, 3vw, 2rem);
+  min-height: 100%;
+  position: relative;
+  overflow: hidden;
+  border-radius: 0;
+  background: linear-gradient(180deg, #ffffff 0%, #f8fafc 100%);
+}
+.home-welcome-panel--teacher .home-welcome-panel__main {
+  background:
+    radial-gradient(ellipse 90% 70% at 0% 0%, rgba(167, 139, 250, 0.18) 0%, transparent 58%),
+    radial-gradient(ellipse 55% 45% at 100% 100%, rgba(196, 181, 253, 0.12) 0%, transparent 55%),
+    linear-gradient(165deg, #fdfcff 0%, #faf5ff 38%, #ffffff 100%);
+}
+.home-welcome-panel--student .home-welcome-panel__main {
+  background:
+    radial-gradient(ellipse 90% 70% at 0% 0%, rgba(56, 189, 248, 0.16) 0%, transparent 58%),
+    linear-gradient(165deg, #f8fcff 0%, #f0f9ff 42%, #ffffff 100%);
+}
+.home-welcome-panel__main::after {
+  content: '';
+  position: absolute;
+  right: 0;
+  top: 0;
+  bottom: 0;
+  width: min(52%, 14rem);
+  background: linear-gradient(270deg, rgba(255, 255, 255, 0) 0%, rgba(255, 255, 255, 0.45) 100%);
+  pointer-events: none;
+}
+@media (min-width: 768px) {
+  .home-welcome-panel__main {
+    flex-direction: row;
+    align-items: center;
+  }
+}
+
+.home-welcome-panel__mascot-wrap {
+  flex-shrink: 0;
+  width: 5.25rem;
+  height: 5.25rem;
+  border-radius: 1.25rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: linear-gradient(145deg, #ffffff 0%, rgba(255, 255, 255, 0.85) 100%);
+  box-shadow:
+    0 0 0 1px rgba(124, 58, 237, 0.12),
+    0 10px 28px rgba(91, 33, 182, 0.12);
+  position: relative;
+  z-index: 1;
+}
+.home-welcome-panel--teacher .home-welcome-panel__mascot-wrap {
+  box-shadow:
+    0 0 0 1px rgba(124, 58, 237, 0.2),
+    0 12px 32px rgba(91, 33, 182, 0.12),
+    inset 0 1px 0 rgba(255, 255, 255, 0.9);
+}
+.home-welcome-panel--student .home-welcome-panel__mascot-wrap {
+  box-shadow:
+    0 0 0 1px rgba(2, 132, 199, 0.2),
+    0 12px 32px rgba(3, 105, 161, 0.14),
+    inset 0 1px 0 rgba(255, 255, 255, 0.9);
 }
 
 .home-welcome-panel__mascot {
-  flex-shrink: 0;
-  width: 4.5rem;
-  height: 4.5rem;
-  border-radius: 1rem;
+  width: 4.25rem;
+  height: 4.25rem;
+  border-radius: 0.75rem;
   object-fit: contain;
-  background: linear-gradient(145deg, #fff7ed 0%, #ffe4e6 100%);
-  box-shadow: 0 4px 14px rgba(225, 29, 72, 0.15);
+  background: transparent;
   animation: home-mascot-float 6s ease-in-out infinite;
 }
 @media (prefers-reduced-motion: reduce) {
@@ -586,51 +667,96 @@ export default {
   }
 }
 
+.home-welcome-panel__copy {
+  position: relative;
+  z-index: 1;
+  flex: 1;
+  min-width: 0;
+}
+
 .home-welcome-panel__pill {
   display: inline-block;
-  font-size: 0.7rem;
+  font-size: 0.6875rem;
   font-weight: 700;
   letter-spacing: 0.12em;
   text-transform: uppercase;
   color: #be123c;
   background: rgba(225, 29, 72, 0.08);
   border: 1px solid rgba(225, 29, 72, 0.2);
-  padding: 0.3rem 0.65rem;
+  padding: 0.35rem 0.75rem;
   border-radius: 9999px;
   margin-bottom: 0.5rem;
+  transition: transform 0.2s ease, box-shadow 0.2s ease;
+}
+@media (hover: hover) {
+  .home-welcome-panel:hover .home-welcome-panel__pill {
+    transform: translateY(-1px);
+    box-shadow: 0 4px 12px rgba(15, 23, 42, 0.06);
+  }
 }
 .home-welcome-panel--teacher .home-welcome-panel__pill {
-  color: #4c1d95;
-  background: rgba(124, 58, 237, 0.1);
+  color: #5b21b6;
+  background: linear-gradient(145deg, rgba(237, 233, 254, 0.95) 0%, rgba(221, 214, 254, 0.65) 100%);
   border-color: rgba(124, 58, 237, 0.25);
 }
 .home-welcome-panel--student .home-welcome-panel__pill {
   color: #0369a1;
-  background: rgba(2, 132, 199, 0.1);
+  background: linear-gradient(145deg, rgba(224, 242, 254, 0.95) 0%, rgba(186, 230, 253, 0.65) 100%);
   border-color: rgba(2, 132, 199, 0.28);
 }
 
 .home-welcome-panel__name {
-  font-size: clamp(1.15rem, 2.2vw, 1.4rem);
-  font-weight: 700;
+  font-size: clamp(1.2rem, 2.1vw, 1.45rem);
+  font-weight: 800;
   color: #0f172a;
-  margin-bottom: 0.4rem;
-  letter-spacing: -0.02em;
+  margin-bottom: 0.55rem;
+  letter-spacing: -0.03em;
+  line-height: 1.3;
 }
 .home-welcome-panel__hint {
-  font-size: clamp(0.8125rem, 1.4vw, 0.9375rem);
-  line-height: 1.6;
-  color: #64748b;
-  max-width: 38rem;
+  font-size: clamp(0.8125rem, 1.35vw, 0.9375rem);
+  line-height: 1.65;
+  color: #475569;
+  max-width: 40rem;
+  margin: 0;
+  padding: 0.75rem 1rem;
+  border-radius: 0.75rem;
+  background: rgba(255, 255, 255, 0.6);
+  border: 1px solid rgba(15, 23, 42, 0.06);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.9);
+}
+.home-welcome-panel--teacher .home-welcome-panel__hint {
+  border-left: 3px solid #7c3aed;
+  background: rgba(255, 255, 255, 0.75);
+}
+.home-welcome-panel--student .home-welcome-panel__hint {
+  border-left: 3px solid #0284c7;
+  background: rgba(255, 255, 255, 0.75);
 }
 
-/* 右侧：全幅摄影 + 底部渐变与说明 */
+/* 右侧：全幅摄影 + 底部渐变与说明；左侧柔边衔接 */
 .home-welcome-panel__art {
   position: relative;
   margin: 0;
   padding: 0;
   min-height: 200px;
   background: #e2e8f0;
+}
+.home-welcome-panel__art-edge {
+  display: none;
+}
+@media (min-width: 768px) {
+  .home-welcome-panel__art-edge {
+    display: block;
+    position: absolute;
+    left: 0;
+    top: 0;
+    bottom: 0;
+    width: 3.5rem;
+    z-index: 4;
+    pointer-events: none;
+    background: linear-gradient(90deg, var(--welcome-edge-fade) 0%, transparent 100%);
+  }
 }
 @media (min-width: 768px) {
   .home-welcome-panel__art {
@@ -779,12 +905,6 @@ export default {
   color: inherit;
   transition: border-color 0.2s ease, box-shadow 0.2s ease, transform 0.2s ease;
 }
-.entry-card__icon {
-  flex-shrink: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
 .entry-card__body {
   flex: 1;
   min-width: 0;
@@ -821,14 +941,25 @@ export default {
   transform: translateY(-5px);
 }
 
-.entry-card--grand .entry-card__icon {
-  width: 3.5rem;
-  height: 3.5rem;
-  border-radius: 1rem;
+.entry-card--grand .entry-card__thumb-wrap {
+  flex-shrink: 0;
+  width: 4.25rem;
+  height: 4.25rem;
+  border-radius: 1.125rem;
+  overflow: hidden;
+  background: #f1f5f9;
+  border: 1px solid rgba(15, 23, 42, 0.08);
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.1);
 }
-.entry-card--grand .entry-card__icon svg {
-  width: 1.65rem;
-  height: 1.65rem;
+.entry-card--grand .entry-card__thumb {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transition: transform 0.35s ease;
+}
+.entry-card--grand:hover .entry-card__thumb {
+  transform: scale(1.08);
 }
 .entry-card--grand .entry-card__body {
   flex: 1;
@@ -848,27 +979,6 @@ export default {
   margin-top: 0.5rem;
   font-size: 1.35rem;
   font-weight: 300;
-}
-
-.entry-card__icon--rose {
-  background: linear-gradient(145deg, #fff1f2, #ffe4e6);
-  color: #e11d48;
-}
-.entry-card__icon--teal {
-  background: linear-gradient(145deg, #f0fdfa, #ccfbf1);
-  color: #0d9488;
-}
-.entry-card__icon--blue {
-  background: linear-gradient(145deg, #eff6ff, #dbeafe);
-  color: #2563eb;
-}
-.entry-card__icon--violet {
-  background: linear-gradient(145deg, #f5f3ff, #ede9fe);
-  color: #7c3aed;
-}
-.entry-card__icon--slate {
-  background: linear-gradient(145deg, #f8fafc, #e2e8f0);
-  color: #475569;
 }
 
 .entry-card:hover .entry-card__arrow {
