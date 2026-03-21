@@ -1,4 +1,3 @@
-import json
 import logging
 
 from rest_framework.views import APIView
@@ -14,7 +13,6 @@ from django.conf import settings
 from django.core.cache import cache
 from django.db import DatabaseError
 from django.db.models import Prefetch
-from django.http import HttpResponse
 from django.utils import timezone
 
 from utils.cache_helpers import (
@@ -27,6 +25,9 @@ from utils.cache_helpers import (
     cache_key_utterances,
     cache_key_browse_history,
     invalidate_discussion,
+    cache_get_json,
+    cache_set_json,
+    json_http_response,
     CACHE_LIST_TTL,
     CACHE_DETAIL_TTL,
     CACHE_UTTERANCES_TTL,
@@ -64,20 +65,6 @@ from utils.errors import (
 logger = logging.getLogger(__name__)
 
 
-def _cache_get(key):
-    try:
-        return cache.get(key)
-    except Exception:
-        return None
-
-
-def _cache_set(key, value, timeout):
-    try:
-        cache.set(key, value, timeout)
-    except Exception:
-        pass
-
-
 def _segment_student(student):
     return {"student_id": student.student_id, "student_name": getattr(student, "student_name", None)}
 
@@ -89,9 +76,9 @@ def _segment_teacher(teacher):
 def _discussion_list_response(request, segment_key, segment_val, cache_key_fn, get_ids_fn, get_qs_fn, empty_ids_means_empty=True, list_error=None):
     """通用讨论列表响应：含 segment、分页、筛选。list_error: 列表查询异常时的错误码，默认 StudentError.STUDENT_MINE_LIST。"""
     cache_key = cache_key_fn(request.user.username, request)
-    cached = _cache_get(cache_key)
+    cached = cache_get_json(cache_key)
     if cached is not None:
-        return HttpResponse(cached, content_type='application/json; charset=utf-8', status=200)
+        return json_http_response(cached)
     try:
         discussion_ids = get_ids_fn()
     except DatabaseError as e:
@@ -104,8 +91,8 @@ def _discussion_list_response(request, segment_key, segment_val, cache_key_fn, g
             "page_size": getattr(settings, 'REST_FRAMEWORK', {}).get('PAGE_SIZE', 12),
             "next": None, "previous": None, "results": [],
         }
-        _cache_set(cache_key, json.dumps(data, ensure_ascii=False, default=str), CACHE_LIST_TTL)
-        return HttpResponse(json.dumps(data, ensure_ascii=False, default=str), content_type='application/json; charset=utf-8', status=200)
+        cache_set_json(cache_key, data, CACHE_LIST_TTL)
+        return json_http_response(data)
     try:
         qs = get_qs_fn(discussion_ids)
         qs = _apply_participant_filter(qs, request)
@@ -132,8 +119,8 @@ def _discussion_list_response(request, segment_key, segment_val, cache_key_fn, g
         "previous": paginator.get_previous_link(),
         "results": results,
     }
-    _cache_set(cache_key, json.dumps(data, ensure_ascii=False, default=str), CACHE_LIST_TTL)
-    return HttpResponse(json.dumps(data, ensure_ascii=False, default=str), content_type='application/json; charset=utf-8', status=200)
+    cache_set_json(cache_key, data, CACHE_LIST_TTL)
+    return json_http_response(data)
 
 
 def _discussion_detail_response(request, discussion_id, segment_key, segment_val, cache_key_fn, get_d_fn, detail_error=None):
@@ -142,9 +129,9 @@ def _discussion_detail_response(request, discussion_id, segment_key, segment_val
     if isinstance(d, Response):
         return d
     cache_key = cache_key_fn(discussion_id)
-    cached = _cache_get(cache_key)
+    cached = cache_get_json(cache_key)
     if cached is not None:
-        return HttpResponse(cached, content_type='application/json; charset=utf-8', status=200)
+        return json_http_response(cached)
     try:
         BrowseHistory.objects.update_or_create(
             user=request.user, discussion=d,
@@ -157,8 +144,8 @@ def _discussion_detail_response(request, discussion_id, segment_key, segment_val
         err = detail_error or StudentError.STUDENT_DETAIL
         return _err_code(*err, status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail_override=f"保存浏览记录或序列化失败：{str(e)}")
     data = {segment_key: segment_val, "discussion": disc}
-    _cache_set(cache_key, json.dumps(data, ensure_ascii=False, default=str), CACHE_DETAIL_TTL)
-    return HttpResponse(json.dumps(data, ensure_ascii=False, default=str), content_type='application/json; charset=utf-8', status=200)
+    cache_set_json(cache_key, data, CACHE_DETAIL_TTL)
+    return json_http_response(data)
 
 
 def _utterances_response(request, discussion_id, get_d_fn):
@@ -166,12 +153,12 @@ def _utterances_response(request, discussion_id, get_d_fn):
     if isinstance(d, Response):
         return d
     cache_key = cache_key_utterances(discussion_id)
-    cached = _cache_get(cache_key)
+    cached = cache_get_json(cache_key)
     if cached is not None:
-        return HttpResponse(cached, content_type='application/json; charset=utf-8', status=200)
+        return json_http_response(cached)
     data = {"utterances": serialize_discussion_utterances(d)}
-    _cache_set(cache_key, json.dumps(data, ensure_ascii=False, default=str), CACHE_UTTERANCES_TTL)
-    return HttpResponse(json.dumps(data, ensure_ascii=False, default=str), content_type='application/json; charset=utf-8', status=200)
+    cache_set_json(cache_key, data, CACHE_UTTERANCES_TTL)
+    return json_http_response(data)
 
 
 class StudentDiscussionViewSet(ListModelMixin, RetrieveModelMixin, GenericViewSet):
@@ -231,7 +218,8 @@ class StudentDiscussionViewSet(ListModelMixin, RetrieveModelMixin, GenericViewSe
         return _discussion_detail_response(
             request, discussion_id, "student", _segment_student(student), cache_key_detail_student, get_d
         )
-
+    
+    # action装饰器用于将 utterances 方法注册为讨论详情页的子路由。
     @action(detail=True, methods=['get'], url_path='utterances')
     def utterances(self, request, discussion_id=None):
         try:
@@ -478,4 +466,4 @@ class BrowseHistoryListAPIView(APIView):
             "previous": paginator.get_previous_link(),
             "results": results,
         }
-        return HttpResponse(json.dumps(data, ensure_ascii=False, default=str), content_type='application/json; charset=utf-8', status=200)
+        return json_http_response(data)

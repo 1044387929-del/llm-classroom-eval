@@ -21,6 +21,18 @@ from pipeline.serializers import (
 from school.models import Student, StudentVoiceProfile, ClassTeacher
 from discussions.models import Discussion
 from utils.media_helpers import build_avatar_cache, get_default_avatar_url
+from utils.cache_helpers import (
+    cache_key_pipeline_options,
+    cache_key_pipeline_group_members,
+    cache_key_pipeline_tasks_list,
+    cache_key_pipeline_live_ws,
+    cache_get_json,
+    cache_set_json,
+    CACHE_PIPELINE_OPTIONS_TTL,
+    CACHE_PIPELINE_GROUP_MEMBERS_TTL,
+    CACHE_PIPELINE_TASKS_LIST_TTL,
+    CACHE_PIPELINE_LIVE_WS_TTL,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -121,6 +133,10 @@ class PipelineOptionsAPIView(APIView):
                 'teachers': [],
                 'discussions': [],
             })
+        ck = cache_key_pipeline_options(sc.class_id)
+        cached = cache_get_json(ck)
+        if cached is not None:
+            return Response(cached)
         # 获取科目列表
         subjects = list(
             ClassTeacher.objects.filter(school_class=sc)
@@ -151,11 +167,13 @@ class PipelineOptionsAPIView(APIView):
             .order_by('-timestamp')[:100]
             .values('id', 'timestamp', 'subject')
         )
-        return Response({
+        payload = {
             'subjects': subjects,
             'teachers': teachers_list,
             'discussions': [{'id': d['id'], 'timestamp': d['timestamp'] or '', 'subject': d['subject'] or ''} for d in discussions],
-        })
+        }
+        cache_set_json(ck, payload, CACHE_PIPELINE_OPTIONS_TTL)
+        return Response(payload)
 
 
 class PipelineGroupMembersAPIView(APIView):
@@ -166,6 +184,10 @@ class PipelineGroupMembersAPIView(APIView):
         me, err = _get_student_or_403(request)
         if err:
             return err
+        ck = cache_key_pipeline_group_members(me.student_id)
+        cached = cache_get_json(ck)
+        if cached is not None:
+            return Response(cached)
         group = Student.objects.filter(
             school_class=me.school_class,
             group_id=me.group_id,
@@ -187,7 +209,9 @@ class PipelineGroupMembersAPIView(APIView):
             }
             for g in group
         ]
-        return Response({'members': members})
+        payload = {'members': members}
+        cache_set_json(ck, payload, CACHE_PIPELINE_GROUP_MEMBERS_TTL)
+        return Response(payload)
 
 
 class PipelineLiveWsConfigAPIView(APIView):
@@ -219,6 +243,11 @@ class PipelineLiveWsConfigAPIView(APIView):
             ).values_list('student_id', flat=True)
         )
         ids = [i for i in ids if i in allowed]
+        uid = str(request.user.pk)
+        ck = cache_key_pipeline_live_ws(uid, tuple(sorted(ids)))
+        cached = cache_get_json(ck)
+        if cached is not None:
+            return Response(cached)
         profiles = list(
             StudentVoiceProfile.objects.filter(student_id__in=ids).select_related('student')
         )
@@ -232,7 +261,9 @@ class PipelineLiveWsConfigAPIView(APIView):
         ]
         base_url = (getattr(settings, 'TRANSCRIPTION_SERVICE_URL', None) or '').rstrip('/')
         ws_url = base_url.replace('http://', 'ws://').replace('https://', 'wss://') + '/ws/transcriptions/live'
-        return Response({'ws_url': ws_url, 'speakers': speakers})
+        payload = {'ws_url': ws_url, 'speakers': speakers}
+        cache_set_json(ck, payload, CACHE_PIPELINE_LIVE_WS_TTL)
+        return Response(payload)
 
 
 class PipelineLiveRefineLabelAPIView(APIView):
@@ -312,16 +343,22 @@ class PipelineTaskViewSet(
     def list(self, request, *args, **kwargs):
         page = max(1, int(request.query_params.get('page', 1)))
         page_size = max(1, min(100, int(request.query_params.get('page_size', 20))))
+        ck = cache_key_pipeline_tasks_list(request.user.pk, request)
+        cached = cache_get_json(ck)
+        if cached is not None:
+            return Response(cached)
         qs = self.get_queryset().order_by('-created_at')
         total = qs.count()
         start = (page - 1) * page_size
         tasks = list(qs[start:start + page_size])
-        return Response({
+        payload = {
             'total': total,
             'page': page,
             'page_size': page_size,
             'results': PipelineTaskSerializer(tasks, many=True, context={"request": request}).data,
-        })
+        }
+        cache_set_json(ck, payload, CACHE_PIPELINE_TASKS_LIST_TTL)
+        return Response(payload)
 
     def create(self, request, *args, **kwargs):
         task = PipelineTask.objects.create(owner=request.user, status='draft', is_streaming=False)
