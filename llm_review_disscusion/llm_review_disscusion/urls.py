@@ -22,6 +22,8 @@ from django.urls import path, include
 from accounts.views import (
     AvatarUploadAPIView,
     VoiceUploadAPIView,
+    AgentModelsAPIView,
+    AgentChatStreamAPIView,
 )
 
 urlpatterns = [
@@ -35,6 +37,9 @@ urlpatterns = [
     path('api/users/me/avatar/', AvatarUploadAPIView.as_view(), name='avatar-upload'),
     # 语音上传
     path('api/voice/upload/', VoiceUploadAPIView.as_view(), name='voice-upload'),
+    # 教师智能助手（Kamiu Agent）代理，仅教师可访问
+    path('api/agent/models', AgentModelsAPIView.as_view(), name='agent-models'),
+    path('api/agent/chat/stream', AgentChatStreamAPIView.as_view(), name='agent-chat-stream'),
     # 流水线
     path('api/pipeline/', include('pipeline.urls')),
     # 讨论

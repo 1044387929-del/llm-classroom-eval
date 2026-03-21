@@ -1,5 +1,5 @@
 """讨论与浏览历史的查询筛选辅助函数，供 views 调用。"""
-from datetime import timedelta
+from datetime import datetime, timedelta, timezone as dt_timezone
 
 from django.db.models import Q, IntegerField
 from django.db.models.functions import Cast
@@ -108,19 +108,15 @@ def apply_browse_history_time_filter(qs, request):
     ts_before = request.query_params.get('timestamp_before')
     if ts_after is not None:
         try:
-            from datetime import datetime
-            dt = datetime.utcfromtimestamp(int(ts_after))
-            dt_aware = timezone.make_aware(dt, timezone.utc)
+            dt_aware = datetime.fromtimestamp(int(ts_after), tz=dt_timezone.utc)
             qs = qs.filter(browsed_at__gte=dt_aware)
-        except (ValueError, TypeError):
+        except (ValueError, TypeError, OSError):
             pass
     if ts_before is not None:
         try:
-            from datetime import datetime
-            dt = datetime.utcfromtimestamp(int(ts_before))
-            dt_aware = timezone.make_aware(dt, timezone.utc)
+            dt_aware = datetime.fromtimestamp(int(ts_before), tz=dt_timezone.utc)
             qs = qs.filter(browsed_at__lte=dt_aware)
-        except (ValueError, TypeError):
+        except (ValueError, TypeError, OSError):
             pass
     return qs
 

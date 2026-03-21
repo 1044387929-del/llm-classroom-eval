@@ -226,6 +226,8 @@ LOGGING = {
 
 # 声纹/转录服务（pyannote FastAPI）地址，用于学生上传音频提取 embedding
 TRANSCRIPTION_SERVICE_URL = 'http://127.0.0.1:8001'
+# 教师智能助手（Kamiu Agent）服务地址，仅教师可访问；可从 config.env 覆盖
+KAMIU_AGENT_URL = os.environ.get('KAMIU_AGENT_URL', 'http://127.0.0.1:8002').rstrip('/')
 # 深层流水线：WebSocket 实时转录时每块时长（秒）、是否在 WS 侧边录边精修
 DEEP_PIPELINE_CHUNK_SECONDS = 10
 DEEP_PIPELINE_REFINE_ON_WS = False

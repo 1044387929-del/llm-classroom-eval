@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 280 160">
+  <defs>
+    <linearGradient id="ws-bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0c4a6e"/>
+      <stop offset="100%" stop-color="#0369a1"/>
+    </linearGradient>
+    <linearGradient id="ws-desk" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#fed7aa"/>
+      <stop offset="100%" stop-color="#fdba74"/>
+    </linearGradient>
+  </defs>
+  <rect width="280" height="160" fill="url(#ws-bg)" rx="12"/>
+  <rect x="32" y="96" width="216" height="12" rx="2" fill="url(#ws-desk)"/>
+  <rect x="48" y="108" width="8" height="40" fill="#9a3412" opacity="0.85"/>
+  <rect x="224" y="108" width="8" height="40" fill="#9a3412" opacity="0.85"/>
+  <rect x="72" y="78" width="48" height="22" rx="2" fill="#fef3c7" stroke="#d97706" stroke-width="1.5" transform="rotate(-6 96 89)"/>
+  <rect x="128" y="74" width="44" height="26" rx="2" fill="#e0e7ff" stroke="#4f46e5" stroke-width="1.5" transform="rotate(4 150 87)"/>
+  <circle cx="200" cy="64" r="20" fill="#fecdd3" stroke="#be123c" stroke-width="2"/>
+  <ellipse cx="192" cy="62" rx="3.5" ry="4.5" fill="#0f172a"/>
+  <ellipse cx="208" cy="62" rx="3.5" ry="4.5" fill="#0f172a"/>
+  <path d="M194 74q6 5 12 0" fill="none" stroke="#9f1239" stroke-width="1.5" stroke-linecap="round"/>
+  <path d="M52 48h64a8 8 0 0 1 8 8v12a8 8 0 0 1-8 8H68l-12 10V76a8 8 0 0 1-8-8V56a8 8 0 0 1 8-8z" fill="#fff" opacity="0.2"/>
+  <text x="60" y="66" fill="#e0f2fe" font-size="10" font-family="system-ui,sans-serif" opacity="0.9">Discuss</text>
+</svg>

@@ -18,7 +18,17 @@
         </label>
       </div>
       <div class="w-full md:w-96 p-8">
-        <h2 class="text-xl font-semibold mb-2">登录</h2>
+        <div class="flex flex-col items-center mb-6">
+          <img
+            :src="kamiuMascot"
+            width="96"
+            height="96"
+            alt="咖缪吉祥物小缪"
+            class="rounded-2xl drop-shadow-lg bg-gradient-to-br from-rose-50 to-amber-50 p-1"
+          />
+          <p class="text-xs text-rose-500 font-medium mt-2 tracking-wide">咖缪 · 小缪</p>
+        </div>
+        <h2 class="text-xl font-semibold mb-2 text-center md:text-left">登录</h2>
         <p class="text-sm text-gray-500 mb-6">
           请输入用户名和密码，用户名是工号或学号。<br />
           <span class="text-primary-200">本页仅供学生、教师登录；管理员请使用 <a href="/manage/login/" class="text-blue-500 underline">管理后台</a> 登录。</span>
@@ -61,11 +71,13 @@
 <script>
 import axios from 'axios'
 import showMessage from '@/utils/message'
+import { kamiuMascot } from '@/assets/brandAssets.js'
 
 export default {
   name: 'Login',
   data() {
     return {
+      kamiuMascot,
       username: '',
       password: '',
       agreed: true

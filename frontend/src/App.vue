@@ -1,5 +1,5 @@
 <template>
-  <div id="app" class="min-h-screen flex flex-col bg-gradient-to-b from-gray-50 to-white">
+  <div id="app" class="min-h-screen flex flex-col bg-[#f4f6f9]">
     <Header v-if="showHeader" />
     <main class="flex-1">
       <router-view />

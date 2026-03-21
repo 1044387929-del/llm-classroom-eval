@@ -8,8 +8,8 @@
 import hashlib
 import json
 from typing import Final, List, Tuple, Union, Any, Generator
-from django.http import Request, HttpResponse
-from django.core.cache import cache, CacheBackend
+from django.http import HttpRequest, HttpResponse
+from django.core.cache import cache
 
 # TTL（秒），TTL是指缓存过期时间，单位为秒。
 CACHE_LIST_TTL: Final[int] = 2 * 60          # 列表 2 分钟
@@ -64,7 +64,7 @@ def json_http_response(data: Any, status: int = 200) -> HttpResponse:
     )
 
 
-def cache_key_student_list(user_id: str, request: Request) -> str:
+def cache_key_student_list(user_id: str, request: HttpRequest) -> str:
     """
     学生讨论列表缓存 key：user_id + page + 查询参数哈希。
     @param user_id: 学生用户ID
@@ -74,7 +74,7 @@ def cache_key_student_list(user_id: str, request: Request) -> str:
     return f"discussions:list:student:{user_id}:{request.GET.get('page', '1')}:{query_hash(request.GET)}"
 
 
-def cache_key_teacher_mine_list(user_id: str, request: Request) -> str:
+def cache_key_teacher_mine_list(user_id: str, request: HttpRequest) -> str:
     """
     教师我的讨论列表缓存 key：user_id + page + 查询参数哈希。
     @param user_id: 教师用户ID
@@ -84,7 +84,7 @@ def cache_key_teacher_mine_list(user_id: str, request: Request) -> str:
     return f"discussions:list:teacher_mine:{user_id}:{request.GET.get('page', '1')}:{query_hash(request.GET)}"
 
 
-def cache_key_teacher_all_list(user_id: str, request: Request) -> str:
+def cache_key_teacher_all_list(user_id: str, request: HttpRequest) -> str:
     """
     教师全部讨论列表缓存 key：user_id + page + 查询参数哈希。
     @param user_id: 教师用户ID
@@ -130,7 +130,7 @@ def cache_key_utterances(discussion_id: str) -> str:
     return f"discussions:utterances:{discussion_id}"
 
 
-def cache_key_browse_history(user_id: str, request: Request) -> str:
+def cache_key_browse_history(user_id: str, request: HttpRequest) -> str:
     """
     浏览历史列表缓存 key：user_id + page + 查询参数哈希。
     @param user_id: 用户ID
@@ -140,7 +140,7 @@ def cache_key_browse_history(user_id: str, request: Request) -> str:
     return f"discussions:browse:{user_id}:{request.GET.get('page', '1')}:{query_hash(request.GET)}"
 
 
-def invalidate_discussion(cache_backend: CacheBackend, discussion_id: str):
+def invalidate_discussion(cache_backend: Any, discussion_id: str):
     """
     教师 PATCH 讨论后调用：删除该讨论的详情与发言缓存。
     @param cache_backend: 缓存后端
@@ -223,7 +223,7 @@ def cache_key_pipeline_group_members(student_id: str) -> str:
     return f"pipeline:group_members:{student_id}"
 
 
-def cache_key_pipeline_tasks_list(owner_user_id: str, request: Request) -> str:
+def cache_key_pipeline_tasks_list(owner_user_id: str, request: HttpRequest) -> str:
     """
     当前用户的任务分页列表。
     @param owner_user_id: 用户ID
@@ -363,7 +363,7 @@ def invalidate_pipeline_live_ws_for_group(school_class_id: str, group_id: str) -
 MANAGE_CACHE_TTL: Final[int] = 2 * 60  # 管理列表页缓存 2 分钟
 
 
-def cache_key_manage_list(prefix: str, request: Request) -> str:
+def cache_key_manage_list(prefix: str, request: HttpRequest) -> str:
     """
     管理后台列表页 cache key：prefix + page + 查询参数哈希。
     @param prefix: 前缀

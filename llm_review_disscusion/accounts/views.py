@@ -1,9 +1,11 @@
+import json
 import logging
 from pathlib import Path
 
 import requests
 from django.conf import settings
 from django.core.files.storage import default_storage
+from django.http import StreamingHttpResponse
 from rest_framework.views import APIView
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
@@ -135,6 +137,75 @@ class VoiceUploadAPIView(APIView):
             {'ok': True, 'voice_profile_id': profile.pk, 'created_at': profile.created_at.isoformat()},
             status=status.HTTP_201_CREATED,
         )
+
+
+def _is_teacher(user):
+    """判断当前用户是否为教师。"""
+    if not user or not user.is_authenticated:
+        return False
+    return getattr(user, 'user_type', None) == 'teacher'
+
+
+class AgentModelsAPIView(APIView):
+    """GET 获取教师助手可用模型列表，仅教师可访问。"""
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        if not _is_teacher(request.user):
+            return Response({'error': '仅教师可访问'}, status=status.HTTP_403_FORBIDDEN)
+        base_url = getattr(settings, 'KAMIU_AGENT_URL', None) or ''
+        if not base_url:
+            return Response({'models': []}, status=status.HTTP_200_OK)
+        try:
+            resp = requests.get(f'{base_url}/api/models', timeout=10)
+            if resp.status_code == 200:
+                return Response(resp.json())
+            return Response({'models': []})
+        except requests.RequestException as e:
+            logger.warning("调用 Agent 模型列表失败: %s", e)
+            return Response({'models': []})
+
+
+class AgentChatStreamAPIView(APIView):
+    """POST 流式对话，代理到 Kamiu Agent，仅教师可访问。"""
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request):
+        if not _is_teacher(request.user):
+            return Response({'error': '仅教师可访问'}, status=status.HTTP_403_FORBIDDEN)
+        base_url = getattr(settings, 'KAMIU_AGENT_URL', None) or ''
+        if not base_url:
+            return Response(
+                {'error': '教师助手服务未配置（KAMIU_AGENT_URL）'},
+                status=status.HTTP_503_SERVICE_UNAVAILABLE,
+            )
+        url = f'{base_url}/api/chat/stream'
+        try:
+            body = request.body
+            resp = requests.post(url, data=body, headers={'Content-Type': 'application/json'}, stream=True, timeout=120)
+            if resp.status_code != 200:
+                return Response(
+                    {'error': resp.text or f'HTTP {resp.status_code}'},
+                    status=status.HTTP_502_BAD_GATEWAY,
+                )
+
+            def stream():
+                # 小块转发，避免 urllib3/requests 大 chunk 与中间层缓冲导致前端长时间看不到首包（SSE 需低延迟）。
+                for chunk in resp.iter_content(chunk_size=64):
+                    if chunk:
+                        yield chunk
+
+            return StreamingHttpResponse(
+                stream(),
+                content_type='text/event-stream',
+                headers={'Cache-Control': 'no-cache', 'X-Accel-Buffering': 'no'},
+            )
+        except requests.RequestException as e:
+            logger.exception("调用 Agent 流式对话失败: %s", e)
+            return Response(
+                {'error': f'教师助手请求失败：{str(e)}'},
+                status=status.HTTP_502_BAD_GATEWAY,
+            )
 
 
 # 流水线相关视图已迁移至 pipeline app
