@@ -31,7 +31,12 @@
           >流水线</router-link>
         </li>
         <li>
-          <router-link to="/docs" class="site-header__link" title="使用说明与 T-SEDA 参考">文档</router-link>
+          <router-link
+            to="/docs"
+            class="site-header__link"
+            :class="{ 'site-header__link--active': $route.path.startsWith('/docs') }"
+            title="文档中心：T-SEDA、使用指南、隐私与法律"
+          >文档</router-link>
         </li>
         <li>
           <router-link to="/browse-history" class="site-header__link" title="最近浏览的讨论">浏览记录</router-link>

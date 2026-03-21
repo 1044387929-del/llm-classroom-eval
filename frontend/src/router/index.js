@@ -122,8 +122,26 @@ const routes = [
   },
   {
     path: '/docs',
-    name: 'ReferenceDocs',
+    name: 'DocsIndex',
+    component: () => import('../views/DocsIndex.vue'),
+    meta: { requireLogin: true }
+  },
+  {
+    path: '/docs/t-seda',
+    name: 'DocsTSEDA',
     component: () => import('../views/ReferenceDocs.vue'),
+    meta: { requireLogin: true }
+  },
+  {
+    path: '/docs/guide',
+    name: 'DocsGuide',
+    component: () => import('../views/DocsWebsiteGuide.vue'),
+    meta: { requireLogin: true }
+  },
+  {
+    path: '/docs/privacy-legal',
+    name: 'DocsPrivacyLegal',
+    component: () => import('../views/DocsPrivacyLegal.vue'),
     meta: { requireLogin: true }
   },
   {

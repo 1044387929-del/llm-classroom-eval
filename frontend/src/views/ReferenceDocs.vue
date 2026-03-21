@@ -1,5 +1,8 @@
 <template>
   <div class="doc-page max-w-3xl mx-auto px-4 py-8" ref="mathRoot">
+    <p class="mb-4 text-sm">
+      <router-link to="/docs" class="text-blue-600 hover:underline">← 文档中心</router-link>
+    </p>
     <header class="doc-header mb-8 pb-6 border-b-2 border-gray-200">
       <h1 class="text-2xl font-bold text-gray-900 mb-3">📚 基于 T-SEDA 的课堂讨论自动评价 — 说明与指标</h1>
       <p class="doc-lead text-gray-600 leading-relaxed">
@@ -128,9 +131,12 @@
       <p class="text-gray-600 mb-2">Shannon, C. E. (1948). A Mathematical Theory of Communication. <em>Bell System Technical Journal.</em></p>
     </section>
 
-    <footer class="doc-footer mt-10 pt-6 border-t border-gray-200">
+    <footer class="doc-footer mt-10 pt-6 border-t border-gray-200 flex flex-wrap gap-3">
+      <router-link to="/docs" class="inline-block px-5 py-2.5 rounded-lg bg-slate-100 text-slate-800 font-medium hover:bg-slate-200">
+        文档中心
+      </router-link>
       <router-link to="/" class="inline-block px-6 py-3 rounded-lg btn-primary">
-        🔙 返回首页
+        返回工作台
       </router-link>
     </footer>
   </div>

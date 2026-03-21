@@ -1,112 +1,45 @@
 <template>
   <div>
-    <!-- 隐私保护协议浮动按钮 -->
     <a
       href="javascript:void(0)"
       ref="privacyBtn"
       class="float-docs-btn float-privacy-btn"
-      title="隐私保护协议"
+      title="隐私与法律责任（完整文档）"
       @click.prevent="openPrivacy"
     ><span class="float-docs-btn-icon">隐私</span></a>
-    <!-- 参考文档浮动按钮 -->
     <a
       href="javascript:void(0)"
       ref="docsBtn"
       class="float-docs-btn"
-      title="参考文档"
+      title="文档中心"
       @click.prevent="openDocs"
     ><span class="float-docs-btn-icon">文档</span></a>
-
-    <!-- 隐私抽屉 -->
-    <div
-      :class="['docs-drawer-overlay', 'privacy-drawer-overlay', { 'docs-drawer-open': privacyOpen }]"
-      aria-hidden="true"
-      @click="closePrivacy"
-    />
-    <div :class="['docs-drawer', 'privacy-drawer', { 'docs-drawer-open': privacyOpen }]" aria-hidden="true">
-      <div class="docs-drawer-header">
-        <span class="docs-drawer-title">隐私保护协议</span>
-        <button type="button" class="docs-drawer-close" aria-label="关闭" @click="closePrivacy">×</button>
-      </div>
-      <div class="docs-drawer-body" ref="privacyBody">
-        <PrivacyContent />
-      </div>
-    </div>
-
-    <!-- 参考文档抽屉 -->
-    <div
-      :class="['docs-drawer-overlay', { 'docs-drawer-open': docsOpen }]"
-      aria-hidden="true"
-      @click="closeDocs"
-    />
-    <div :class="['docs-drawer', { 'docs-drawer-open': docsOpen }]" aria-hidden="true">
-      <div class="docs-drawer-header">
-        <span class="docs-drawer-title">参考文档</span>
-        <button type="button" class="docs-drawer-close" aria-label="关闭" @click="closeDocs">×</button>
-      </div>
-      <div class="docs-drawer-body" ref="docsBody">
-        <DocsContent @navigate="closeDocs" />
-      </div>
-    </div>
   </div>
 </template>
 
 <script>
-import PrivacyContent from './PrivacyContent.vue'
-import DocsContent from './DocsContent.vue'
-
 const STORAGE_KEY_DOCS = 'floatDocsBtnPos'
 const STORAGE_KEY_PRIVACY = 'floatPrivacyBtnPos'
 
 export default {
   name: 'FloatDocsButtons',
-  components: { PrivacyContent, DocsContent },
   data() {
-    return { privacyOpen: false, docsOpen: false, privacyJustDragged: false, docsJustDragged: false }
+    return { privacyJustDragged: false, docsJustDragged: false }
   },
   mounted() {
     this.applySavedPosition('privacyBtn', STORAGE_KEY_PRIVACY)
     this.applySavedPosition('docsBtn', STORAGE_KEY_DOCS)
     this.makeDraggable(this.$refs.privacyBtn, STORAGE_KEY_PRIVACY, () => { this.privacyJustDragged = false })
     this.makeDraggable(this.$refs.docsBtn, STORAGE_KEY_DOCS, () => { this.docsJustDragged = false })
-    document.addEventListener('keydown', this.onKeydown)
-  },
-  beforeUnmount() {
-    document.removeEventListener('keydown', this.onKeydown)
   },
   methods: {
     openPrivacy() {
       if (this.privacyJustDragged) return
-      this.privacyOpen = true
-      this.docsOpen = false
-      document.body.classList.add('docs-drawer-body-open')
-    },
-    closePrivacy() {
-      this.privacyOpen = false
-      document.body.classList.remove('docs-drawer-body-open')
+      if (this.$router) this.$router.push('/docs/privacy-legal')
     },
     openDocs() {
       if (this.docsJustDragged) return
-      this.docsOpen = true
-      this.privacyOpen = false
-      document.body.classList.add('docs-drawer-body-open')
-      this.$nextTick(() => this.typesetMath())
-    },
-    closeDocs() {
-      this.docsOpen = false
-      document.body.classList.remove('docs-drawer-body-open')
-    },
-    typesetMath() {
-      const el = this.$refs.docsBody
-      if (el && window.MathJax && window.MathJax.typesetPromise) {
-        window.MathJax.typesetPromise([el]).catch(() => {})
-      }
-    },
-    onKeydown(e) {
-      if (e.key === 'Escape') {
-        if (this.docsOpen) this.closeDocs()
-        else if (this.privacyOpen) this.closePrivacy()
-      }
+      if (this.$router) this.$router.push('/docs')
     },
     applySavedPosition(refName, key) {
       const btn = this.$refs[refName]
@@ -230,62 +163,4 @@ export default {
   box-shadow: 0 0 0 6px rgba(16, 185, 129, 0.25), 0 0 28px 8px rgba(16, 185, 129, 0.45), 0 6px 20px rgba(16, 185, 129, 0.5) !important;
 }
 .float-docs-btn-icon { font-size: 22px; font-weight: 700; line-height: 1; }
-.docs-drawer-overlay {
-  position: fixed;
-  inset: 0;
-  z-index: 10000;
-  background: rgba(0, 0, 0, 0.4);
-  opacity: 0;
-  visibility: hidden;
-  transition: opacity 0.25s, visibility 0.25s;
-}
-.docs-drawer-overlay.docs-drawer-open {
-  opacity: 1;
-  visibility: visible;
-}
-.docs-drawer {
-  position: fixed;
-  top: 0;
-  right: 0;
-  bottom: 0;
-  z-index: 10001;
-  width: 100%;
-  max-width: 520px;
-  background: #fff;
-  box-shadow: -8px 0 32px rgba(0, 0, 0, 0.15);
-  transform: translateX(100%);
-  visibility: hidden;
-  transition: transform 0.3s, visibility 0.3s;
-  display: flex;
-  flex-direction: column;
-}
-.docs-drawer.docs-drawer-open {
-  transform: translateX(0);
-  visibility: visible;
-}
-.docs-drawer-header {
-  flex-shrink: 0;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 16px 20px;
-  border-bottom: 1px solid #e5e7eb;
-  background: #fafbfc;
-}
-.docs-drawer-title { font-size: 18px; font-weight: 600; color: #182235; }
-.docs-drawer-close {
-  width: 36px; height: 36px; padding: 0; border: none;
-  background: rgba(0, 0, 0, 0.06); color: #333; font-size: 22px;
-  line-height: 1; border-radius: 50%; cursor: pointer;
-}
-.docs-drawer-close:hover { background: rgba(0, 0, 0, 0.12); }
-.docs-drawer-body {
-  flex: 1;
-  min-height: 0;
-  overflow-y: auto;
-  -webkit-overflow-scrolling: touch;
-}
-</style>
-<style>
-body.docs-drawer-body-open { overflow: hidden; }
 </style>
