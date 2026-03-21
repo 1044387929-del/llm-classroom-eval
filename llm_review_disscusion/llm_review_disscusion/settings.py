@@ -51,6 +51,7 @@ INSTALLED_APPS = [
     'accounts',
     'pipeline',
     'manage_app',
+    'agent_chat',
 ]
 
 MIDDLEWARE = [
