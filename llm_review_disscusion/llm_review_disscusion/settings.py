@@ -229,6 +229,8 @@ LOGGING = {
 TRANSCRIPTION_SERVICE_URL = 'http://127.0.0.1:8001'
 # 教师智能助手（Kamiu Agent）服务地址，仅教师可访问；可从 config.env 覆盖
 KAMIU_AGENT_URL = os.environ.get('KAMIU_AGENT_URL', 'http://127.0.0.1:8002').rstrip('/')
+# 可选：Kamiu Agent 上「首轮对话生成短标题」的 path，如 /api/chat/session_title；未设置则不调用
+AGENT_SESSION_TITLE_PATH = (os.environ.get('AGENT_SESSION_TITLE_PATH') or '').strip() or None
 # 为 True 时，流式请求体增加 django_session_id；Agent 须允许额外字段或 Pydantic model_extra，否则保持 False
 AGENT_FORWARD_DJANGO_SESSION_ID = os.environ.get('AGENT_FORWARD_DJANGO_SESSION_ID', '').lower() in (
     '1',

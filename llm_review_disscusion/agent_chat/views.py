@@ -25,6 +25,7 @@ from .serializers import (
 logger = logging.getLogger(__name__)
 
 DEFAULT_SESSION_TITLE = '新对话'
+# 若 Kamiu Agent 提供「根据首轮对话生成短标题」的 HTTP 接口，设置环境变量 AGENT_SESSION_TITLE_PATH，例如 /api/chat/session_title
 
 
 class IsTeacher(BasePermission):
@@ -63,18 +64,93 @@ def _apply_sse_block(raw_block: str, agg: Dict[str, Any]) -> None:
             pass
 
 
+def _derive_title_from_first_user_message(message: str, max_len: int = 56) -> str:
+    """与常见聊天产品一致：用首条用户消息的第一行做标题（截断）。"""
+    raw = (message or '').strip()
+    if not raw:
+        return ''
+    first_line = raw.split('\n')[0].strip()
+    first_line = ' '.join(first_line.split())
+    if not first_line:
+        return ''
+    if len(first_line) <= max_len:
+        return first_line
+    return first_line[: max_len - 1] + '…'
+
+
+def _try_agent_suggested_title(base_url: str, user_text: str, assistant_text: str) -> str | None:
+    """可选：调用 Agent 的标题接口（首轮 user+assistant 生成短标题）。未配置或失败则返回 None。"""
+    path = (getattr(settings, 'AGENT_SESSION_TITLE_PATH', None) or '').strip()
+    if not path or not base_url:
+        return None
+    if not path.startswith('/'):
+        path = '/' + path
+    url = f'{base_url.rstrip("/")}{path}'
+    try:
+        resp = requests.post(
+            url,
+            json={
+                'user_message': (user_text or '')[:4000],
+                'assistant_message': (assistant_text or '')[:4000],
+            },
+            headers={'Content-Type': 'application/json'},
+            timeout=10,
+        )
+        if resp.status_code != 200:
+            return None
+        data = resp.json() if resp.content else {}
+        t = (data.get('title') or '').strip()
+        if not t:
+            return None
+        return t[:200]
+    except (requests.RequestException, ValueError, TypeError) as e:
+        logger.debug('可选会话标题接口不可用: %s', e)
+        return None
+
+
 def _maybe_set_session_title_from_first_message(
     session: AgentChatSession, message: str, was_empty: bool
 ) -> None:
     if not was_empty:
         return
-    raw = (message or '').strip()
-    if not raw:
+    session.refresh_from_db(fields=['title', 'title_user_defined'])
+    if session.title_user_defined:
         return
-    title = raw[:80] + ('…' if len(raw) > 80 else '')
-    if session.title == DEFAULT_SESSION_TITLE or not (session.title or '').strip():
-        session.title = title
-        session.save(update_fields=['title', 'updated_at'])
+    title = _derive_title_from_first_user_message(message)
+    if not title:
+        return
+    current = (session.title or '').strip()
+    if current and current != DEFAULT_SESSION_TITLE:
+        return
+    session.title = title
+    session.save(update_fields=['title', 'updated_at'])
+
+
+def _maybe_refine_session_title_after_first_assistant(
+    session_id, base_url: str
+) -> None:
+    """首轮助手回复落库后：在用户未自定义标题时，可尝试用 Agent 生成更贴切的短标题。"""
+    try:
+        session = AgentChatSession.objects.get(pk=session_id)
+    except AgentChatSession.DoesNotExist:
+        return
+    if session.title_user_defined:
+        return
+    msgs = list(session.messages.order_by('created_at')[:2])
+    if len(msgs) < 2:
+        return
+    if msgs[0].role != AgentChatMessage.ROLE_USER or msgs[1].role != AgentChatMessage.ROLE_ASSISTANT:
+        return
+    suggested = _try_agent_suggested_title(
+        base_url, msgs[0].content or '', msgs[1].content or ''
+    )
+    if not suggested:
+        return
+    updated = AgentChatSession.objects.filter(
+        pk=session_id, title_user_defined=False
+    ).update(title=suggested, updated_at=timezone.now())
+    if updated:
+        logger.info('会话 %s 已使用 Agent 生成标题', session_id)
 
 
 class AgentModelsAPIView(APIView):
@@ -266,6 +342,9 @@ class AgentChatStreamAPIView(APIView):
                         metadata=meta or None,
                     )
                     AgentChatSession.objects.filter(pk=session.pk).update(updated_at=timezone.now())
+                    # 仅首轮两条消息（用户+助手）时尝试 Agent 短标题，避免每轮对话都请求
+                    if AgentChatMessage.objects.filter(session_id=session.pk).count() == 2:
+                        _maybe_refine_session_title_after_first_assistant(session.pk, base_url)
                 except Exception as e:
                     logger.exception('保存助手消息失败: %s', e)
 

@@ -35,8 +35,10 @@ urlpatterns = [
     path('api/users/me/avatar/', AvatarUploadAPIView.as_view(), name='avatar-upload'),
     # 语音上传
     path('api/voice/upload/', VoiceUploadAPIView.as_view(), name='voice-upload'),
-    # 教师智能助手：会话存 Django；模型列表与流式对话代理至 KAMIU_AGENT_URL
+    # 教师智能助手：模型 + 流式（勿把整段 /api/agent 代理到 FastAPI，会误伤会话）
     path('api/agent/', include('agent_chat.urls')),
+    # 会话与消息仅 Django，前缀与 /api/agent 分离，避免 dev/nginx 将 agent 全量指到 8002
+    path('api/chat/', include('agent_chat.session_urls')),
     # 流水线
     path('api/pipeline/', include('pipeline.urls')),
     # 讨论

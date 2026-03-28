@@ -6,17 +6,6 @@
         <span>返回工作台</span>
       </router-link>
 
-      <header class="chat-page__intro">
-        <span class="chat-page__rule" aria-hidden="true" />
-        <div class="chat-page__intro-copy">
-          <p class="chat-page__eyebrow">教师助手 · ASSISTANT</p>
-          <h1 class="chat-page__title">智能对话</h1>
-          <p class="chat-page__lead">
-            与咖缪教师助手协作：自然语言查库、可选思考链与联网检索，输出流式呈现。
-          </p>
-        </div>
-      </header>
-
       <div v-if="loading" class="chat-panel chat-panel--muted chat-panel--center">
         <p class="chat-muted">加载中…</p>
       </div>
@@ -31,159 +20,205 @@
           <p class="chat-muted">加载会话列表…</p>
         </div>
 
-        <template v-else>
-          <div class="chat-welcome">
-            <div class="chat-welcome__mascot-wrap">
-              <img class="chat-welcome__mascot" :src="kamiuMascot" width="48" height="48" alt="" />
+        <div v-else class="chat-app" aria-label="教师助手对话">
+          <aside class="chat-side" aria-label="会话列表">
+            <div class="chat-side__brand">
+              <img class="chat-side__logo" :src="kamiuMascot" width="32" height="32" alt="" />
+              <span class="chat-side__brand-text">咖缪教师助手</span>
             </div>
-            <div class="chat-welcome__body">
-              <span class="chat-welcome__pill">教师专属</span>
-              <p class="chat-welcome__hint">
-                支持讨论数据检索与教学场景问答；左侧可切换历史会话或新建对话，历史由服务端保存。
-              </p>
-            </div>
-          </div>
-
-          <div class="chat-layout">
-            <aside class="chat-sidebar" aria-label="会话列表">
-              <button
-                type="button"
-                class="chat-new-btn"
-                :disabled="sending"
-                @click="onNewSession"
-              >
-                新建对话
-              </button>
-              <ul class="chat-session-list">
-                <li
-                  v-for="s in sessions"
-                  :key="s.id"
-                  class="chat-session-item"
-                  :class="{ 'chat-session-item--active': s.id === currentSessionId }"
-                >
-                  <button type="button" class="chat-session-item__btn" @click="selectSession(s.id)">
-                    <span class="chat-session-item__title">{{ s.title || '新对话' }}</span>
-                    <span class="chat-session-item__time">{{ formatSessionTime(s.updated_at) }}</span>
-                  </button>
-                </li>
-              </ul>
-            </aside>
-
-            <div class="chat-main">
-              <div class="chat-toolbar">
-                <label class="chat-toolbar__item">
-                  <input v-model="enableThinking" type="checkbox" class="chat-toolbar__check" />
-                  <span>思考模式</span>
-                </label>
-                <label class="chat-toolbar__item">
-                  <input v-model="enableWebSearch" type="checkbox" class="chat-toolbar__check" />
-                  <span>联网搜索</span>
-                </label>
-                <div class="chat-toolbar__item chat-toolbar__item--grow">
-                  <label class="chat-toolbar__select-label" for="chat-model-select">模型</label>
-                  <select id="chat-model-select" v-model="selectedModel" class="chat-toolbar__select">
-                    <option value="">默认模型</option>
-                    <option v-for="m in models" :key="m" :value="m">{{ m }}</option>
-                  </select>
-                </div>
-              </div>
-
-              <section class="chat-shell" aria-label="对话窗口">
-          <div class="chat-shell__head">
-            <span class="chat-shell__head-title">当前会话</span>
-            <span class="chat-shell__head-meta">流式输出 · SSE · 服务端记录</span>
-          </div>
-
-          <div ref="messagesContainer" class="chat-shell__messages">
-            <div v-if="messages.length === 0" class="chat-empty">
-              <p class="chat-empty__title">开始一段对话</p>
-              <p class="chat-empty__desc">输入问题后，助手将逐字流式回复，并可在上方调整能力开关。</p>
-              <ul class="chat-empty__badges" aria-label="能力标签">
-                <li>讨论数据</li>
-                <li>自然语言</li>
-                <li>工具调用</li>
-              </ul>
-            </div>
-
-            <div
-              v-for="(msg, idx) in messages"
-              :key="idx"
-              class="chat-row"
-              :class="msg.role === 'user' ? 'chat-row--user' : 'chat-row--assistant'"
-            >
-              <div
-                class="chat-row__avatar"
-                :class="{ 'chat-row__avatar--user-photo': msg.role === 'user' && userAvatarSrc }"
-                aria-hidden="true"
-              >
-                <template v-if="msg.role === 'user'">
-                  <img
-                    v-if="userAvatarSrc"
-                    class="chat-row__avatar-photo"
-                    :src="userAvatarSrc"
-                    alt=""
-                  />
-                  <span v-else class="chat-row__avatar-label">{{ userAvatarInitial }}</span>
-                </template>
-                <img v-else class="chat-row__avatar-img" :src="kamiuMascot" width="36" height="36" alt="" />
-              </div>
-              <div class="chat-row__bubble-wrap">
-                <span class="chat-row__role">{{ msg.role === 'user' ? '我' : '教师助手' }}</span>
-                <div
-                  class="chat-bubble"
-                  :class="msg.role === 'user' ? 'chat-bubble--user' : 'chat-bubble--assistant'"
-                >
-                  <template v-if="msg.role === 'assistant'">
-                    <div v-if="msg.reasoning" class="chat-reasoning">
-                      <span class="chat-reasoning__label">思考</span>
-                      <span class="chat-reasoning__text">{{ msg.reasoning }}</span>
-                    </div>
-                    <div v-if="msg.execEvents?.length" class="chat-exec">
-                      <div
-                        v-for="(ev, i) in msg.execEvents"
-                        :key="i"
-                        class="chat-exec__line"
-                      >
-                        <span v-if="ev.type === 'exec'">{{ ev.name || '执行工具' }}</span>
-                        <span v-else-if="ev.type === 'exec_result'">{{ ev.result || '完成' }}</span>
-                      </div>
-                    </div>
-                    <div class="chat-bubble__content">
-                      {{ msg.content }}
-                      <span
-                        v-if="msg.streaming"
-                        class="chat-caret"
-                        aria-hidden="true"
-                      />
-                    </div>
-                  </template>
-                  <div v-else class="chat-bubble__content">{{ msg.content }}</div>
-                </div>
-              </div>
-            </div>
-          </div>
-
-          <form class="chat-composer" @submit.prevent="sendMessage">
-            <input
-              v-model="inputText"
-              type="text"
-              class="chat-composer__input"
-              placeholder="输入问题，Enter 或点击发送…"
-              :disabled="sending"
-              autocomplete="off"
-            />
             <button
-              type="submit"
-              class="chat-composer__send"
-              :disabled="sending || !inputText.trim() || !currentSessionId"
+              type="button"
+              class="chat-side__new"
+              :disabled="sending"
+              @click="onNewSession"
             >
-              {{ sending ? '发送中…' : '发送' }}
+              <span class="chat-side__new-icon" aria-hidden="true">+</span>
+              新对话
             </button>
-          </form>
-              </section>
+            <ul class="chat-side__list">
+              <li
+                v-for="s in sessions"
+                :key="s.id"
+                class="chat-side__item"
+                :class="{ 'chat-side__item--active': s.id === currentSessionId }"
+              >
+                <div v-if="renamingSessionId === s.id" class="chat-side__edit">
+                  <input
+                    :id="'chat-rename-input-' + s.id"
+                    v-model="renameDraft"
+                    type="text"
+                    class="chat-side__edit-input"
+                    maxlength="200"
+                    :disabled="renameSaving"
+                    @keydown.enter.prevent="commitRenameSession"
+                    @keydown.esc.prevent="cancelRenameSession"
+                  />
+                  <div class="chat-side__edit-row">
+                    <button type="button" class="chat-side__edit-btn" :disabled="renameSaving" @click="commitRenameSession">
+                      保存
+                    </button>
+                    <button
+                      type="button"
+                      class="chat-side__edit-btn chat-side__edit-btn--ghost"
+                      :disabled="renameSaving"
+                      @click="cancelRenameSession"
+                    >
+                      取消
+                    </button>
+                  </div>
+                </div>
+                <div v-else class="chat-side__item-row">
+                  <button type="button" class="chat-side__item-main" @click="selectSession(s.id)">
+                    <span class="chat-side__item-title">{{ s.title || '新对话' }}</span>
+                    <span class="chat-side__item-time">{{ formatSessionTime(s.updated_at) }}</span>
+                  </button>
+                  <details class="chat-side__more" @click.stop>
+                    <summary class="chat-side__more-btn" title="更多">⋯</summary>
+                    <div class="chat-side__more-menu">
+                      <button
+                        type="button"
+                        class="chat-side__more-item"
+                        :disabled="sending"
+                        @click="openRenameFromMenu(s, $event)"
+                      >
+                        重命名
+                      </button>
+                    </div>
+                  </details>
+                </div>
+              </li>
+            </ul>
+          </aside>
+
+          <main class="chat-stage">
+            <header class="chat-stage__header">
+              <label class="chat-model-select">
+                <span class="chat-model-select__label">{{ modelDisplayName }}</span>
+                <span class="chat-model-select__chevron" aria-hidden="true">▾</span>
+                <select
+                  id="chat-model-select"
+                  v-model="selectedModel"
+                  class="chat-model-select__native"
+                  aria-label="选择模型"
+                >
+                  <option value="">默认模型</option>
+                  <option v-for="m in models" :key="m" :value="m">{{ m }}</option>
+                </select>
+              </label>
+              <span class="chat-stage__hint">流式输出 · 服务端保存记录</span>
+            </header>
+
+            <div ref="messagesContainer" class="chat-stage__messages">
+              <div v-if="messages.length === 0" class="chat-empty">
+                <p class="chat-empty__title">向助手提问</p>
+                <p class="chat-empty__desc">
+                  支持讨论数据检索与教学场景问答；输入框下方可开启思考链与联网搜索。
+                </p>
+                <ul class="chat-empty__tags" aria-label="能力">
+                  <li>讨论数据</li>
+                  <li>自然语言</li>
+                  <li>工具调用</li>
+                </ul>
+              </div>
+
+              <article
+                v-for="(msg, idx) in messages"
+                :key="idx"
+                class="chat-msg"
+                :class="msg.role === 'user' ? 'chat-msg--user' : 'chat-msg--assistant'"
+              >
+                <div
+                  class="chat-msg__avatar"
+                  :class="{ 'chat-msg__avatar--photo': msg.role === 'user' && userAvatarSrc }"
+                  aria-hidden="true"
+                >
+                  <template v-if="msg.role === 'user'">
+                    <img v-if="userAvatarSrc" class="chat-msg__avatar-img" :src="userAvatarSrc" alt="" />
+                    <span v-else class="chat-msg__avatar-letter">{{ userAvatarInitial }}</span>
+                  </template>
+                  <img v-else class="chat-msg__avatar-img chat-msg__avatar-img--bot" :src="kamiuMascot" alt="" />
+                </div>
+                <div class="chat-msg__body">
+                  <div class="chat-msg__meta">{{ msg.role === 'user' ? '我' : '教师助手' }}</div>
+                  <div
+                    class="chat-msg__card"
+                    :class="msg.role === 'user' ? 'chat-msg__card--user' : 'chat-msg__card--bot'"
+                  >
+                    <template v-if="msg.role === 'assistant'">
+                      <div v-if="msg.reasoning" class="chat-reasoning">
+                        <span class="chat-reasoning__label">思考</span>
+                        <span class="chat-reasoning__text">{{ msg.reasoning }}</span>
+                      </div>
+                      <div v-if="msg.execEvents?.length" class="chat-exec">
+                        <div v-for="(ev, i) in msg.execEvents" :key="i" class="chat-exec__line">
+                          <span v-if="ev.type === 'exec'">{{ ev.name || '执行工具' }}</span>
+                          <span v-else-if="ev.type === 'exec_result'">{{ ev.result || '完成' }}</span>
+                        </div>
+                      </div>
+                      <div class="chat-msg__text">
+                        {{ msg.content }}
+                        <span v-if="msg.streaming" class="chat-caret" aria-hidden="true" />
+                      </div>
+                      <div
+                        v-if="msg.content && !msg.streaming"
+                        class="chat-msg__actions"
+                      >
+                        <button type="button" class="chat-msg__action" @click="copyMessage(msg.content)">
+                          复制
+                        </button>
+                      </div>
+                    </template>
+                    <div v-else class="chat-msg__text">{{ msg.content }}</div>
+                  </div>
+                </div>
+              </article>
             </div>
-          </div>
-        </template>
+
+            <div class="chat-stage__footer">
+              <p v-if="sessionError" class="chat-footer__error" role="alert">{{ sessionError }}</p>
+              <form class="chat-composer-card" @submit.prevent="sendMessage">
+                <textarea
+                  v-model="inputText"
+                  class="chat-composer-card__field"
+                  rows="1"
+                  placeholder="向教师助手提问…"
+                  :disabled="sending"
+                  autocomplete="off"
+                  @keydown.enter.exact.prevent="onComposerEnter"
+                />
+                <div class="chat-composer-card__bar">
+                  <div class="chat-composer-card__modes">
+                    <button
+                      type="button"
+                      class="chat-mode-chip"
+                      :class="{ 'chat-mode-chip--on': enableThinking }"
+                      @click="enableThinking = !enableThinking"
+                    >
+                      思考模式
+                    </button>
+                    <button
+                      type="button"
+                      class="chat-mode-chip"
+                      :class="{ 'chat-mode-chip--on': enableWebSearch }"
+                      @click="enableWebSearch = !enableWebSearch"
+                    >
+                      联网搜索
+                    </button>
+                  </div>
+                  <button
+                    type="submit"
+                    class="chat-send-round"
+                    :disabled="sending || !inputText.trim()"
+                    :title="sending ? '发送中' : '发送'"
+                    aria-label="发送"
+                  >
+                    <span class="chat-send-round__icon" aria-hidden="true">↑</span>
+                  </button>
+                </div>
+              </form>
+            </div>
+          </main>
+        </div>
       </template>
     </div>
   </div>
@@ -213,7 +248,11 @@ export default {
       models: [],
       sessions: [],
       currentSessionId: null,
-      sessionsLoading: false
+      sessionsLoading: false,
+      sessionError: '',
+      renamingSessionId: null,
+      renameDraft: '',
+      renameSaving: false
     }
   },
   mounted() {
@@ -228,9 +267,26 @@ export default {
     userAvatarInitial() {
       const n = (this.displayName || this.teacherId || '我').trim()
       return n ? n.charAt(0) : '我'
+    },
+    modelDisplayName() {
+      if (this.selectedModel) return this.selectedModel
+      return '默认模型'
     }
   },
   methods: {
+    openRenameFromMenu(s, e) {
+      const root = e?.currentTarget?.closest('details')
+      if (root) root.open = false
+      this.startRenameSession(s)
+    },
+    copyMessage(text) {
+      const t = (text || '').trim()
+      if (!t || !navigator.clipboard?.writeText) return
+      navigator.clipboard.writeText(t).catch(() => {})
+    },
+    onComposerEnter() {
+      if (!this.sending && this.inputText.trim()) this.sendMessage()
+    },
     async fetchUser() {
       const token = localStorage.getItem('accessToken')
       if (!token) {
@@ -290,11 +346,18 @@ export default {
     async initChatSessions() {
       this.sessionsLoading = true
       try {
-        const { data } = await axios.get('/api/agent/sessions/')
+        const { data } = await axios.get('/api/chat/sessions/')
         const list = Array.isArray(data) ? data : data.results || []
         this.sessions = list
         if (this.sessions.length === 0) {
-          await this.createNewSession()
+          try {
+            await this.createNewSession()
+          } catch (e) {
+            const d = e.response?.data
+            let msg = d?.detail || d?.error || e.message || '无法新建会话'
+            if (typeof msg === 'object') msg = JSON.stringify(msg)
+            this.sessionError = String(msg)
+          }
         } else {
           const first = this.sessions[0].id
           if (!this.currentSessionId || !this.sessions.some(s => s.id === this.currentSessionId)) {
@@ -305,24 +368,55 @@ export default {
       } catch (e) {
         console.warn('加载会话失败', e)
         this.sessions = []
-        await this.createNewSession()
+        try {
+          await this.createNewSession()
+        } catch (e2) {
+          const d = e2.response?.data
+          let msg = d?.detail || d?.error || e2.message || '会话接口不可用'
+          if (typeof msg === 'object') msg = JSON.stringify(msg)
+          this.sessionError = String(msg)
+        }
       } finally {
         this.sessionsLoading = false
       }
     },
     async refreshSessionsList() {
       try {
-        const { data } = await axios.get('/api/agent/sessions/')
+        const { data } = await axios.get('/api/chat/sessions/')
         this.sessions = Array.isArray(data) ? data : data.results || []
       } catch {
         /* ignore */
       }
     },
     async createNewSession() {
-      const { data } = await axios.post('/api/agent/sessions/', { title: '新对话' })
+      this.sessionError = ''
+      const { data } = await axios.post('/api/chat/sessions/', { title: '新对话' })
       this.sessions = [data, ...this.sessions.filter(s => s.id !== data.id)]
       this.currentSessionId = data.id
       this.messages = []
+    },
+    /** 发送前保证有会话；失败时写入 sessionError 供界面提示 */
+    async ensureSessionBeforeSend() {
+      if (this.currentSessionId) {
+        this.sessionError = ''
+        return true
+      }
+      try {
+        await this.createNewSession()
+        return true
+      } catch (e) {
+        const d = e.response?.data
+        let msg =
+          (typeof d === 'string' && d) ||
+          d?.detail ||
+          d?.error ||
+          (Array.isArray(d?.detail) && d.detail[0]) ||
+          e.message ||
+          '无法创建会话，请检查网络或稍后重试'
+        if (typeof msg === 'object') msg = JSON.stringify(msg)
+        this.sessionError = String(msg)
+        return false
+      }
     },
     async onNewSession() {
       if (this.sending) return
@@ -334,13 +428,54 @@ export default {
     },
     async selectSession(id) {
       if (this.sending || id === this.currentSessionId) return
+      if (this.renamingSessionId) return
       this.currentSessionId = id
       await this.loadSessionMessages(id)
+    },
+    startRenameSession(s) {
+      if (this.sending || !s?.id) return
+      this.renamingSessionId = s.id
+      this.renameDraft = (s.title || '新对话').trim() || '新对话'
+      this.$nextTick(() => {
+        const el = document.getElementById(`chat-rename-input-${s.id}`)
+        if (el) {
+          el.focus()
+          el.select()
+        }
+      })
+    },
+    cancelRenameSession() {
+      this.renamingSessionId = null
+      this.renameDraft = ''
+      this.renameSaving = false
+    },
+    async commitRenameSession() {
+      const id = this.renamingSessionId
+      if (!id || this.renameSaving) return
+      const title = (this.renameDraft || '').trim() || '新对话'
+      this.renameSaving = true
+      try {
+        const { data } = await axios.patch(`/api/chat/sessions/${id}/`, { title })
+        const idx = this.sessions.findIndex(x => x.id === id)
+        if (idx >= 0) {
+          this.sessions.splice(idx, 1, { ...this.sessions[idx], ...data })
+        }
+        this.sessionError = ''
+        this.cancelRenameSession()
+      } catch (e) {
+        console.warn('重命名失败', e)
+        const d = e.response?.data
+        let msg = d?.detail || d?.error || e.message || '重命名失败'
+        if (typeof msg === 'object') msg = JSON.stringify(msg)
+        this.sessionError = String(msg)
+      } finally {
+        this.renameSaving = false
+      }
     },
     async loadSessionMessages(sessionId) {
       if (!sessionId) return
       try {
-        const { data } = await axios.get(`/api/agent/sessions/${sessionId}/messages/`)
+        const { data } = await axios.get(`/api/chat/sessions/${sessionId}/messages/`)
         this.messages = (data || []).map(m => this.mapApiMessageToUi(m))
         this.$nextTick(() => this.scrollToBottom())
       } catch {
@@ -349,7 +484,8 @@ export default {
     },
     async sendMessage() {
       const text = this.inputText.trim()
-      if (!text || this.sending || !this.currentSessionId) return
+      if (!text || this.sending) return
+      if (!(await this.ensureSessionBeforeSend())) return
       this.inputText = ''
       this.messages.push({ role: 'user', content: text })
       const assistantIdx = this.messages.length
@@ -465,60 +601,145 @@ export default {
 <style scoped>
 .chat-page {
   min-height: 100%;
-  font-family: 'Noto Sans SC', system-ui, sans-serif;
-  background: linear-gradient(180deg, #eef1f6 0%, #f8fafc 40%, #f1f5f9 100%);
+  min-height: 100dvh;
+  font-family:
+    'Noto Sans SC',
+    'PingFang SC',
+    'Microsoft YaHei',
+    system-ui,
+    sans-serif;
+  background: #f4f4f5;
+  color: #1a1a1a;
 }
 
 .chat-page__inner {
-  max-width: 88rem;
+  max-width: 100%;
   margin: 0 auto;
-  padding: clamp(1rem, 3vw, 1.75rem) clamp(1rem, 3vw, 2rem) 2.5rem;
+  padding: 0.75rem 1rem 1rem;
+  box-sizing: border-box;
 }
 
-.chat-layout {
-  display: grid;
-  grid-template-columns: 1fr;
-  gap: 1rem;
-  align-items: stretch;
-}
-@media (min-width: 900px) {
-  .chat-layout {
-    grid-template-columns: 15rem minmax(0, 1fr);
-    gap: 1.15rem;
+@media (min-width: 768px) {
+  .chat-page__inner {
+    padding: 1rem 1.25rem 1.25rem;
   }
 }
 
-.chat-sidebar {
-  border-radius: 1rem;
-  border: 1px solid rgba(15, 23, 42, 0.08);
-  background: linear-gradient(165deg, #ffffff 0%, #f8fafc 100%);
-  box-shadow: 0 4px 6px -1px rgba(15, 23, 42, 0.05);
-  padding: 0.75rem;
-  max-height: min(70vh, 560px);
-  display: flex;
-  flex-direction: column;
-  min-height: 0;
+.chat-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  color: #6b7280;
+  text-decoration: none;
+  margin-bottom: 0.75rem;
+}
+.chat-back:hover {
+  color: #111827;
+}
+.chat-back__icon {
+  font-size: 0.95rem;
 }
 
-.chat-new-btn {
+/* —— 主应用：侧栏 + 对话区 —— */
+.chat-app {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  min-height: calc(100dvh - 3.5rem);
+  max-height: calc(100dvh - 3.5rem);
+  border-radius: 12px;
+  border: 1px solid #e5e7eb;
+  background: #fff;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.06);
+  overflow: hidden;
+}
+
+@media (min-width: 900px) {
+  .chat-app {
+    flex-direction: row;
+    max-width: 88rem;
+    margin: 0 auto;
+  }
+}
+
+.chat-side {
+  display: flex;
+  flex-direction: column;
+  flex-shrink: 0;
+  border-bottom: 1px solid #e5e7eb;
+  background: #fafafa;
+  padding: 0.75rem 0.65rem;
+  max-height: 38vh;
+}
+
+@media (min-width: 900px) {
+  .chat-side {
+    width: 15.5rem;
+    max-height: none;
+    border-bottom: none;
+    border-right: 1px solid #e5e7eb;
+    padding: 1rem 0.75rem;
+  }
+}
+
+.chat-side__brand {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-bottom: 0.85rem;
+  padding: 0 0.25rem;
+}
+
+.chat-side__logo {
+  width: 28px;
+  height: 28px;
+  object-fit: contain;
+  border-radius: 8px;
+}
+
+.chat-side__brand-text {
+  font-size: 0.9375rem;
+  font-weight: 600;
+  color: #111827;
+  letter-spacing: -0.02em;
+}
+
+.chat-side__new {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
   width: 100%;
   padding: 0.55rem 0.75rem;
   margin-bottom: 0.65rem;
-  font-size: 0.8125rem;
-  font-weight: 700;
-  color: #fff;
-  border: none;
-  border-radius: 0.65rem;
+  font-size: 0.875rem;
+  font-weight: 500;
+  color: #374151;
+  background: #f3f4f6;
+  border: 1px solid #e5e7eb;
+  border-radius: 10px;
   cursor: pointer;
-  background: linear-gradient(145deg, #5b21b6 0%, #7c3aed 100%);
-  box-shadow: 0 4px 12px rgba(91, 33, 182, 0.22);
+  transition: background 0.15s ease, border-color 0.15s ease;
 }
-.chat-new-btn:disabled {
-  opacity: 0.45;
+.chat-side__new:hover:not(:disabled) {
+  background: #e5e7eb;
+  border-color: #d1d5db;
+}
+.chat-side__new:disabled {
+  opacity: 0.5;
   cursor: not-allowed;
 }
 
-.chat-session-list {
+.chat-side__new-icon {
+  font-size: 1.15rem;
+  font-weight: 300;
+  line-height: 1;
+  color: #6b7280;
+}
+
+.chat-side__list {
   list-style: none;
   margin: 0;
   padding: 0;
@@ -527,36 +748,47 @@ export default {
   min-height: 0;
 }
 
-.chat-session-item {
-  margin-bottom: 0.35rem;
+.chat-side__item {
+  margin-bottom: 2px;
+  border-radius: 8px;
 }
 
-.chat-session-item__btn {
-  width: 100%;
+.chat-side__item--active {
+  background: #ececee;
+}
+
+.chat-side__item-row {
+  display: flex;
+  align-items: stretch;
+  gap: 0;
+  border-radius: 8px;
+}
+
+.chat-side__item-main {
+  flex: 1;
+  min-width: 0;
   text-align: left;
-  padding: 0.5rem 0.55rem;
-  border-radius: 0.5rem;
-  border: 1px solid transparent;
+  padding: 0.5rem 0.45rem 0.5rem 0.55rem;
+  border: none;
   background: transparent;
   cursor: pointer;
+  border-radius: 8px 0 0 8px;
   display: flex;
   flex-direction: column;
-  gap: 0.15rem;
-  transition: background 0.15s ease, border-color 0.15s ease;
+  gap: 0.1rem;
 }
-.chat-session-item__btn:hover {
-  background: rgba(124, 58, 237, 0.06);
+.chat-side__item-main:hover {
+  background: rgba(0, 0, 0, 0.03);
 }
-.chat-session-item--active .chat-session-item__btn {
-  background: rgba(124, 58, 237, 0.12);
-  border-color: rgba(124, 58, 237, 0.25);
+.chat-side__item--active .chat-side__item-main:hover {
+  background: transparent;
 }
 
-.chat-session-item__title {
+.chat-side__item-title {
   font-size: 0.8125rem;
-  font-weight: 700;
-  color: #0f172a;
-  line-height: 1.3;
+  font-weight: 500;
+  color: #111827;
+  line-height: 1.35;
   overflow: hidden;
   text-overflow: ellipsis;
   display: -webkit-box;
@@ -564,286 +796,229 @@ export default {
   -webkit-box-orient: vertical;
 }
 
-.chat-session-item__time {
+.chat-side__item-time {
   font-size: 0.6875rem;
-  color: #94a3b8;
-  font-weight: 600;
+  color: #9ca3af;
 }
 
-.chat-main {
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 1rem;
-}
-
-.chat-panel--compact {
-  padding: 1rem;
-  margin-bottom: 0.75rem;
-}
-
-.chat-back {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.4rem;
-  font-size: 0.875rem;
-  font-weight: 600;
-  color: #64748b;
-  text-decoration: none;
-  margin-bottom: 1.25rem;
-  transition: color 0.2s ease;
-}
-.chat-back:hover {
-  color: #5b21b6;
-}
-.chat-back__icon {
-  font-size: 1rem;
-  opacity: 0.85;
-}
-
-.chat-page__intro {
-  display: flex;
-  align-items: flex-start;
-  gap: 1rem;
-  margin-bottom: 1.5rem;
-}
-
-.chat-page__rule {
-  width: 4px;
+.chat-side__more {
+  position: relative;
   flex-shrink: 0;
-  min-height: 4.5rem;
-  border-radius: 9999px;
-  background: linear-gradient(180deg, #5b21b6 0%, #7c3aed 45%, #a78bfa 100%);
-  box-shadow: 0 4px 14px rgba(91, 33, 182, 0.35);
 }
 
-.chat-page__eyebrow {
-  font-size: 0.6875rem;
-  font-weight: 700;
-  letter-spacing: 0.22em;
-  text-transform: uppercase;
-  color: #7c3aed;
-  margin: 0 0 0.5rem;
-}
-
-.chat-page__title {
-  font-size: clamp(1.5rem, 2.8vw, 2rem);
-  font-weight: 800;
-  color: #020617;
-  letter-spacing: -0.03em;
-  margin: 0 0 0.45rem;
-  line-height: 1.2;
-}
-
-.chat-page__lead {
-  font-size: clamp(0.875rem, 1.4vw, 1rem);
-  color: #475569;
-  line-height: 1.6;
-  max-width: 42rem;
-  margin: 0;
-}
-
-/* 教师欢迎条：对齐 home-welcome-panel 教师紫系 */
-.chat-welcome {
-  display: flex;
-  align-items: flex-start;
-  gap: 1rem;
-  padding: 1.15rem 1.25rem;
-  margin-bottom: 1.15rem;
-  border-radius: 1.125rem;
-  border: 1px solid rgba(124, 58, 237, 0.22);
-  background:
-    radial-gradient(ellipse 80% 80% at 0% 0%, rgba(167, 139, 250, 0.2) 0%, transparent 55%),
-    linear-gradient(165deg, #fdfcff 0%, #faf5ff 40%, #ffffff 100%);
-  box-shadow:
-    0 4px 6px -1px rgba(67, 56, 202, 0.07),
-    0 16px 36px -14px rgba(49, 46, 129, 0.12);
-}
-
-.chat-welcome__mascot-wrap {
-  flex-shrink: 0;
-  width: 3.25rem;
-  height: 3.25rem;
-  border-radius: 1rem;
+.chat-side__more-btn {
+  list-style: none;
+  width: 2rem;
   display: flex;
   align-items: center;
   justify-content: center;
-  background: linear-gradient(145deg, #fff 0%, rgba(255, 255, 255, 0.88) 100%);
-  box-shadow:
-    0 0 0 1px rgba(124, 58, 237, 0.15),
-    0 8px 22px rgba(91, 33, 182, 0.1);
-}
-
-.chat-welcome__mascot {
-  width: 2.5rem;
-  height: 2.5rem;
-  object-fit: contain;
-}
-
-.chat-welcome__pill {
-  display: inline-block;
-  font-size: 0.625rem;
-  font-weight: 700;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-  color: #5b21b6;
-  background: linear-gradient(145deg, rgba(237, 233, 254, 0.95) 0%, rgba(221, 214, 254, 0.65) 100%);
-  border: 1px solid rgba(124, 58, 237, 0.25);
-  padding: 0.3rem 0.65rem;
-  border-radius: 9999px;
-  margin-bottom: 0.45rem;
-}
-
-.chat-welcome__hint {
+  padding: 0.5rem 0;
   margin: 0;
-  font-size: 0.8125rem;
-  line-height: 1.65;
-  color: #475569;
-  padding: 0.55rem 0.75rem;
-  border-radius: 0.65rem;
-  border-left: 3px solid #7c3aed;
-  background: rgba(255, 255, 255, 0.72);
-  border-top: 1px solid rgba(15, 23, 42, 0.05);
-  border-right: 1px solid rgba(15, 23, 42, 0.05);
-  border-bottom: 1px solid rgba(15, 23, 42, 0.05);
-}
-
-.chat-toolbar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.75rem 1.25rem;
-  padding: 0.9rem 1.15rem;
-  margin-bottom: 1rem;
-  border-radius: 1rem;
-  border: 1px solid rgba(15, 23, 42, 0.08);
-  background: linear-gradient(165deg, #ffffff 0%, #f8fafc 100%);
-  box-shadow: 0 4px 6px -1px rgba(15, 23, 42, 0.05);
-}
-
-.chat-toolbar__item {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.45rem;
-  font-size: 0.8125rem;
-  font-weight: 600;
-  color: #334155;
+  font-size: 1.1rem;
+  line-height: 1;
+  color: #9ca3af;
   cursor: pointer;
+  border-radius: 0 8px 8px 0;
   user-select: none;
 }
-
-.chat-toolbar__item--grow {
-  flex: 1;
-  min-width: 10rem;
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
+.chat-side__more-btn::-webkit-details-marker {
+  display: none;
+}
+.chat-side__more-btn:hover {
+  color: #4b5563;
+  background: rgba(0, 0, 0, 0.04);
 }
 
-.chat-toolbar__check {
-  width: 1rem;
-  height: 1rem;
-  accent-color: #7c3aed;
+.chat-side__more-menu {
+  position: absolute;
+  right: 0;
+  top: 100%;
+  margin-top: 2px;
+  min-width: 6.5rem;
+  padding: 0.25rem 0;
+  background: #fff;
+  border: 1px solid #e5e7eb;
+  border-radius: 8px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.08);
+  z-index: 20;
+}
+
+.chat-side__more-item {
+  display: block;
+  width: 100%;
+  padding: 0.45rem 0.75rem;
+  font-size: 0.8125rem;
+  text-align: left;
+  border: none;
+  background: transparent;
+  color: #374151;
   cursor: pointer;
 }
-
-.chat-toolbar__select-label {
-  font-size: 0.75rem;
-  font-weight: 700;
-  color: #64748b;
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
+.chat-side__more-item:hover:not(:disabled) {
+  background: #f3f4f6;
+}
+.chat-side__more-item:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
 }
 
-.chat-toolbar__select {
-  flex: 1;
-  max-width: 16rem;
-  padding: 0.45rem 0.65rem;
-  font-size: 0.8125rem;
-  font-weight: 600;
-  color: #0f172a;
-  border-radius: 0.5rem;
-  border: 1px solid rgba(15, 23, 42, 0.12);
+.chat-side__edit {
+  padding: 0.4rem;
   background: #fff;
-  box-shadow: inset 0 1px 2px rgba(15, 23, 42, 0.04);
-}
-.chat-toolbar__select:focus {
-  outline: none;
-  border-color: rgba(124, 58, 237, 0.45);
-  box-shadow: 0 0 0 3px rgba(124, 58, 237, 0.15);
+  border: 1px solid #e5e7eb;
+  border-radius: 8px;
 }
 
-/* 主对话壳：对齐 entry-card--grand 级阴影 */
-.chat-shell {
+.chat-side__edit-input {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 0.4rem 0.5rem;
+  font-size: 0.8125rem;
+  border: 1px solid #d1d5db;
+  border-radius: 6px;
+  outline: none;
+}
+.chat-side__edit-input:focus {
+  border-color: #3b82f6;
+  box-shadow: 0 0 0 2px rgba(59, 130, 246, 0.15);
+}
+
+.chat-side__edit-row {
+  display: flex;
+  gap: 0.35rem;
+  margin-top: 0.4rem;
+}
+
+.chat-side__edit-btn {
+  flex: 1;
+  padding: 0.3rem 0.5rem;
+  font-size: 0.75rem;
+  font-weight: 500;
+  border: none;
+  border-radius: 6px;
+  cursor: pointer;
+  background: #2563eb;
+  color: #fff;
+}
+.chat-side__edit-btn:disabled {
+  opacity: 0.5;
+}
+.chat-side__edit-btn--ghost {
+  background: #f3f4f6;
+  color: #4b5563;
+}
+
+/* —— 主舞台 —— */
+.chat-stage {
+  flex: 1;
+  min-width: 0;
   display: flex;
   flex-direction: column;
-  min-height: min(72vh, 640px);
-  border-radius: 1.125rem;
-  border: 1px solid rgba(15, 23, 42, 0.08);
   background: #fff;
-  box-shadow:
-    0 4px 6px -1px rgba(15, 23, 42, 0.06),
-    0 18px 38px -14px rgba(15, 23, 42, 0.12);
-  overflow: hidden;
+  min-height: 0;
 }
 
-.chat-shell__head {
+.chat-stage__header {
   display: flex;
   align-items: center;
   justify-content: space-between;
   flex-wrap: wrap;
   gap: 0.5rem;
-  padding: 0.85rem 1.25rem;
-  border-bottom: 1px solid rgba(15, 23, 42, 0.06);
-  background: linear-gradient(180deg, #fafafa 0%, #ffffff 100%);
+  padding: 0.65rem 1rem;
+  border-bottom: 1px solid #f0f0f0;
+  background: #fff;
 }
 
-.chat-shell__head-title {
-  font-size: 0.8125rem;
-  font-weight: 800;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: #0f172a;
+.chat-stage__hint {
+  font-size: 0.6875rem;
+  color: #9ca3af;
+  font-weight: 400;
 }
 
-.chat-shell__head-meta {
-  font-size: 0.75rem;
+.chat-model-select {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  cursor: pointer;
+  min-height: 2rem;
+  padding: 0.2rem 0.35rem 0.2rem 0;
+  margin: -0.2rem 0;
+  border-radius: 8px;
+}
+.chat-model-select:hover {
+  background: #f3f4f6;
+}
+
+.chat-model-select__label {
+  font-size: 0.9375rem;
   font-weight: 600;
-  color: #94a3b8;
+  color: #111827;
+  letter-spacing: -0.02em;
+  pointer-events: none;
+  max-width: 14rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-.chat-shell__messages {
+.chat-model-select__chevron {
+  font-size: 0.65rem;
+  color: #9ca3af;
+  pointer-events: none;
+  margin-top: 1px;
+}
+
+.chat-model-select__native {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  cursor: pointer;
+  width: 100%;
+  height: 100%;
+  font-size: 1rem;
+}
+
+.chat-stage__messages {
   flex: 1;
   overflow-y: auto;
-  padding: 1.25rem 1.15rem;
-  background:
-    linear-gradient(180deg, #f8fafc 0%, #f1f5f9 100%);
-  min-height: 280px;
+  padding: 1rem 1rem 0.5rem;
+  background: #fafafa;
+  min-height: 200px;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+}
+
+@media (min-width: 900px) {
+  .chat-stage__messages {
+    padding: 1.25rem 1.5rem 0.75rem;
+  }
 }
 
 .chat-empty {
+  align-self: center;
   text-align: center;
-  padding: 2.5rem 1rem 2rem;
-  max-width: 26rem;
-  margin: 0 auto;
+  padding: 3rem 1rem 2rem;
+  max-width: 22rem;
+  width: 100%;
 }
 
 .chat-empty__title {
-  font-size: 1.05rem;
-  font-weight: 800;
-  color: #0f172a;
+  font-size: 1.125rem;
+  font-weight: 600;
+  color: #111827;
   margin: 0 0 0.5rem;
-  letter-spacing: -0.02em;
 }
 
 .chat-empty__desc {
   font-size: 0.875rem;
-  color: #64748b;
-  line-height: 1.6;
+  color: #6b7280;
+  line-height: 1.65;
   margin: 0 0 1.25rem;
 }
 
-.chat-empty__badges {
+.chat-empty__tags {
   list-style: none;
   margin: 0;
   padding: 0;
@@ -853,133 +1028,149 @@ export default {
   gap: 0.5rem;
 }
 
-.chat-empty__badges li {
+.chat-empty__tags li {
   font-size: 0.75rem;
-  font-weight: 600;
-  padding: 0.4rem 0.85rem;
+  font-weight: 500;
+  padding: 0.35rem 0.75rem;
   border-radius: 9999px;
-  background: rgba(255, 255, 255, 0.85);
-  border: 1px solid rgba(15, 23, 42, 0.08);
-  color: #475569;
+  background: #fff;
+  border: 1px solid #e5e7eb;
+  color: #6b7280;
 }
 
-.chat-row {
+/* —— 消息行 —— */
+.chat-msg {
   display: flex;
   gap: 0.65rem;
-  margin-bottom: 1.25rem;
+  margin-bottom: 1.35rem;
   align-items: flex-start;
+  max-width: min(100%, 42rem);
 }
 
-.chat-row--user {
+.chat-msg--assistant {
+  align-self: flex-start;
+}
+
+.chat-msg--user {
   flex-direction: row-reverse;
+  align-self: flex-end;
 }
 
-.chat-row__avatar {
+.chat-msg__avatar {
   flex-shrink: 0;
-  width: 2.25rem;
-  height: 2.25rem;
-  border-radius: 0.65rem;
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 0.6875rem;
-  font-weight: 800;
-  color: #fff;
-  background: linear-gradient(145deg, #6d28d9 0%, #7c3aed 100%);
-  box-shadow: 0 4px 12px rgba(91, 33, 182, 0.25);
-}
-
-.chat-row--assistant .chat-row__avatar {
-  background: #fff;
-  border: 1px solid rgba(15, 23, 42, 0.08);
-  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.06);
-}
-
-.chat-row__avatar--user-photo {
-  border-radius: 50%;
-  background: #fff;
-  border: 2px solid rgba(124, 58, 237, 0.35);
-  box-shadow: 0 4px 14px rgba(91, 33, 182, 0.18);
-  padding: 0;
+  background: #e5e7eb;
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: #4b5563;
   overflow: hidden;
 }
 
-.chat-row__avatar-photo {
+.chat-msg--assistant .chat-msg__avatar {
+  background: #fff;
+  border: 1px solid #e5e7eb;
+}
+
+.chat-msg__avatar--photo {
+  border-radius: 50%;
+  padding: 0;
+  border: 1px solid #e5e7eb;
+}
+
+.chat-msg__avatar-img {
   width: 100%;
   height: 100%;
   object-fit: cover;
-  display: block;
 }
 
-.chat-row__avatar-img {
-  width: 1.65rem;
-  height: 1.65rem;
+.chat-msg__avatar-img--bot {
   object-fit: contain;
+  padding: 4px;
 }
 
-.chat-row__avatar-label {
-  letter-spacing: 0.02em;
-}
-
-.chat-row__bubble-wrap {
-  max-width: min(100%, 42rem);
+.chat-msg__body {
+  flex: 1;
   min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: 0.25rem;
+  gap: 0.2rem;
 }
 
-.chat-row--user .chat-row__bubble-wrap {
+.chat-msg--user .chat-msg__body {
   align-items: flex-end;
 }
 
-.chat-row__role {
+.chat-msg__meta {
   font-size: 0.6875rem;
-  font-weight: 700;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-  color: #94a3b8;
+  font-weight: 500;
+  color: #9ca3af;
   padding: 0 0.15rem;
 }
 
-.chat-bubble {
-  border-radius: 1rem;
-  padding: 0.85rem 1.05rem;
+.chat-msg__card {
+  border-radius: 12px;
+  padding: 0.75rem 0.95rem;
   line-height: 1.65;
   font-size: 0.9375rem;
+  max-width: 100%;
 }
 
-.chat-bubble--user {
-  background: linear-gradient(145deg, #5b21b6 0%, #7c3aed 55%, #8b5cf6 100%);
-  color: #fafafa;
-  box-shadow: 0 8px 24px rgba(91, 33, 182, 0.28);
-  border: 1px solid rgba(255, 255, 255, 0.12);
+.chat-msg__card--user {
+  background: #f3f4f6;
+  color: #111827;
+  border: 1px solid #e5e7eb;
 }
 
-.chat-bubble--assistant {
+.chat-msg__card--bot {
   background: #fff;
-  color: #0f172a;
-  border: 1px solid rgba(15, 23, 42, 0.08);
-  box-shadow: 0 4px 14px rgba(15, 23, 42, 0.06);
+  color: #1f2937;
+  border: 1px solid #e5e7eb;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
 }
 
-.chat-bubble__content {
+.chat-msg__text {
   white-space: pre-wrap;
   word-break: break-word;
+}
+
+.chat-msg__actions {
+  margin-top: 0.55rem;
+  padding-top: 0.45rem;
+  border-top: 1px solid #f3f4f6;
+}
+
+.chat-msg__action {
+  font-size: 0.75rem;
+  font-weight: 500;
+  color: #6b7280;
+  background: transparent;
+  border: none;
+  padding: 0.15rem 0.25rem;
+  cursor: pointer;
+  border-radius: 4px;
+}
+.chat-msg__action:hover {
+  color: #2563eb;
+  background: #eff6ff;
 }
 
 .chat-reasoning {
   font-size: 0.75rem;
   color: #92400e;
-  background: linear-gradient(180deg, #fffbeb 0%, #fef3c7 100%);
-  border: 1px solid rgba(245, 158, 11, 0.25);
-  border-radius: 0.65rem;
-  padding: 0.55rem 0.65rem;
-  margin-bottom: 0.65rem;
+  background: #fffbeb;
+  border: 1px solid #fde68a;
+  border-radius: 8px;
+  padding: 0.5rem 0.6rem;
+  margin-bottom: 0.55rem;
 }
 
 .chat-reasoning__label {
-  font-weight: 800;
+  font-weight: 700;
   margin-right: 0.35rem;
 }
 
@@ -988,20 +1179,20 @@ export default {
 }
 
 .chat-exec {
-  margin-bottom: 0.55rem;
+  margin-bottom: 0.45rem;
   display: flex;
   flex-direction: column;
-  gap: 0.35rem;
+  gap: 0.3rem;
 }
 
 .chat-exec__line {
   font-size: 0.6875rem;
-  font-weight: 600;
-  color: #475569;
-  padding: 0.35rem 0.5rem;
-  border-radius: 0.45rem;
-  background: #f1f5f9;
-  border: 1px solid rgba(15, 23, 42, 0.06);
+  font-weight: 500;
+  color: #6b7280;
+  padding: 0.3rem 0.45rem;
+  border-radius: 6px;
+  background: #f9fafb;
+  border: 1px solid #e5e7eb;
 }
 
 .chat-caret {
@@ -1010,7 +1201,7 @@ export default {
   height: 1em;
   margin-left: 2px;
   vertical-align: text-bottom;
-  background: #7c3aed;
+  background: #2563eb;
   animation: chat-caret-pulse 1s ease-in-out infinite;
 }
 
@@ -1031,73 +1222,146 @@ export default {
   }
 }
 
-.chat-composer {
-  display: flex;
-  gap: 0.65rem;
-  padding: 1rem 1.15rem;
-  border-top: 1px solid rgba(15, 23, 42, 0.06);
-  background: linear-gradient(180deg, #fafafa 0%, #ffffff 100%);
+/* —— 底部输入（悬浮卡片） —— */
+.chat-stage__footer {
+  flex-shrink: 0;
+  padding: 0.75rem 1rem 1rem;
+  background: linear-gradient(180deg, transparent 0%, #fafafa 12%);
 }
 
-.chat-composer__input {
-  flex: 1;
-  min-width: 0;
-  padding: 0.75rem 1rem;
-  font-size: 0.9375rem;
-  border-radius: 0.75rem;
-  border: 1px solid rgba(15, 23, 42, 0.1);
+@media (min-width: 900px) {
+  .chat-stage__footer {
+    padding: 0.75rem 1.5rem 1.25rem;
+  }
+}
+
+.chat-footer__error {
+  margin: 0 0 0.5rem;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  color: #dc2626;
+}
+
+.chat-composer-card {
+  max-width: 48rem;
+  margin: 0 auto;
   background: #fff;
-  color: #0f172a;
-  box-shadow: inset 0 1px 2px rgba(15, 23, 42, 0.04);
+  border: 1px solid #e5e7eb;
+  border-radius: 16px;
+  box-shadow: 0 4px 24px rgba(0, 0, 0, 0.06);
+  padding: 0.65rem 0.75rem 0.55rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
 }
-.chat-composer__input::placeholder {
-  color: #94a3b8;
-}
-.chat-composer__input:focus {
+
+.chat-composer-card__field {
+  width: 100%;
+  box-sizing: border-box;
+  min-height: 2.5rem;
+  max-height: 8rem;
+  padding: 0.45rem 0.35rem;
+  font-size: 0.9375rem;
+  line-height: 1.5;
+  border: none;
+  resize: vertical;
+  background: transparent;
+  color: #111827;
+  font-family: inherit;
   outline: none;
-  border-color: rgba(124, 58, 237, 0.45);
-  box-shadow: 0 0 0 3px rgba(124, 58, 237, 0.12);
 }
-.chat-composer__input:disabled {
-  background: #f1f5f9;
+.chat-composer-card__field::placeholder {
+  color: #9ca3af;
+}
+.chat-composer-card__field:disabled {
+  opacity: 0.6;
   cursor: not-allowed;
 }
 
-.chat-composer__send {
-  flex-shrink: 0;
-  padding: 0.75rem 1.35rem;
-  font-size: 0.875rem;
-  font-weight: 700;
-  letter-spacing: 0.02em;
-  color: #fff;
-  border: none;
-  border-radius: 0.75rem;
+.chat-composer-card__bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding-top: 0.15rem;
+  border-top: 1px solid #f3f4f6;
+}
+
+.chat-composer-card__modes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+
+.chat-mode-chip {
+  font-size: 0.75rem;
+  font-weight: 500;
+  padding: 0.3rem 0.55rem;
+  border-radius: 9999px;
+  border: 1px solid #e5e7eb;
+  background: #fafafa;
+  color: #6b7280;
   cursor: pointer;
-  background: linear-gradient(145deg, #5b21b6 0%, #7c3aed 100%);
-  box-shadow: 0 6px 18px rgba(91, 33, 182, 0.3);
-  transition: transform 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease;
+  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
 }
-.chat-composer__send:hover:not(:disabled) {
-  transform: translateY(-1px);
-  box-shadow: 0 10px 26px rgba(91, 33, 182, 0.35);
+.chat-mode-chip:hover {
+  border-color: #d1d5db;
+  color: #374151;
 }
-.chat-composer__send:disabled {
-  opacity: 0.45;
+.chat-mode-chip--on {
+  background: #eff6ff;
+  border-color: #bfdbfe;
+  color: #1d4ed8;
+}
+
+.chat-send-round {
+  flex-shrink: 0;
+  width: 2.25rem;
+  height: 2.25rem;
+  border-radius: 50%;
+  border: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  background: #2563eb;
+  color: #fff;
+  box-shadow: 0 2px 8px rgba(37, 99, 235, 0.35);
+  transition: background 0.15s ease, transform 0.15s ease, opacity 0.15s ease;
+}
+.chat-send-round:hover:not(:disabled) {
+  background: #1d4ed8;
+  transform: scale(1.04);
+}
+.chat-send-round:disabled {
+  opacity: 0.38;
   cursor: not-allowed;
   transform: none;
   box-shadow: none;
 }
 
+.chat-send-round__icon {
+  font-size: 1rem;
+  font-weight: 600;
+  line-height: 1;
+}
+
+/* —— 加载 / 非教师 —— */
+.chat-panel--compact {
+  padding: 1rem;
+  margin-bottom: 0.75rem;
+}
+
 .chat-panel {
-  border-radius: 1.125rem;
-  border: 1px solid rgba(15, 23, 42, 0.08);
+  border-radius: 12px;
+  border: 1px solid #e5e7eb;
   background: #fff;
-  box-shadow: 0 4px 6px -1px rgba(15, 23, 42, 0.06);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.06);
   padding: 2rem 1.5rem;
 }
 
 .chat-panel--muted {
-  color: #64748b;
+  color: #6b7280;
   font-size: 0.9375rem;
 }
 
@@ -1111,8 +1375,8 @@ export default {
 
 .chat-link {
   display: inline-block;
-  font-weight: 700;
-  color: #7c3aed;
+  font-weight: 600;
+  color: #2563eb;
   text-decoration: none;
 }
 .chat-link:hover {

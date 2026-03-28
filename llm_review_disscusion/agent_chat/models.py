@@ -36,6 +36,12 @@ class AgentChatSession(models.Model):
         help_text='可由首条消息或用户编辑生成',
         db_comment='会话标题',
     )
+    title_user_defined = models.BooleanField(
+        default=False,
+        verbose_name='标题为用户自定义',
+        help_text='为 True 时服务端不再自动改写标题',
+        db_comment='用户是否手动改过标题',
+    )
     is_archived = models.BooleanField(
         default=False,
         verbose_name='已归档',
