@@ -155,9 +155,12 @@
                           <span v-else-if="ev.type === 'exec_result'">{{ ev.result || '完成' }}</span>
                         </div>
                       </div>
-                      <div class="chat-msg__text">
-                        {{ msg.content }}
-                        <span v-if="msg.streaming" class="chat-caret" aria-hidden="true" />
+                      <div class="chat-msg__md">
+                        <div
+                          class="chat-msg__text chat-msg__text--md"
+                          v-html="assistantMarkdownHtml(msg.content, msg.streaming)"
+                        />
+                        <span v-if="msg.streaming" class="chat-caret chat-caret--after-md" aria-hidden="true" />
                       </div>
                       <div
                         v-if="msg.content && !msg.streaming"
@@ -228,6 +231,10 @@
 import axios from 'axios'
 import { kamiuMascot } from '@/assets/brandAssets.js'
 import { resolveMediaUrl } from '@/utils/mediaUrl'
+import { renderAssistantMarkdown as markdownToAssistantHtml } from '@/utils/streamMarkdown'
+
+/** 记住上次打开的会话，刷新后恢复（与 ChatGPT 等行为一致；数据仍在服务端） */
+const TEACHER_CHAT_LAST_SESSION_KEY = 'hmxy_teacher_chat_session_id'
 
 export default {
   name: 'TeacherSearch',
@@ -273,7 +280,23 @@ export default {
       return '默认模型'
     }
   },
+  watch: {
+    currentSessionId(id) {
+      if (!id) return
+      try {
+        localStorage.setItem(TEACHER_CHAT_LAST_SESSION_KEY, String(id))
+      } catch (_) {
+        /* ignore quota / private mode */
+      }
+    }
+  },
   methods: {
+    syncChatJwtHeader() {
+      const token = localStorage.getItem('accessToken')
+      if (token) {
+        axios.defaults.headers.common.Authorization = 'JWT ' + token
+      }
+    },
     openRenameFromMenu(s, e) {
       const root = e?.currentTarget?.closest('details')
       if (root) root.open = false
@@ -286,6 +309,9 @@ export default {
     },
     onComposerEnter() {
       if (!this.sending && this.inputText.trim()) this.sendMessage()
+    },
+    assistantMarkdownHtml(content, streaming) {
+      return markdownToAssistantHtml(content, !!streaming)
     },
     async fetchUser() {
       const token = localStorage.getItem('accessToken')
@@ -309,6 +335,7 @@ export default {
       } finally {
         this.loading = false
         if (this.userType === 'teacher') {
+          this.syncChatJwtHeader()
           await this.initChatSessions()
         }
       }
@@ -345,6 +372,7 @@ export default {
     },
     async initChatSessions() {
       this.sessionsLoading = true
+      this.syncChatJwtHeader()
       try {
         const { data } = await axios.get('/api/chat/sessions/')
         const list = Array.isArray(data) ? data : data.results || []
@@ -359,28 +387,41 @@ export default {
             this.sessionError = String(msg)
           }
         } else {
-          const first = this.sessions[0].id
-          if (!this.currentSessionId || !this.sessions.some(s => s.id === this.currentSessionId)) {
-            this.currentSessionId = first
+          let remembered = null
+          try {
+            remembered = localStorage.getItem(TEACHER_CHAT_LAST_SESSION_KEY)
+          } catch (_) {
+            remembered = null
+          }
+          const inList = remembered && this.sessions.some(s => String(s.id) === String(remembered))
+          const pick = inList ? String(remembered) : this.sessions[0].id
+          if (!this.currentSessionId || !this.sessions.some(s => String(s.id) === String(this.currentSessionId))) {
+            this.currentSessionId = pick
           }
           await this.loadSessionMessages(this.currentSessionId)
         }
       } catch (e) {
         console.warn('加载会话失败', e)
+        const d = e.response?.data
+        let msg =
+          (typeof d === 'string' && d) ||
+          d?.detail ||
+          d?.error ||
+          (Array.isArray(d?.detail) && d.detail[0]) ||
+          e.message ||
+          '无法加载历史会话列表。对话已保存在服务器，请检查网络后刷新重试。'
+        if (typeof msg === 'object') msg = JSON.stringify(msg)
+        this.sessionError = String(msg)
+        // 列表失败时不要自动新建会话，否则会只显示空对话，掩盖库里已有历史
         this.sessions = []
-        try {
-          await this.createNewSession()
-        } catch (e2) {
-          const d = e2.response?.data
-          let msg = d?.detail || d?.error || e2.message || '会话接口不可用'
-          if (typeof msg === 'object') msg = JSON.stringify(msg)
-          this.sessionError = String(msg)
-        }
+        this.messages = []
+        this.currentSessionId = null
       } finally {
         this.sessionsLoading = false
       }
     },
     async refreshSessionsList() {
+      this.syncChatJwtHeader()
       try {
         const { data } = await axios.get('/api/chat/sessions/')
         this.sessions = Array.isArray(data) ? data : data.results || []
@@ -390,6 +431,7 @@ export default {
     },
     async createNewSession() {
       this.sessionError = ''
+      this.syncChatJwtHeader()
       const { data } = await axios.post('/api/chat/sessions/', { title: '新对话' })
       this.sessions = [data, ...this.sessions.filter(s => s.id !== data.id)]
       this.currentSessionId = data.id
@@ -455,6 +497,7 @@ export default {
       const title = (this.renameDraft || '').trim() || '新对话'
       this.renameSaving = true
       try {
+        this.syncChatJwtHeader()
         const { data } = await axios.patch(`/api/chat/sessions/${id}/`, { title })
         const idx = this.sessions.findIndex(x => x.id === id)
         if (idx >= 0) {
@@ -474,11 +517,23 @@ export default {
     },
     async loadSessionMessages(sessionId) {
       if (!sessionId) return
+      this.syncChatJwtHeader()
       try {
         const { data } = await axios.get(`/api/chat/sessions/${sessionId}/messages/`)
         this.messages = (data || []).map(m => this.mapApiMessageToUi(m))
+        this.sessionError = ''
         this.$nextTick(() => this.scrollToBottom())
-      } catch {
+      } catch (e) {
+        console.warn('加载消息失败', e)
+        const d = e.response?.data
+        let msg =
+          d?.detail ||
+          d?.error ||
+          (typeof d === 'string' && d) ||
+          e.message ||
+          '无法加载该会话消息（记录仍在服务器，可稍后重试或切换会话）'
+        if (typeof msg === 'object') msg = JSON.stringify(msg)
+        this.sessionError = String(msg)
         this.messages = []
       }
     },
@@ -1136,6 +1191,143 @@ export default {
 .chat-msg__text {
   white-space: pre-wrap;
   word-break: break-word;
+}
+
+.chat-msg__md {
+  position: relative;
+  min-width: 0;
+}
+
+.chat-msg__text--md {
+  white-space: normal;
+  word-break: break-word;
+}
+
+.chat-msg__text--md :deep(p) {
+  margin: 0 0 0.55em;
+  line-height: 1.65;
+}
+.chat-msg__text--md :deep(p:last-child) {
+  margin-bottom: 0;
+}
+
+.chat-msg__text--md :deep(h1),
+.chat-msg__text--md :deep(h2),
+.chat-msg__text--md :deep(h3),
+.chat-msg__text--md :deep(h4) {
+  margin: 0.85em 0 0.4em;
+  font-weight: 700;
+  line-height: 1.35;
+  color: #111827;
+}
+.chat-msg__text--md :deep(h1) {
+  font-size: 1.15rem;
+}
+.chat-msg__text--md :deep(h2) {
+  font-size: 1.05rem;
+}
+.chat-msg__text--md :deep(h3),
+.chat-msg__text--md :deep(h4) {
+  font-size: 0.98rem;
+}
+.chat-msg__text--md :deep(h1:first-child),
+.chat-msg__text--md :deep(h2:first-child),
+.chat-msg__text--md :deep(h3:first-child) {
+  margin-top: 0;
+}
+
+.chat-msg__text--md :deep(ul),
+.chat-msg__text--md :deep(ol) {
+  margin: 0.35em 0 0.55em;
+  padding-left: 1.35rem;
+}
+.chat-msg__text--md :deep(li) {
+  margin: 0.2em 0;
+}
+
+.chat-msg__text--md :deep(blockquote) {
+  margin: 0.5em 0;
+  padding: 0.35em 0.75em;
+  border-left: 3px solid #cbd5e1;
+  color: #475569;
+  background: #f8fafc;
+  border-radius: 0 6px 6px 0;
+}
+
+.chat-msg__text--md :deep(hr) {
+  margin: 0.85em 0;
+  border: none;
+  border-top: 1px solid #e5e7eb;
+}
+
+.chat-msg__text--md :deep(a) {
+  color: #2563eb;
+  text-decoration: none;
+}
+.chat-msg__text--md :deep(a:hover) {
+  text-decoration: underline;
+}
+
+.chat-msg__text--md :deep(table) {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.875rem;
+  margin: 0.5em 0;
+}
+.chat-msg__text--md :deep(th),
+.chat-msg__text--md :deep(td) {
+  border: 1px solid #e5e7eb;
+  padding: 0.35em 0.5em;
+  text-align: left;
+}
+.chat-msg__text--md :deep(thead) {
+  background: #f9fafb;
+}
+
+.chat-msg__text--md :deep(pre) {
+  margin: 0.55em 0;
+  padding: 0.85rem 1rem;
+  border-radius: 10px;
+  background: #0f172a;
+  color: #e2e8f0;
+  overflow-x: auto;
+  font-size: 0.8125rem;
+  line-height: 1.55;
+  border: 1px solid #1e293b;
+}
+
+.chat-msg__text--md :deep(pre code) {
+  background: transparent;
+  padding: 0;
+  font-family: ui-monospace, 'Cascadia Code', 'Source Code Pro', Menlo, Consolas, monospace;
+  font-size: inherit;
+  color: inherit;
+  white-space: pre;
+  word-break: normal;
+}
+
+.chat-msg__text--md :deep(p code),
+.chat-msg__text--md :deep(li code) {
+  background: #f1f5f9;
+  color: #0f172a;
+  padding: 0.12em 0.4em;
+  border-radius: 5px;
+  font-family: ui-monospace, Menlo, Consolas, monospace;
+  font-size: 0.88em;
+}
+
+.chat-msg__text--md :deep(.chat-md-fallback) {
+  margin: 0;
+  white-space: pre-wrap;
+  word-break: break-word;
+  font-family: inherit;
+  font-size: inherit;
+}
+
+.chat-caret--after-md {
+  display: inline-block;
+  vertical-align: text-bottom;
+  margin-left: 2px;
 }
 
 .chat-msg__actions {

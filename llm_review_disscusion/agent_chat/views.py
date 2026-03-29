@@ -1,7 +1,8 @@
 """智能对话：会话 CRUD、消息列表、流式代理与落库。"""
 import json
 import logging
-from typing import Any, Dict, List
+import time
+from typing import Any, Dict, List, Optional
 
 import requests
 from django.conf import settings
@@ -62,6 +63,28 @@ def _apply_sse_block(raw_block: str, agg: Dict[str, Any]) -> None:
             agg.setdefault('exec_events', []).append(obj)
         elif t == 'done':
             pass
+
+
+def _assistant_stream_metadata(
+    agg: Dict[str, Any],
+    body_in: Dict[str, Any],
+    stream_error: Optional[str],
+    *,
+    streaming: bool,
+) -> Optional[Dict[str, Any]]:
+    """组装助手消息的 metadata；streaming=True 表示尚未结束。"""
+    meta: Dict[str, Any] = {}
+    if streaming:
+        meta['streaming'] = True
+    if agg.get('reasoning'):
+        meta['reasoning'] = agg['reasoning']
+    if agg.get('exec_events'):
+        meta['exec_events'] = agg['exec_events']
+    if stream_error:
+        meta['error'] = stream_error
+    if body_in.get('model') is not None:
+        meta['model'] = body_in.get('model')
+    return meta or None
 
 
 def _derive_title_from_first_user_message(message: str, max_len: int = 56) -> str:
@@ -294,6 +317,40 @@ class AgentChatStreamAPIView(APIView):
         text_buf = ''
         stream_error = None
 
+        # 先插入助手占位行，流式过程中增量 update，便于「聊一点落一点」与中途刷新可见
+        assistant_msg = AgentChatMessage.objects.create(
+            session=session,
+            role=AgentChatMessage.ROLE_ASSISTANT,
+            content='',
+            metadata={'streaming': True},
+        )
+        assistant_id = assistant_msg.pk
+
+        flush_state: Dict[str, Any] = {'t': 0.0, 'c': 0, 'r': 0, 'e': 0}
+
+        def persist_assistant_partial(*, force: bool = False) -> None:
+            """节流写库：约每 0.2s 或每增长约 96 字正文 / 推理或工具事件变化时刷新。"""
+            now = time.monotonic()
+            c = len(agg.get('content') or '')
+            r = len(agg.get('reasoning') or '')
+            e = len(agg.get('exec_events') or [])
+            if not force:
+                if (now - flush_state['t'] < 0.2) and (c - flush_state['c'] < 96) and r == flush_state['r'] and e == flush_state['e']:
+                    return
+            flush_state['t'] = now
+            flush_state['c'] = c
+            flush_state['r'] = r
+            flush_state['e'] = e
+            try:
+                meta = _assistant_stream_metadata(agg, body_in, stream_error, streaming=True)
+                AgentChatMessage.objects.filter(pk=assistant_id).update(
+                    content=agg.get('content') or '',
+                    metadata=meta,
+                )
+                AgentChatSession.objects.filter(pk=session.pk).update(updated_at=timezone.now())
+            except Exception as ex:
+                logger.warning('流式增量落库失败: %s', ex)
+
         def stream():
             nonlocal text_buf, stream_error
             try:
@@ -304,6 +361,7 @@ class AgentChatStreamAPIView(APIView):
                         while '\n\n' in text_buf:
                             raw, text_buf = text_buf.split('\n\n', 1)
                             _apply_sse_block(raw, agg)
+                            persist_assistant_partial(force=False)
             except Exception as e:
                 stream_error = str(e)
                 logger.exception('转发 Agent 流异常: %s', e)
@@ -322,27 +380,16 @@ class AgentChatStreamAPIView(APIView):
                             _apply_sse_block(last, agg)
                     else:
                         _apply_sse_block(tail, agg)
-                meta: Dict[str, Any] = {}
-                if agg.get('reasoning'):
-                    meta['reasoning'] = agg['reasoning']
-                if agg.get('exec_events'):
-                    meta['exec_events'] = agg['exec_events']
-                if stream_error:
-                    meta['error'] = stream_error
-                if body_in.get('model') is not None:
-                    meta['model'] = body_in.get('model')
                 content = (agg.get('content') or '').strip()
                 if not content and stream_error:
                     content = f'请求失败：{stream_error}'
+                meta_final = _assistant_stream_metadata(agg, body_in, stream_error, streaming=False)
                 try:
-                    AgentChatMessage.objects.create(
-                        session=session,
-                        role=AgentChatMessage.ROLE_ASSISTANT,
+                    AgentChatMessage.objects.filter(pk=assistant_id).update(
                         content=content,
-                        metadata=meta or None,
+                        metadata=meta_final,
                     )
                     AgentChatSession.objects.filter(pk=session.pk).update(updated_at=timezone.now())
-                    # 仅首轮两条消息（用户+助手）时尝试 Agent 短标题，避免每轮对话都请求
                     if AgentChatMessage.objects.filter(session_id=session.pk).count() == 2:
                         _maybe_refine_session_title_after_first_assistant(session.pk, base_url)
                 except Exception as e:
